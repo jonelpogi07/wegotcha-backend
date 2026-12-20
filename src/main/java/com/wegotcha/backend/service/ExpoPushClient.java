@@ -61,6 +61,9 @@ public class ExpoPushClient {
                         out.add("error");
                     }
                 }
+            } else if (batch.size() > 1 && body.contains("PUSH_TOO_MANY_EXPERIENCE_IDS")) {
+                // Tokens from different Expo projects (old and new app) can't share a request: send them one by one.
+                for (ExpoMessage m : batch) out.addAll(sendBatch(List.of(m)));
             } else {
                 log.warn("Unexpected Expo push response: {}", body);
                 for (int i = 0; i < batch.size(); i++) out.add("error");

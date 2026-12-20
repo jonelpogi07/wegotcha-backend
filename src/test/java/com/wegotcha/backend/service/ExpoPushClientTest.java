@@ -29,6 +29,21 @@ class ExpoPushClientTest {
     }
 
     @Test
+    void mixedProjectsAreResentOneByOne() throws Exception {
+        ExpoPushClient client = spy(new ExpoPushClient(new ObjectMapper(), ""));
+        doReturn("{\"errors\":[{\"code\":\"PUSH_TOO_MANY_EXPERIENCE_IDS\"}]}")
+                .when(client).post(org.mockito.ArgumentMatchers.contains("},{"));
+        doReturn("{\"data\":[{\"status\":\"ok\"}]}")
+                .when(client).post(org.mockito.ArgumentMatchers.argThat(s -> s != null && !s.contains("},{")));
+
+        List<String> result = client.send(List.of(
+                new ExpoPushClient.ExpoMessage("ExponentPushToken[old]", "t", "b", "chat", Map.of(), 1, "high", null),
+                new ExpoPushClient.ExpoMessage("ExponentPushToken[new]", "t", "b", "chat", Map.of(), 1, "high", null)));
+
+        assertEquals(List.of("ok", "ok"), result);
+    }
+
+    @Test
     void omitsNullCategory() throws Exception {
         ObjectMapper m = new ObjectMapper();
         String withNull = m.writeValueAsString(new ExpoPushClient.ExpoMessage("t", "a", "b", "chat", Map.of(), 1, "high", null));
