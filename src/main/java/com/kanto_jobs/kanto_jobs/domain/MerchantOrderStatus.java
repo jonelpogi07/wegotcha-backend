@@ -1,6 +1,0 @@
-package com.kanto_jobs.kanto_jobs.domain;
-
-public enum MerchantOrderStatus {
-    PENDING_MERCHANT, SEARCHING_RIDER, PENDING_PAYMENT, PREPARING, READY_FOR_PICKUP, PICKED_UP,
-    DELIVERED, REJECTED_BY_MERCHANT, CANCELLED, EXPIRED
-}

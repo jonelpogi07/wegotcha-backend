@@ -1,0 +1,85 @@
+package com.wegotcha.backend.controller;
+
+import com.wegotcha.backend.dto.*;
+import com.wegotcha.backend.service.MerchantOrderService;
+import com.wegotcha.backend.service.OrderRouteService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/merchant-orders")
+@RequiredArgsConstructor
+public class MerchantOrderController {
+    private final MerchantOrderService orderService;
+    private final OrderRouteService routeService;
+
+    @PostMapping
+    public MerchantOrderDTO place(@Valid @RequestBody CreateMerchantOrderRequest request) {
+        return orderService.place(request);
+    }
+
+    @GetMapping("/mine")
+    public Page<MerchantOrderDTO> mine(@RequestParam(defaultValue = "0") int page,
+                                       @RequestParam(defaultValue = "20") int size) {
+        return orderService.mine(page, size);
+    }
+
+    @GetMapping("/store")
+    public Page<MerchantOrderDTO> store(@RequestParam(defaultValue = "0") int page,
+                                        @RequestParam(defaultValue = "20") int size) {
+        return orderService.merchantOrders(page, size);
+    }
+
+    @GetMapping("/{id}")
+    public MerchantOrderDTO get(@PathVariable Long id) { return orderService.get(id); }
+
+    @GetMapping("/{id}/route")
+    public OrderRouteDTO route(@PathVariable Long id) { return routeService.route(id); }
+
+    @PostMapping("/{id}/confirm")
+    public MerchantOrderDTO confirm(@PathVariable Long id) { return orderService.confirm(id); }
+
+    @PostMapping("/{id}/reject")
+    public MerchantOrderDTO reject(@PathVariable Long id, @Valid @RequestBody DeclineMerchantOrderRequest request) {
+        return orderService.reject(id, request.getReason());
+    }
+
+    @PostMapping("/{id}/cancel")
+    public MerchantOrderDTO cancel(@PathVariable Long id) { return orderService.cancelByClient(id); }
+
+    @PostMapping("/{id}/accept")
+    public MerchantOrderDTO accept(@PathVariable Long id) { return orderService.accept(id); }
+
+    @PostMapping("/{id}/drop")
+    public MerchantOrderDTO drop(@PathVariable Long id) { return orderService.drop(id); }
+
+    @PostMapping("/{id}/payment")
+    public MerchantOrderDTO payment(@PathVariable Long id, @Valid @RequestBody SubmitPaymentRequest request) {
+        return orderService.submitPayment(id, request);
+    }
+
+    @PostMapping("/{id}/confirm-payment")
+    public MerchantOrderDTO confirmPayment(@PathVariable Long id) { return orderService.confirmPayment(id); }
+
+    @PostMapping("/{id}/not-received")
+    public MerchantOrderDTO notReceived(@PathVariable Long id) { return orderService.notReceived(id); }
+
+    /** Merchant: the delivery fee was handed to the rider in cash. */
+    @PostMapping("/{id}/rider-fee-paid")
+    public MerchantOrderDTO riderFeePaid(@PathVariable Long id) { return orderService.riderFeePaid(id); }
+
+    /** Rider: the store did not hand the delivery fee over. */
+    @PostMapping("/{id}/rider-fee-report")
+    public MerchantOrderDTO riderFeeReport(@PathVariable Long id) { return orderService.riderFeeReport(id); }
+
+    @PostMapping("/{id}/ready")
+    public MerchantOrderDTO ready(@PathVariable Long id) { return orderService.ready(id); }
+
+    @PostMapping("/{id}/picked-up")
+    public MerchantOrderDTO pickedUp(@PathVariable Long id) { return orderService.pickedUp(id); }
+
+    @PostMapping("/{id}/delivered")
+    public MerchantOrderDTO delivered(@PathVariable Long id) { return orderService.delivered(id); }
+}

@@ -1,0 +1,145 @@
+package com.wegotcha.backend.repository;
+
+import com.wegotcha.backend.domain.JobPost;
+import com.wegotcha.backend.domain.JobStatus;
+import com.wegotcha.backend.domain.JobTiming;
+import com.wegotcha.backend.domain.GigSourceType;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import jakarta.persistence.LockModeType;
+
+public interface JobPostRepository extends JpaRepository<JobPost, Long> {
+    List<JobPost> findByPosterIdAndStatus(Long posterId, JobStatus status);
+
+    /** Open gigs whose scheduled time has passed; ExpiredGigService closes these. */
+    List<JobPost> findByStatusAndScheduledAtBefore(JobStatus status, LocalDateTime before);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT j FROM JobPost j WHERE j.id = :jobId")
+    Optional<JobPost> findByIdForUpdate(@Param("jobId") Long jobId);
+
+    @EntityGraph(attributePaths = {"poster"})
+    Page<JobPost> findByPosterId(Long posterId, Pageable pageable);
+    List<JobPost> findByPosterIdAndTargetGigsterIdAndStatusIn(Long posterId, Long targetGigsterId, java.util.Collection<com.wegotcha.backend.domain.JobStatus> statuses);
+
+    long countByStatus(JobStatus status);
+
+    /** Amounts of a service provider's bookings that have not been completed, cancelled or charged yet. */
+    @Query("SELECT j.amount FROM JobPost j WHERE j.sourceType = com.wegotcha.backend.domain.GigSourceType.SERVICE " +
+           "AND j.targetProviderId = :providerId AND j.gigCoinCompletionProcessed = false " +
+           "AND j.status IN (com.wegotcha.backend.domain.JobStatus.OPEN, com.wegotcha.backend.domain.JobStatus.IN_PROGRESS)")
+    List<Double> findOpenServiceAmounts(@Param("providerId") Long providerId);
+
+    /** Direct gigster bookings that have not been completed, cancelled or charged yet. */
+    @Query("SELECT COUNT(j) FROM JobPost j WHERE j.targetGigsterId = :gigsterId AND j.gigCoinCompletionProcessed = false " +
+           "AND j.status IN (com.wegotcha.backend.domain.JobStatus.OPEN, com.wegotcha.backend.domain.JobStatus.IN_PROGRESS)")
+    long countOpenGigsterBookings(@Param("gigsterId") Long gigsterId);
+
+    boolean existsByPosterIdAndStatusIn(Long posterId, java.util.Collection<JobStatus> statuses);
+    long countBySourceType(GigSourceType sourceType);
+
+    @Query("SELECT COUNT(j) FROM JobPost j WHERE j.status = com.wegotcha.backend.domain.JobStatus.OPEN " +
+           "AND j.timing = com.wegotcha.backend.domain.JobTiming.URGENT AND j.createdAt >= :startOfDay")
+    long countUrgentOpenSince(@Param("startOfDay") LocalDateTime startOfDay);
+
+    @Query("SELECT COALESCE(SUM(j.amount), 0) FROM JobPost j WHERE j.status = com.wegotcha.backend.domain.JobStatus.COMPLETED")
+    Double sumCompletedGigValue();
+
+    @Query("SELECT COUNT(DISTINCT j.poster.id) FROM JobPost j WHERE j.poster.role = com.wegotcha.backend.domain.Role.USER")
+    long countDistinctClients();
+
+    @Query("SELECT j.barangay, j.city, COUNT(j) FROM JobPost j " +
+           "WHERE j.barangay IS NOT NULL AND j.barangay <> '' " +
+           "GROUP BY j.barangay, j.city ORDER BY COUNT(j) DESC")
+    List<Object[]> topBarangayGigCounts();
+
+    @Query("SELECT j.barangay, j.city, COUNT(j) FROM JobPost j " +
+           "WHERE j.status = com.wegotcha.backend.domain.JobStatus.COMPLETED " +
+           "AND j.barangay IS NOT NULL AND j.barangay <> '' " +
+           "GROUP BY j.barangay, j.city")
+    List<Object[]> topBarangayCompletedCounts();
+
+    @Query("SELECT j FROM JobPost j WHERE " +
+           "(:hasStatus = false OR j.status = :status) " +
+           "AND (:q = '' OR LOWER(j.title) LIKE LOWER(CONCAT('%', :q, '%')) " +
+           "  OR LOWER(j.description) LIKE LOWER(CONCAT('%', :q, '%')) " +
+           "  OR LOWER(j.poster.email) LIKE LOWER(CONCAT('%', :q, '%')) " +
+           "  OR LOWER(j.poster.firstName) LIKE LOWER(CONCAT('%', :q, '%')) " +
+           "  OR LOWER(j.poster.lastName) LIKE LOWER(CONCAT('%', :q, '%')) " +
+           "  OR LOWER(CONCAT(COALESCE(j.poster.firstName, ''), ' ', COALESCE(j.poster.lastName, ''))) " +
+           "     LIKE LOWER(CONCAT('%', :q, '%'))) " +
+           "AND (:barangay = '' OR LOWER(TRIM(j.barangay)) = LOWER(TRIM(:barangay))) " +
+           "AND (:city = '' OR LOWER(TRIM(j.city)) = LOWER(TRIM(:city))) " +
+           "AND (:urgentToday = false OR (j.status = com.wegotcha.backend.domain.JobStatus.OPEN " +
+           "  AND j.timing = com.wegotcha.backend.domain.JobTiming.URGENT " +
+           "  AND j.createdAt >= :startOfDay)) " +
+           "AND (:scheduled = false OR j.timing = com.wegotcha.backend.domain.JobTiming.SCHEDULED) " +
+           "AND (:flexible = false OR j.timing = com.wegotcha.backend.domain.JobTiming.FLEXIBLE) " +
+           "AND (:hasStartDate = false OR j.createdAt >= :startDate) " +
+           "AND (:hasEndDate = false OR j.createdAt < :endDate) " +
+           "AND (:hasTimeStart = false OR function('to_char', j.createdAt, 'HH24MISS.US') >= :timeStartKey) " +
+           "AND (:hasTimeEnd = false OR " +
+           "  (:timeEndInclusive = true AND function('to_char', j.createdAt, 'HH24MISS.US') <= :timeEndKey) " +
+           "  OR (:timeEndInclusive = false AND function('to_char', j.createdAt, 'HH24MISS.US') < :timeEndKey))")
+    Page<JobPost> searchAllForAdmin(@Param("hasStatus") boolean hasStatus,
+                                    @Param("status") JobStatus status,
+                                    @Param("q") String q,
+                                    @Param("barangay") String barangay,
+                                    @Param("city") String city,
+                                    @Param("urgentToday") boolean urgentToday,
+                                    @Param("scheduled") boolean scheduled,
+                                    @Param("flexible") boolean flexible,
+                                    @Param("startOfDay") LocalDateTime startOfDay,
+                                    @Param("hasStartDate") boolean hasStartDate,
+                                    @Param("startDate") LocalDateTime startDate,
+                                    @Param("hasEndDate") boolean hasEndDate,
+                                    @Param("endDate") LocalDateTime endDate,
+                                    @Param("hasTimeStart") boolean hasTimeStart,
+                                    @Param("timeStartKey") String timeStartKey,
+                                    @Param("hasTimeEnd") boolean hasTimeEnd,
+                                    @Param("timeEndKey") String timeEndKey,
+                                    @Param("timeEndInclusive") boolean timeEndInclusive,
+                                    Pageable pageable);
+
+    @EntityGraph(attributePaths = {"poster"})
+    @Query("SELECT j FROM JobPost j WHERE j.status = com.wegotcha.backend.domain.JobStatus.OPEN " +
+            "AND j.poster.role <> com.wegotcha.backend.domain.Role.ADMIN " +
+            "AND (:q = '' OR LOWER(j.title) LIKE LOWER(CONCAT('%', :q, '%')) " +
+            "OR LOWER(j.description) LIKE LOWER(CONCAT('%', :q, '%'))) " +
+            "AND (:category IS NULL OR j.category = :category) " +
+            "AND (:barangay = '' OR LOWER(TRIM(j.barangay)) = LOWER(TRIM(:barangay))) " +
+            "AND (:city = '' OR LOWER(TRIM(j.city)) = LOWER(TRIM(:city))) " +
+            "AND (:minPay IS NULL OR j.amount >= :minPay) " +
+            "AND (:compensationTypes IS NULL OR j.compensationType IN :compensationTypes) " +
+            "AND (:timings IS NULL OR j.timing IN :timings) " +
+            "AND (:negotiableOnly IS NULL OR :negotiableOnly = false OR j.isNegotiable = true) " +
+            // A scheduled gig whose time has passed can no longer be done; keep it out of the feed.
+            // Written without NOT(...) so a NULL timing or date keeps the gig instead of making the row unknown.
+            "AND (j.timing IS NULL OR j.timing <> com.wegotcha.backend.domain.JobTiming.SCHEDULED " +
+            "  OR j.scheduledAt IS NULL OR j.scheduledAt >= :now) " +
+            "AND (j.visibility IS NULL OR j.visibility = com.wegotcha.backend.domain.GigVisibility.PUBLIC " +
+            "  OR :isAdmin = true OR j.poster.id = :viewerId " +
+            "  OR (:providerId IS NOT NULL AND j.targetProviderId = :providerId))")
+    Page<JobPost> searchOpenJobs(@Param("q") String q,
+                                 @Param("category") com.wegotcha.backend.domain.JobCategory category,
+                                 @Param("barangay") String barangay,
+                                 @Param("city") String city,
+                                 @Param("minPay") Double minPay,
+                                 @Param("compensationTypes") List<com.wegotcha.backend.domain.CompensationType> compensationTypes,
+                                 @Param("timings") List<com.wegotcha.backend.domain.JobTiming> timings,
+                                 @Param("negotiableOnly") Boolean negotiableOnly,
+                                 @Param("now") java.time.LocalDateTime now,
+                                 @Param("viewerId") Long viewerId,
+                                 @Param("providerId") Long providerId,
+                                 @Param("isAdmin") boolean isAdmin,
+                                 Pageable pageable);
+
+}

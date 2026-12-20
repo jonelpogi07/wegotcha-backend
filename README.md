@@ -1,4 +1,4 @@
-# kanto-jobs-backend
+# wegotcha-backend
 
 `DataSeeder` only runs with the `dev` profile, and only when `app.seed.admin-email` and `app.seed.admin-password` are set. Nothing is seeded in production. No QA/demo accounts (`qa.client.*` / `qa.gigster.*`) are seeded.
 

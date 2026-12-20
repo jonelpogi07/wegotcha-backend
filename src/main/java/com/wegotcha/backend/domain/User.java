@@ -1,0 +1,74 @@
+package com.wegotcha.backend.domain;
+
+import com.wegotcha.backend.common.ManilaTime;
+import jakarta.persistence.*;
+import lombok.*;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Entity
+@Table(name = "users", indexes = {
+        @Index(name = "idx_user_location", columnList = "barangay,city")
+})
+@Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
+public class User {
+    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    @Column(unique = true, nullable = false)
+    private String email;
+    @Column(nullable = false)
+    private String password;
+    private String firstName;
+    private String lastName;
+    @Column(unique = true)
+    private String phone;
+    private String barangay;
+    private String city;
+    private Double homeLat;
+    private Double homeLng;
+    @Column(columnDefinition = "TEXT")
+    private String profileImage;
+    private String bio;
+    @Enumerated(EnumType.STRING)
+    @Builder.Default
+    private Role role = Role.USER;
+    @Builder.Default
+    private Boolean enabled = true;
+    @Builder.Default
+    private Integer gigCoins = 0;
+    @Builder.Default
+    private LocalDateTime createdAt = ManilaTime.now();
+    @Builder.Default
+    private LocalDateTime updatedAt = ManilaTime.now();
+
+    private String viberNumber;
+    private String messengerUsername;
+
+    @Enumerated(EnumType.STRING)
+    private GigsterRateType rateType;
+
+    @ElementCollection
+    @CollectionTable(name = "user_available_days", joinColumns = @JoinColumn(name = "user_id"))
+    @Column(name = "day")
+    private List<String> availableDays;
+
+    @Builder.Default
+    private Integer completedGigs = 0;
+    private Boolean isNegotiable;
+    private Boolean phoneVerified;
+
+    @Builder.Default
+    private Double ratingAverage = 0.0;
+    @Builder.Default
+    private Integer ratingCount = 0;
+
+    /** Bumped to invalidate every JWT already issued to this user. */
+    @Builder.Default
+    private Integer tokenVersion = 0;
+    private LocalDateTime passwordChangedAt;
+
+    /** Terms/Privacy version the user accepted; null for accounts created before consent tracking. */
+    private String acceptedTermsVersion;
+    private LocalDateTime acceptedTermsAt;
+}

@@ -1,0 +1,28 @@
+package com.wegotcha.backend.dto;
+
+import com.wegotcha.backend.domain.JobTiming;
+import com.wegotcha.backend.domain.PaymentMethod;
+import jakarta.validation.constraints.*;
+import lombok.Getter;
+import lombok.Setter;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Getter
+@Setter
+public class CreateGigsterBookingRequest {
+    @NotNull private Long gigsterId;
+    @NotEmpty private List<@NotNull Long> serviceIds;
+    @NotEmpty private List<PaymentMethod> paymentMethods;
+    @NotBlank private String barangay;
+    @NotBlank private String city;
+    private String landmark;
+    /** Venue pin: where the gig happens. Defaults to the poster's home pin. */
+    private Double locationLat;
+    private Double locationLng;
+    @NotNull private JobTiming timing;
+    private LocalDateTime scheduledAt;
+    private String estimatedDuration;
+    private Boolean isNegotiable;
+}

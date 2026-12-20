@@ -1,0 +1,76 @@
+package com.wegotcha.backend.dto;
+
+import com.wegotcha.backend.domain.*;
+import lombok.Builder;
+import lombok.Getter;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Getter
+@Builder
+public class MerchantOrderDTO {
+    private Long id;
+    private Long merchantId;
+    private String merchantName;
+    private Integer merchantPrepTimeMin;
+    private Integer merchantPrepTimeMax;
+    private Long clientId;
+    private String clientName;
+    private List<OrderItem> items;
+    private Double itemSubtotal;
+    private Integer feePercent;
+    private Integer feeGigCoins;
+    /** Service fee in pesos included in totalPayable; 0 on old orders. */
+    private Double serviceFee;
+    private RiderPaymentMethod paymentMethod;
+    private Double distanceKm;
+    private Boolean distanceEstimated;
+    private Integer deliveryFee;
+    private Double totalPayable;
+    private Double merchantLat;
+    private Double merchantLng;
+    private RiderView rider;
+    private Double dropoffLat;
+    private Double dropoffLng;
+    private String dropoffLabel;
+    private String barangay;
+    private String city;
+    private String landmark;
+    private String referenceNumber;
+    private String proofUrl;
+    private MerchantOrderStatus status;
+    private String declineReason;
+    private LocalDateTime merchantDeadline;
+    private LocalDateTime searchStartedAt;
+    private LocalDateTime riderAcceptedAt;
+    private LocalDateTime paymentDeadline;
+    private LocalDateTime paymentSubmittedAt;
+    private LocalDateTime paymentConfirmedAt;
+    private LocalDateTime statusChangedAt;
+    private LocalDateTime deliveredAt;
+    private LocalDateTime flaggedAt;
+    private String flagReason;
+    private Integer notReceivedCount;
+    /** The client has paid (or it is COD), so they can report a rider who goes quiet. */
+    private Boolean canReportRider;
+    /** The viewing client already rated this order's rider, so the app hides "Rate your rider". */
+    private Boolean riderRated;
+    /** Chat thread between the client and the rider; null until a rider is attached. */
+    private Long chatThreadId;
+    /** Only for the order's client and the merchant owner while a rider is attached and the order is active. */
+    private RiderLocationDTO riderLocation;
+    /** The store's GCash, filled only for the order's client while the order waits for payment. */
+    private String merchantGcashAccountName;
+    private String merchantGcashNumber;
+    private String merchantGcashQrUrl;
+    /** The store handed the delivery fee to the rider at pickup. */
+    private LocalDateTime riderFeePaidAt;
+    /** The rider says the store did not hand the fee over. */
+    private LocalDateTime riderFeeReportedAt;
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
+
+    /** Narrow rider view for order screens: no location, no ID image, no payment details. */
+    public record RiderView(Long id, String name, String avatarUrl, RiderVehicleType vehicleType, String plateNumber) {}
+}

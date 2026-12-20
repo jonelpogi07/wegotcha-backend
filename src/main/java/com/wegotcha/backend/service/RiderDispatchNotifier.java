@@ -1,0 +1,48 @@
+package com.wegotcha.backend.service;
+
+import com.wegotcha.backend.domain.*;
+import com.wegotcha.backend.repository.PartnerRiderRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+import java.util.Objects;
+
+/**
+ * Pushes a new open job to every approved rider who is available. The rider's Available tab lists open orders
+ * with no distance limit, so the alert uses the same rule; a rider far away can still choose to take it.
+ * Reads the rider repository directly (not PartnerRiderService) because the rider releaser uses this and
+ * PartnerRiderService depends on the releaser.
+ */
+@Component
+@RequiredArgsConstructor
+public class RiderDispatchNotifier {
+
+    private final PartnerRiderRepository riders;
+    private final NotificationService notifications;
+
+    /** Call whenever an order enters SEARCHING_RIDER (first time or released back). */
+    public void dispatch(MerchantOrder o) {
+        push(o);
+    }
+
+    /** The wider ring is no longer separate: everybody was told already, and the shared event key stops a repeat. */
+    public void dispatchRing(MerchantOrder o, double radiusKm) {
+        push(o);
+    }
+
+    private void push(MerchantOrder o) {
+        Merchant m = o.getMerchant();
+        Long clientId = o.getClient().getId(), ownerId = m.getOwner().getId();
+        String title = "New delivery job nearby";
+        String body = (m.getName() == null ? "" : m.getName().trim())
+                + (o.getDeliveryFee() == null ? "" : " · ₱" + o.getDeliveryFee() + " fee");
+        for (PartnerRider r : riders.findByStatusAndIsAvailableTrue(PartnerRiderStatus.APPROVED)) {
+            Long uid = r.getUser().getId();
+            if (Objects.equals(uid, clientId) || Objects.equals(uid, ownerId)) continue;
+            // The search start is in the key so a job released back to search notifies again.
+            // Both waves share the key, so the second dispatch cannot double-notify.
+            notifications.notify(r.getUser(), null, NotificationType.RIDER_JOB, title, body, "/rider",
+                    "rider-job:DELIVERY:" + o.getId() + ":" + o.getSearchStartedAt());
+        }
+    }
+}

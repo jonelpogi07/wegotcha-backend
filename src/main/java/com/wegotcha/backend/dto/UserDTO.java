@@ -1,0 +1,40 @@
+package com.wegotcha.backend.dto;
+
+import com.wegotcha.backend.domain.GigsterRateType;
+import com.wegotcha.backend.domain.Role;
+import lombok.*;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
+public class UserDTO {
+    private Long id;
+    private String email;
+    private String firstName;
+    private String lastName;
+    private String phone;
+    private String barangay;
+    private String city;
+    private String profileImage;
+    private String bio;
+    private Role role;
+    private Boolean enabled;
+    private Integer gigCoins;
+    private LocalDateTime createdAt;
+    private String viberNumber;
+    private String messengerUsername;
+    private GigsterRateType rateType;
+    private List<String> skills;
+    private List<String> availableDays;
+    private Integer completedGigs;
+    private Double ratingAverage;
+    private Integer ratingCount;
+    private Boolean isNegotiable;
+    private Boolean phoneVerified;
+    /** Legal version the user accepted; the client compares it with LEGAL_VERSION. */
+    private String acceptedTermsVersion;
+    // Only populated on /users/me responses; never on public profiles.
+    private Double homeLat;
+    private Double homeLng;
+}

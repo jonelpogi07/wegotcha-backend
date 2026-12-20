@@ -1,0 +1,22 @@
+package com.wegotcha.backend.dto;
+
+import lombok.*;
+
+@Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
+public class NearbyGigsterDTO {
+    private Long id;
+    private String fullName;
+    private String avatarUrl;
+    private String bio;
+    private String barangay;
+    private String city;
+    private Double ratingAverage;
+    private Integer ratingCount;
+    private Integer completedGigs;
+    private Boolean phoneVerified;
+    private java.util.List<String> skills;
+    private java.util.List<String> availableDays;
+    private com.wegotcha.backend.domain.GigsterRateType rateType;
+    private Boolean isNegotiable;
+    private java.util.List<GigsterServiceDTO> services;
+}

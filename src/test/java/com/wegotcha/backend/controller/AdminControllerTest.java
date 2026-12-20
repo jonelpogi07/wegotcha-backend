@@ -1,0 +1,229 @@
+package com.wegotcha.backend.controller;
+
+import com.wegotcha.backend.domain.Merchant;
+import com.wegotcha.backend.domain.MerchantCategory;
+import com.wegotcha.backend.domain.ServiceCategory;
+import com.wegotcha.backend.domain.ServiceProvider;
+import com.wegotcha.backend.domain.User;
+import com.wegotcha.backend.dto.AdminCatalogPartnerDTO;
+import com.wegotcha.backend.dto.UpdateCatalogPartnerModerationRequest;
+import com.wegotcha.backend.repository.*;
+import com.wegotcha.backend.service.ChatNotificationService;
+import com.wegotcha.backend.service.NotificationService;
+import com.wegotcha.backend.domain.NotificationType;
+import com.wegotcha.backend.service.SystemSettingsService;
+import com.wegotcha.backend.common.CurrentUser;
+import org.junit.jupiter.api.Test;
+
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.*;
+
+class AdminControllerTest {
+    private final NotificationService notifications = mock(NotificationService.class);
+
+    @Test
+    void merchantModerationUpdatesVerificationAndActiveState() {
+        MerchantRepository merchants = mock(MerchantRepository.class);
+        MerchantProductRepository products = mock(MerchantProductRepository.class);
+        Merchant merchant = Merchant.builder()
+            .id(5L)
+            .owner(User.builder().id(12L).email("owner@example.com").firstName("Kai").lastName("Santos").build())
+            .name("Kai's Kitchen")
+            .categories(java.util.Set.of(MerchantCategory.FOOD))
+            .barangay("Bamban")
+            .city("Tarlac")
+            .isOpen(true)
+            .isVerified(false)
+            .isActive(true)
+            .build();
+        when(merchants.findById(5L)).thenReturn(Optional.of(merchant));
+        when(merchants.save(merchant)).thenReturn(merchant);
+        when(products.countByMerchantId(5L)).thenReturn(3L);
+        AdminController controller = controller(merchants, products, mock(ServiceProviderRepository.class),
+            mock(ServicePackageRepository.class));
+        UpdateCatalogPartnerModerationRequest request = new UpdateCatalogPartnerModerationRequest();
+        request.setIsVerified(true);
+        request.setIsActive(false);
+
+        AdminCatalogPartnerDTO result = controller.moderateMerchant(5L, request);
+
+        assertEquals(true, merchant.getIsVerified());
+        assertEquals(false, merchant.getIsActive());
+        assertEquals(3L, result.getCatalogItemCount());
+        assertEquals("Kai Santos", result.getOwnerName());
+        verify(notifications).notify(eq(merchant.getOwner()), isNull(), eq(NotificationType.ACCOUNT), anyString(),
+            anyString(), eq("/merchant-dashboard"), eq("verified-merchant:5"));
+    }
+
+    @Test
+    void verifyingAnAlreadyVerifiedMerchantDoesNotNotify() {
+        MerchantRepository merchants = mock(MerchantRepository.class);
+        Merchant merchant = Merchant.builder().id(5L).owner(User.builder().id(12L).build()).name("Kai's Kitchen")
+            .categories(java.util.Set.of(MerchantCategory.FOOD)).isVerified(true).isActive(true).build();
+        when(merchants.findById(5L)).thenReturn(Optional.of(merchant));
+        when(merchants.save(merchant)).thenReturn(merchant);
+        AdminController controller = controller(merchants, mock(MerchantProductRepository.class),
+            mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class));
+        UpdateCatalogPartnerModerationRequest request = new UpdateCatalogPartnerModerationRequest();
+        request.setIsVerified(true);
+        request.setIsActive(true);
+        controller.moderateMerchant(5L, request);
+        request.setIsVerified(false); // un-verifying notifies nobody either
+        controller.moderateMerchant(5L, request);
+        verifyNoInteractions(notifications);
+    }
+
+    @Test
+    void serviceProviderModerationUpdatesVerificationAndActiveState() {
+        ServiceProviderRepository providers = mock(ServiceProviderRepository.class);
+        ServicePackageRepository packages = mock(ServicePackageRepository.class);
+        ServiceProvider provider = ServiceProvider.builder()
+            .id(7L)
+            .owner(User.builder().id(13L).email("provider@example.com").firstName("Sam").lastName("Lee").build())
+            .name("Sam's Cleaning")
+            .category(ServiceCategory.CLEANING)
+            .barangay("Bamban")
+            .city("Tarlac")
+            .isAvailable(true)
+            .isVerified(false)
+            .isActive(true)
+            .build();
+        when(providers.findById(7L)).thenReturn(Optional.of(provider));
+        when(providers.save(provider)).thenReturn(provider);
+        when(packages.countByProviderId(7L)).thenReturn(2L);
+        AdminController controller = controller(mock(MerchantRepository.class),
+            mock(MerchantProductRepository.class), providers, packages);
+        UpdateCatalogPartnerModerationRequest request = new UpdateCatalogPartnerModerationRequest();
+        request.setIsVerified(true);
+        request.setIsActive(true);
+
+        AdminCatalogPartnerDTO result = controller.moderateServiceProvider(7L, request);
+
+        assertEquals(true, provider.getIsVerified());
+        assertEquals(true, provider.getIsActive());
+        assertEquals(2L, result.getCatalogItemCount());
+        verify(notifications).notify(eq(provider.getOwner()), isNull(), eq(NotificationType.ACCOUNT), anyString(),
+            anyString(), eq("/service-dashboard"), eq("verified-service-provider:7"));
+    }
+
+    @Test
+    void providerPercentIsSavedWithoutClearingTheFlatField() {
+        ServiceProviderRepository providers = mock(ServiceProviderRepository.class);
+        ServiceProvider provider = ServiceProvider.builder().id(7L)
+            .owner(User.builder().id(13L).email("p@example.com").firstName("Sam").lastName("Lee").build())
+            .name("Sam's Cleaning").category(ServiceCategory.CLEANING).barangay("Bamban").city("Tarlac")
+            .completionGigCoinsDeduction(4).build();
+        when(providers.findById(7L)).thenReturn(Optional.of(provider));
+        when(providers.save(provider)).thenReturn(provider);
+        AdminController controller = controller(mock(MerchantRepository.class),
+            mock(MerchantProductRepository.class), providers, mock(ServicePackageRepository.class));
+        var request = new com.wegotcha.backend.dto.UpdateCompletionDeductionRequest();
+        request.setCompletionFeePercent(12);
+
+        AdminCatalogPartnerDTO dto = controller.updateServiceProviderCompletionDeduction(7L, request);
+
+        assertEquals(12, dto.getCompletionFeePercent());
+        assertEquals(4, dto.getCompletionGigCoinsDeduction());
+    }
+
+    @Test
+    void settingsPatchSavesGigsterBookingFee() {
+        SystemSettingsService service = realSettingsService();
+        AdminController controller = controller(mock(MerchantRepository.class), mock(MerchantProductRepository.class),
+            mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class), service);
+        assertEquals(25, service.getOrCreate().getGigsterBookingFee());
+        var request = new com.wegotcha.backend.dto.UpdateSystemSettingsRequest();
+        request.setGigsterBookingFee(40);
+        assertEquals(40, controller.updateSettings(request).getGigsterBookingFee());
+    }
+
+    @Test
+    void qrUrlsMustBeOurUploads() {
+        SystemSettingsService service = realSettingsService();
+        AdminController controller = controller(mock(MerchantRepository.class), mock(MerchantProductRepository.class),
+            mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class), service);
+        for (String bad : new String[]{"javascript:alert(1)", "https://evil.example/qr.png"}) {
+            var gcash = new com.wegotcha.backend.dto.UpdateSystemSettingsRequest();
+            gcash.setGcashQrUrl(bad);
+            assertEquals(400, org.junit.jupiter.api.Assertions.assertThrows(
+                org.springframework.web.server.ResponseStatusException.class, () -> controller.updateSettings(gcash))
+                .getStatusCode().value());
+            var display = new com.wegotcha.backend.dto.UpdateSystemSettingsRequest();
+            display.setDisplayQrUrl(bad);
+            assertEquals(400, org.junit.jupiter.api.Assertions.assertThrows(
+                org.springframework.web.server.ResponseStatusException.class, () -> controller.updateSettings(display))
+                .getStatusCode().value());
+        }
+    }
+
+    @Test
+    void qrUrlsMayBeOmittedOrBlankOrOurs() {
+        SystemSettingsService service = realSettingsService();
+        AdminController controller = controller(mock(MerchantRepository.class), mock(MerchantProductRepository.class),
+            mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class), service);
+        var request = new com.wegotcha.backend.dto.UpdateSystemSettingsRequest();
+        request.setGcashQrUrl("");
+        request.setDisplayQrUrl("https://res.cloudinary.com/db0yi0ryw/image/upload/qr.png");
+        controller.updateSettings(request);
+        controller.updateSettings(new com.wegotcha.backend.dto.UpdateSystemSettingsRequest());
+    }
+
+    private SystemSettingsService realSettingsService() {
+        SystemSettingsRepository repo = mock(SystemSettingsRepository.class);
+        when(repo.findFirstByOrderByIdAsc()).thenAnswer(i -> Optional.of(
+            com.wegotcha.backend.domain.SystemSettings.builder().build()));
+        when(repo.save(any())).thenAnswer(i -> i.getArgument(0));
+        return new SystemSettingsService(repo);
+    }
+
+    private AdminController controller(MerchantRepository merchants,
+                                        MerchantProductRepository products,
+                                        ServiceProviderRepository providers,
+                                        ServicePackageRepository packages) {
+        return controller(merchants, products, providers, packages, mock(SystemSettingsService.class));
+    }
+
+    private AdminController controller(MerchantRepository merchants,
+                                        MerchantProductRepository products,
+                                        ServiceProviderRepository providers,
+                                        ServicePackageRepository packages,
+                                        SystemSettingsService settings) {
+        return controller(merchants, products, providers, packages, settings,
+            mock(com.wegotcha.backend.service.AdminAuditService.class));
+    }
+
+    private AdminController controller(MerchantRepository merchants,
+                                        MerchantProductRepository products,
+                                        ServiceProviderRepository providers,
+                                        ServicePackageRepository packages,
+                                        SystemSettingsService settings,
+                                        com.wegotcha.backend.service.AdminAuditService audit) {
+        CurrentUser currentUser = mock(CurrentUser.class);
+        when(currentUser.get()).thenReturn(User.builder().email("admin@example.com").build());
+        return new AdminController(
+            mock(UserRepository.class),
+            mock(JobPostRepository.class),
+            mock(ApplicationRepository.class),
+            mock(ReportRepository.class),
+            mock(AppealRepository.class),
+            mock(ChatNotificationService.class),
+            merchants,
+            products,
+            providers,
+            packages,
+            settings,
+            mock(com.wegotcha.backend.service.GigCoinLedgerService.class),
+            mock(com.wegotcha.backend.service.GigCoinRefundService.class),
+            audit,
+            currentUser,
+            mock(GigsterServiceRepository.class),
+            mock(PropertyRepository.class),
+            mock(StayBookingRepository.class),
+            mock(GigCoinTransactionRepository.class),
+            notifications,
+            mock(com.wegotcha.backend.repository.PartnerRiderRepository.class)
+        );
+    }
+}

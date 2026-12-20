@@ -1,0 +1,915 @@
+package com.wegotcha.backend.controller;
+
+import com.wegotcha.backend.common.UploadUrl;
+import com.wegotcha.backend.common.ManilaTime;
+import com.wegotcha.backend.common.CurrentUser;
+import com.wegotcha.backend.common.GeoUtil;
+import com.wegotcha.backend.domain.*;
+import com.wegotcha.backend.dto.*;
+import com.wegotcha.backend.mapper.ApplicationMapper;
+import com.wegotcha.backend.mapper.GigsterServiceMapper;
+import com.wegotcha.backend.repository.GigsterServiceRepository;
+import com.wegotcha.backend.repository.JobPostRepository;
+import com.wegotcha.backend.repository.ApplicationRepository;
+import com.wegotcha.backend.repository.UserRepository;
+import com.wegotcha.backend.repository.ReportRepository;
+import com.wegotcha.backend.repository.ReviewRepository;
+import com.wegotcha.backend.repository.MerchantRepository;
+import com.wegotcha.backend.repository.MerchantProductRepository;
+import com.wegotcha.backend.repository.ServiceProviderRepository;
+import com.wegotcha.backend.repository.ServicePackageRepository;
+import com.wegotcha.backend.service.ServiceFee;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import com.wegotcha.backend.exception.InsufficientGigCoinsException;
+import com.wegotcha.backend.service.GigCoinLedgerService;
+import com.wegotcha.backend.service.SystemSettingsService;
+
+@RestController
+@RequestMapping("/api/v1/jobs")
+@RequiredArgsConstructor
+public class JobController {
+    public static final String ERRANDS_MSG = "Errands and delivery are handled by Partner Riders — use Delivery instead";
+
+    private static final double MAX_GIG_AMOUNT = 1_000_000;
+
+    private static final Logger log = LoggerFactory.getLogger(JobController.class);
+    private final JobPostRepository jobRepo;
+    private final UserRepository userRepo;
+    private final ApplicationRepository applicationRepo;
+    private final ReportRepository reportRepo;
+    private final ReviewRepository reviewRepo;
+    private final CurrentUser currentUser;
+    private final com.wegotcha.backend.service.ChatNotificationService chatNotificationService;
+    private final MerchantRepository merchantRepo;
+    private final MerchantProductRepository merchantProductRepo;
+    private final ServiceProviderRepository serviceProviderRepo;
+    private final ServicePackageRepository servicePackageRepo;
+    private final GigsterServiceRepository gigsterServiceRepo;
+    private final SystemSettingsService systemSettingsService;
+    private final GigCoinLedgerService gigCoinLedgerService;
+    private final com.wegotcha.backend.service.LowBalanceNotifier lowBalance;
+    private final com.wegotcha.backend.service.JobCompletionService jobCompletionService;
+    private final org.springframework.context.ApplicationEventPublisher publisher;
+    private final com.wegotcha.backend.service.BlockService blockService;
+
+    @GetMapping
+    public Page<JobPostDTO> search(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) JobCategory category,
+            @RequestParam(required = false) String barangay,
+            @RequestParam(required = false) String city,
+            @RequestParam(required = false) Double minPay,
+            @RequestParam(required = false) List<CompensationType> compensationTypes,
+            @RequestParam(required = false) List<JobTiming> timing,
+            @RequestParam(required = false) Boolean isNegotiable,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        Pageable pageable = PageRequest.of(
+            Math.max(0, page),
+            Math.min(size, 50),
+            org.springframework.data.domain.Sort.by(
+                org.springframework.data.domain.Sort.Order.asc("timing"),
+                org.springframework.data.domain.Sort.Order.desc("createdAt")));
+        User viewer = currentUser.getOrNull();
+        boolean isAdmin = viewer != null && viewer.getRole() == Role.ADMIN;
+        Long providerId = viewer == null ? null : serviceProviderRepo.findByOwnerId(viewer.getId())
+            .map(ServiceProvider::getId).orElse(null);
+        Page<JobPostDTO> jobPage = jobRepo.searchOpenJobs(
+                q != null && !q.isBlank() ? q : "",
+                category,
+                barangay != null && !barangay.isBlank() ? barangay : "",
+                city != null && !city.isBlank() ? city : "",
+                minPay,
+                compensationTypes,
+                timing == null || timing.isEmpty() ? null : timing,
+                isNegotiable,
+                ManilaTime.now(),
+                viewer != null ? viewer.getId() : null,
+                providerId,
+                isAdmin,
+                pageable)
+            .map(j -> toDto(j, viewer));
+        if (viewer == null) return jobPage;
+        java.util.Set<Long> blocked = blockService.blockedEitherWay(viewer.getId());
+        if (blocked.isEmpty()) return jobPage;
+        // shortcut: the block is applied after the page is read, so a filtered page can come back short.
+        java.util.List<JobPostDTO> visible = jobPage.getContent().stream()
+            .filter(dto -> dto.getPoster() == null || !blocked.contains(dto.getPoster().getId()))
+            .toList();
+        return new org.springframework.data.domain.PageImpl<>(visible, pageable, jobPage.getTotalElements());
+    }
+
+    @GetMapping("/{id}")
+    public JobPostDTO get(@PathVariable Long id) {
+        JobPost job = jobRepo.findById(id).orElseThrow();
+        if (!canView(job)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        // A blocked poster's gig reads as missing, except to someone already on it, so ongoing work stays reachable.
+        User viewer = currentUser.getOrNull();
+        if (viewer != null && job.getPoster() != null && !job.getPoster().getId().equals(viewer.getId())
+                && !applicationRepo.existsByJobIdAndApplicantId(job.getId(), viewer.getId())) {
+            blockService.hideIfBlocked(viewer, job.getPoster().getId());
+        }
+        return toDto(job);
+    }
+
+    @Transactional
+    @PostMapping("/{id}/screen")
+    public ScreeningUnlockResponse screen(@PathVariable Long id) {
+        User authenticated = currentUser.requireNonAdmin();
+        JobPost job = jobRepo.findByIdForUpdate(id).orElseThrow();
+        if (job.getPoster() == null || !job.getPoster().getId().equals(authenticated.getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the poster can unlock screening");
+        }
+        if (job.getSourceType() == GigSourceType.SERVICE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Service bookings do not use applicant screening");
+        }
+
+        User poster = userRepo.findByIdForUpdate(authenticated.getId()).orElseThrow();
+        if (Boolean.TRUE.equals(job.getIsScreened())) {
+            return screeningUnlockResponse(job, poster, job.getScreeningFeePaid() == null ? 0 : job.getScreeningFeePaid());
+        }
+        if (!applicationRepo.existsByJobIdAndStatusIn(id, List.of(
+                ApplicationStatus.INVITED, ApplicationStatus.PENDING,
+                ApplicationStatus.SCREENING, ApplicationStatus.OFFERED, ApplicationStatus.ACCEPTED))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This gig has no applicants to screen");
+        }
+
+        // Screening is free; fee fields stay 0 (old jobs keep their recorded fee).
+        int fee = 0;
+        job.setIsScreened(true);
+        job.setScreeningFeePaid(fee);
+        job.setScreeningUnlockedAt(ManilaTime.now());
+        jobRepo.save(job);
+        return screeningUnlockResponse(job, poster, fee);
+    }
+
+    @Transactional
+    @PostMapping
+    public JobPostDTO create(@jakarta.validation.Valid @RequestBody CreateJobPostRequest req) {
+        User u = currentUser.requireNonAdmin();
+        if (req.getCategory() == JobCategory.ERRANDS_DELIVERY) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ERRANDS_MSG);
+        }
+        requireValidPayAndSchedule(req.getAmount(), req.getTiming(), req.getScheduledAt());
+        validateImages(req.getImages());
+        log.info("Creating gig with {} image(s)", req.getImages() != null ? req.getImages().size() : 0);
+        PinDTO venue = resolveVenuePin(req.getLocationLat(), req.getLocationLng(), u);
+
+        JobPost j = JobPost.builder()
+            .title(req.getTitle()).description(req.getDescription()).category(req.getCategory())
+            .compensationType(req.getCompensationType()).amount(req.getAmount()).paymentMethods(req.getPaymentMethods())
+            .barangay(req.getBarangay()).city(req.getCity()).landmark(req.getLandmark())
+            .locationLat(venue == null ? null : venue.getLat())
+            .locationLng(venue == null ? null : venue.getLng())
+            .timing(req.getTiming())
+            .scheduledAt(req.getScheduledAt()).estimatedDuration(req.getEstimatedDuration())
+            .images(req.getImages()).isNegotiable(req.getIsNegotiable())
+            .poster(u).status(JobStatus.OPEN).gigPostCost(0).isScreened(false).build();
+        jobRepo.save(j);
+        publisher.publishEvent(new com.wegotcha.backend.service.GigPostedEvent(j.getId()));
+        return toDto(j);
+    }
+
+    @Transactional
+    @PostMapping("/from-service")
+    public JobPostDTO createFromService(@Valid @RequestBody CreateServiceGigRequest req) {
+        if (!systemSettingsService.isServicesEnabled()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Service bookings are currently disabled");
+        }
+        ServiceProvider provider = serviceProviderRepo.findWithPackagesById(req.getProviderId()).orElseThrow();
+        if (!Boolean.TRUE.equals(provider.getIsVerified()) || !Boolean.TRUE.equals(provider.getIsActive())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This service provider is not currently approved for bookings");
+        }
+        if (!Boolean.TRUE.equals(provider.getIsAvailable())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This service provider is currently unavailable");
+        }
+        int postCost = resolveGigPostCost(provider.getGigPostCost());
+        if (provider.getOwner().getId().equals(currentUser.requireNonAdmin().getId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You cannot book your own service profile");
+        }
+        requireNotBlocked(currentUser.requireNonAdmin().getId(), provider.getOwner().getId());
+        Map<Long, ServicePackage> packagesById = provider.getPackages().stream()
+            .collect(Collectors.toMap(ServicePackage::getId, item -> item));
+        Set<Long> selectedIds = new java.util.HashSet<>();
+        BigDecimal total = BigDecimal.ZERO;
+        List<OrderItem> selectedPackages = new java.util.ArrayList<>();
+        for (Long packageId : req.getPackageIds()) {
+            if (!selectedIds.add(packageId)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Each service package may only be selected once");
+            }
+            ServicePackage item = packagesById.get(packageId);
+            if (item == null || !Boolean.TRUE.equals(item.getIsActive())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "A selected service package is unavailable");
+            }
+            total = total.add(BigDecimal.valueOf(item.getRate()));
+            selectedPackages.add(new OrderItem(item.getId(), item.getName(), 1, item.getRate(), null));
+        }
+        requireValidSchedule(req.getTiming(), req.getScheduledAt());
+        double serviceFee = total.setScale(2, RoundingMode.HALF_UP).doubleValue();
+        if (serviceFee <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selected service packages must have a positive rate");
+        }
+        int feePercent = ServiceFee.percent(provider.getCompletionFeePercent());
+        long required = ServiceFee.amount(serviceFee, feePercent);
+        for (Double open : jobRepo.findOpenServiceAmounts(provider.getId())) {
+            required += open == null ? 0 : ServiceFee.amount(open, feePercent);
+        }
+        Integer providerBalance = provider.getOwner().getGigCoins();
+        if (required > (providerBalance == null ? 0 : providerBalance)) {
+            lowBalance.refused(provider.getOwner(), "bookings", "A customer tried to book " + provider.getName());
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This service provider can't take bookings right now");
+        }
+        User poster = lockPosterForGig(TransactionType.SERVICE_GIG_POST, "Service gig post", postCost); // after availability checks so a broke user sees the real error
+        JobCategory category = provider.getCategory() == ServiceCategory.CLEANING
+            ? JobCategory.CLEANING : JobCategory.HOME_REPAIR;
+        String packageNames = selectedPackages.stream().map(OrderItem::getProductName).collect(Collectors.joining(", "));
+        String title = truncateTitle(provider.getName() + ": " + packageNames);
+        PinDTO venue = resolveVenuePin(req.getLocationLat(), req.getLocationLng(), poster);
+        JobPost job = JobPost.builder()
+            .title(title)
+            .description("Direct service booking with " + provider.getName() + ".")
+            .category(category)
+            .compensationType(CompensationType.FIXED)
+            .amount(serviceFee)
+            .paymentMethods(req.getPaymentMethods())
+            .barangay(req.getBarangay().trim())
+            .city(req.getCity().trim())
+            .landmark(req.getLandmark())
+            .timing(req.getTiming())
+            .scheduledAt(req.getScheduledAt())
+            .estimatedDuration(req.getEstimatedDuration())
+            .isNegotiable(Boolean.TRUE.equals(req.getIsNegotiable()))
+            .poster(poster)
+            .status(JobStatus.OPEN)
+            .sourceType(GigSourceType.SERVICE)
+            .visibility(GigVisibility.DIRECT)
+            .locationLat(venue == null ? null : venue.getLat())
+            .locationLng(venue == null ? null : venue.getLng())
+            .targetProviderId(provider.getId())
+            .gigPostCost(postCost)
+            .isScreened(true)
+            .screeningFeePaid(0)
+            .screeningUnlockedAt(ManilaTime.now())
+            .orderItems(selectedPackages)
+            .itemSubtotal(0.0)
+            .serviceFee(serviceFee)
+            .platformFeePercent(feePercent)
+            .platformFee((double) ServiceFee.amount(serviceFee, feePercent))
+            .applicantCount(1)
+            .build();
+        jobRepo.save(job);
+        Application request = Application.builder()
+            .job(job)
+            .applicant(provider.getOwner())
+            .pitch("Direct service booking request.")
+            .status(ApplicationStatus.INVITED)
+            .build();
+        applicationRepo.save(request);
+        chatNotificationService.postDirectServiceRequestNotice(request);
+        return toDto(job);
+    }
+
+    @Transactional
+    @PostMapping("/from-gigster")
+    public JobPostDTO createFromGigster(@Valid @RequestBody CreateGigsterBookingRequest req) {
+        User poster = currentUser.requireNonAdmin();
+        if (req.getGigsterId().equals(poster.getId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You cannot book yourself");
+        }
+        // Lock the gigster row so two fast taps cannot both pass the duplicate check below.
+        User gigster = userRepo.findByIdForUpdate(req.getGigsterId()).orElseThrow();
+        requireNotBlocked(poster.getId(), gigster.getId());
+        Map<Long, GigsterService> servicesById = gigsterServiceRepo
+            .findByOwnerIdOrderBySortOrderAscIdAsc(gigster.getId()).stream()
+            .collect(Collectors.toMap(GigsterService::getId, item -> item));
+        Set<Long> selectedIds = new java.util.HashSet<>();
+        BigDecimal total = BigDecimal.ZERO;
+        List<OrderItem> selectedServices = new java.util.ArrayList<>();
+        for (Long serviceId : req.getServiceIds()) {
+            if (!selectedIds.add(serviceId)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Each service may only be selected once");
+            }
+            GigsterService item = servicesById.get(serviceId);
+            if (item == null || !Boolean.TRUE.equals(item.getIsActive())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "A selected service is unavailable");
+            }
+            if (item.getSkill() == JobCategory.ERRANDS_DELIVERY) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ERRANDS_MSG);
+            }
+            total = total.add(BigDecimal.valueOf(item.getRate()));
+            selectedServices.add(new OrderItem(item.getId(), item.getName(), 1, item.getRate(), null));
+        }
+        requireValidSchedule(req.getTiming(), req.getScheduledAt());
+        double serviceFee = total.setScale(2, RoundingMode.HALF_UP).doubleValue();
+        if (serviceFee <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selected services must have a positive rate");
+        }
+        String gigsterName = ((gigster.getFirstName() != null ? gigster.getFirstName() : "") + " "
+            + (gigster.getLastName() != null ? gigster.getLastName() : "")).trim();
+        boolean alreadyBooked = jobRepo.findByPosterIdAndTargetGigsterIdAndStatusIn(
+                poster.getId(), gigster.getId(), List.of(JobStatus.OPEN, JobStatus.IN_PROGRESS)).stream()
+            .flatMap(open -> open.getOrderItems().stream())
+            .anyMatch(item -> selectedIds.contains(item.getProductId()));
+        if (alreadyBooked) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "You already have an open booking for this service with " + gigsterName);
+        }
+        long gigsterRequired = (long) systemSettingsService.getOrCreate().getGigsterBookingFee() * (1 + jobRepo.countOpenGigsterBookings(gigster.getId()));
+        if (gigsterRequired > (gigster.getGigCoins() == null ? 0 : gigster.getGigCoins())) {
+            lowBalance.refused(gigster, "bookings", "A customer tried to book you");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This gigster can't take bookings right now");
+        }
+        String serviceNames = selectedServices.stream().map(OrderItem::getProductName).collect(Collectors.joining(", "));
+        PinDTO venue = resolveVenuePin(req.getLocationLat(), req.getLocationLng(), poster);
+        JobPost job = JobPost.builder()
+            .title(truncateTitle(gigsterName + ": " + serviceNames))
+            .description("Direct booking with " + gigsterName + ".")
+            .category(inferCategory(gigster))
+            .compensationType(CompensationType.FIXED)
+            .amount(serviceFee)
+            .paymentMethods(req.getPaymentMethods())
+            .barangay(req.getBarangay().trim())
+            .city(req.getCity().trim())
+            .landmark(req.getLandmark())
+            .locationLat(venue == null ? null : venue.getLat())
+            .locationLng(venue == null ? null : venue.getLng())
+            .timing(req.getTiming())
+            .scheduledAt(req.getScheduledAt())
+            .estimatedDuration(req.getEstimatedDuration())
+            .isNegotiable(Boolean.TRUE.equals(req.getIsNegotiable()))
+            .poster(poster)
+            .status(JobStatus.OPEN)
+            .sourceType(GigSourceType.STANDARD)
+            .visibility(GigVisibility.DIRECT)
+            .targetGigsterId(gigster.getId())
+            .gigPostCost(0)
+            .isScreened(true)
+            .screeningFeePaid(0)
+            .screeningUnlockedAt(ManilaTime.now())
+            .orderItems(selectedServices)
+            .itemSubtotal(0.0)
+            .serviceFee(serviceFee)
+            .applicantCount(1)
+            .build();
+        jobRepo.save(job);
+        Application request = Application.builder()
+            .job(job)
+            .applicant(gigster)
+            .pitch("Direct booking request.")
+            .status(ApplicationStatus.INVITED)
+            .build();
+        applicationRepo.save(request);
+        chatNotificationService.postDirectServiceRequestNotice(request);
+        return toDto(job);
+    }
+
+    private ApplicationDTO toApplicationDto(Application a) {
+        ApplicationDTO dto = ApplicationMapper.toDto(a);
+        dto.getApplicant().setSkills(GigsterServiceMapper.skillNames(
+            gigsterServiceRepo.findByOwnerIdOrderBySortOrderAscIdAsc(a.getApplicant().getId())));
+        return dto;
+    }
+
+    private JobCategory inferCategory(User gigster) {
+        return gigsterServiceRepo.findByOwnerIdOrderBySortOrderAscIdAsc(gigster.getId()).stream()
+            .map(GigsterService::getSkill)
+            .filter(Objects::nonNull)
+            .findFirst()
+            .orElse(JobCategory.OTHER);
+    }
+
+    @Transactional
+    @PutMapping("/{id}")
+    public JobPostDTO update(@PathVariable Long id, @jakarta.validation.Valid @RequestBody UpdateJobPostRequest req) {
+        // Row lock: a concurrent apply must not be overwritten by this full-row save.
+        JobPost j = jobRepo.findByIdForUpdate(id).orElseThrow();
+        User currentUserObj = currentUser.requireNonAdmin();
+        if (!j.getPoster().getId().equals(currentUserObj.getId())) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.FORBIDDEN, "Only the owner can edit this gig");
+        }
+        requireStatus(j, "Only an open gig can be edited", JobStatus.OPEN);
+        // A booking's amount is the sum of package rates and may be under the minimum: only check a changed amount.
+        if (!Objects.equals(req.getAmount(), j.getAmount())) requireValidAmount(req.getAmount());
+        requireValidSchedule(req.getTiming(), req.getScheduledAt());
+        if (req.getCategory() == JobCategory.ERRANDS_DELIVERY) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ERRANDS_MSG);
+        }
+        j.setTitle(req.getTitle()); j.setDescription(req.getDescription()); j.setCategory(req.getCategory());
+        j.setCompensationType(req.getCompensationType()); j.setAmount(req.getAmount()); j.setPaymentMethods(req.getPaymentMethods());
+        j.setBarangay(req.getBarangay()); j.setCity(req.getCity()); j.setLandmark(req.getLandmark());
+        j.setTiming(req.getTiming());
+        j.setScheduledAt(req.getScheduledAt()); j.setEstimatedDuration(req.getEstimatedDuration());
+        validateImages(req.getImages());
+        log.info("Updating gig id={} with {} image(s)", id, req.getImages() != null ? req.getImages().size() : 0);
+        j.setImages(req.getImages()); j.setIsNegotiable(req.getIsNegotiable());
+        applyVenueEdit(j, req);
+        j.setUpdatedAt(ManilaTime.now());
+        jobRepo.save(j);
+        return toDto(j);
+    }
+
+    /** The place is fixed once someone applies; omitting both fields keeps the stored place. */
+    private void applyVenueEdit(JobPost j, UpdateJobPostRequest req) {
+        boolean clear = Boolean.TRUE.equals(req.getNoVenue());
+        boolean set = req.getLocationLat() != null || req.getLocationLng() != null;
+        if (!clear && !set) return;
+        if (j.getApplicantCount() != null && j.getApplicantCount() > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This gig already has applicants");
+        }
+        if (clear) {
+            j.setLocationLat(null);
+            j.setLocationLng(null);
+            return;
+        }
+        GeoUtil.requireValidPin(req.getLocationLat(), req.getLocationLng(), true);
+        j.setLocationLat(req.getLocationLat());
+        j.setLocationLng(req.getLocationLng());
+    }
+
+    @GetMapping("/mine")
+    public Page<JobPostDTO> mine(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        User viewer = currentUser.requireNonAdmin();
+        Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(size, 50), Sort.by(Sort.Order.desc("createdAt")));
+        Page<JobPost> jobs = jobRepo.findByPosterId(viewer.getId(), pageable);
+        // Viewer resolved once: resolving it per row cost a query per gig.
+        return jobs.map(j -> toDto(j, viewer));
+    }
+
+    @Transactional
+    @PostMapping("/{id}/complete")
+    public JobPostDTO complete(@PathVariable Long id) {
+        JobPost j = jobRepo.findByIdForUpdate(id).orElseThrow();
+        User viewer = currentUser.requireNonAdmin();
+        boolean authorized = j.getPoster().getId().equals(viewer.getId()) || viewer.getRole() == Role.ADMIN;
+        if (!authorized && j.getSourceType() == GigSourceType.SERVICE && j.getTargetProviderId() != null) {
+            authorized = serviceProviderRepo.existsByIdAndOwnerId(j.getTargetProviderId(), viewer.getId());
+        }
+        if (!authorized && j.getTargetGigsterId() != null) {
+            authorized = j.getTargetGigsterId().equals(viewer.getId());
+        }
+        if (!authorized) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the poster, assigned provider, or admin can complete this gig");
+        }
+        jobCompletionService.complete(j, viewer);
+        return toDto(j);
+    }
+
+    @Transactional
+    @PostMapping("/{id}/cancel")
+    public JobPostDTO cancel(@PathVariable Long id) {
+        JobPost j = jobRepo.findByIdForUpdate(id).orElseThrow();
+        // Only the poster can cancel
+        User poster = currentUser.requireNonAdmin();
+        if (!j.getPoster().getId().equals(poster.getId())) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.FORBIDDEN, "Only the poster can cancel this gig");
+        }
+        requireStatus(j, "This gig can no longer be cancelled", JobStatus.OPEN, JobStatus.IN_PROGRESS);
+
+        // Refund the posting cost if no applicants have applied. A direct service booking always
+        // holds the provider's INVITED request, which is not an applicant.
+        boolean directService = j.getSourceType() == GigSourceType.SERVICE && j.getTargetProviderId() != null;
+        boolean noApplicants = directService
+            ? !applicationRepo.existsByJobIdAndStatusNot(id, ApplicationStatus.INVITED)
+            : !applicationRepo.existsByJobId(id);
+        if (noApplicants && j.getStatus() == JobStatus.OPEN) {
+            int refund = j.getGigPostCost() != null
+                ? j.getGigPostCost()
+                : j.getSourceType() == GigSourceType.SERVICE ? systemSettingsService.getStandardGigPostCost() : 0;
+            if (refund > 0) {
+                gigCoinLedgerService.creditUser(poster, refund, TransactionType.GIG_CANCEL_REFUND,
+                    "Gig cancellation refund for gig #" + j.getId(), j, poster.getEmail());
+            }
+        }
+        
+        j.setStatus(JobStatus.CANCELLED); 
+        j.setUpdatedAt(ManilaTime.now());
+        jobRepo.save(j);
+        return toDto(j);
+    }
+
+@Transactional
+    @PostMapping("/{id}/apply")
+    public ApplicationDTO apply(@PathVariable Long id, @RequestBody(required = false) java.util.Map<String,String> body) {
+    User u = currentUser.requireNonAdmin();
+    JobPost j = jobRepo.findByIdForUpdate(id).orElseThrow();
+    if (!canView(j)) {
+        throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+    if (j.getPoster() != null) requireNotBlocked(u.getId(), j.getPoster().getId());
+    requireStatus(j, "This gig is no longer open", JobStatus.OPEN);
+    requireNotPastDue(j);
+    Application existing = applicationRepo.findFirstByJobIdAndApplicantIdAndStatusInOrderByCreatedAtDesc(
+            id,
+            u.getId(),
+            List.of(ApplicationStatus.PENDING, ApplicationStatus.INVITED,
+                ApplicationStatus.SCREENING, ApplicationStatus.OFFERED, ApplicationStatus.ACCEPTED))
+        .orElse(null);
+    if (existing != null) {
+        return toApplicationDto(existing);
+    }
+        Application a = Application.builder().job(j).applicant(u)
+            .pitch(body != null ? body.getOrDefault("pitch","") : "")
+            .build();
+        Double quote = parseQuote(body != null ? body.get("quoteAmount") : null);
+        if (quote != null) a.propose(OfferEntry.Party.APPLICANT, quote, null); // opens the price negotiation
+        applicationRepo.save(a);
+        j.setApplicantCount((j.getApplicantCount()==null?0:j.getApplicantCount())+1);
+        jobRepo.save(j);
+        chatNotificationService.postApplicationNotice(a);
+        return toApplicationDto(a);
+    }
+
+    private static void requireStatus(JobPost j, String message, JobStatus... allowed) {
+        if (!java.util.Arrays.asList(allowed).contains(j.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, message);
+        }
+    }
+
+    /** A gig whose scheduled time has passed is hidden from the feed, so it also stops taking pitches and invites. */
+    /** A block in either direction stops bookings, invites and applications between the two users. */
+    private void requireNotBlocked(Long a, Long b) {
+        if (blockService.isBlocked(a, b)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "You cannot do this with a user you blocked, or who blocked you");
+        }
+    }
+
+    private static void requireNotPastDue(JobPost j) {
+        if (j.getScheduledAt() != null && j.getScheduledAt().isBefore(ManilaTime.now())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This gig's scheduled time has already passed");
+        }
+    }
+
+    private void requireValidPayAndSchedule(Double amount, JobTiming timing, java.time.LocalDateTime scheduledAt) {
+        requireValidAmount(amount);
+        requireValidSchedule(timing, scheduledAt);
+    }
+
+    /** Same floor and ceiling the post-gig form enforces; the form is not a security boundary. */
+    private void requireValidAmount(Double amount) {
+        int min = systemSettingsService.getMinGigRate();
+        if (amount == null || !Double.isFinite(amount) || amount < min) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The minimum gig rate is " + min);
+        }
+        if (amount > MAX_GIG_AMOUNT) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Amount must be at most ₱1,000,000");
+        }
+    }
+
+    static void requireValidSchedule(JobTiming timing, java.time.LocalDateTime scheduledAt) {
+        if (timing != JobTiming.SCHEDULED) return;
+        if (scheduledAt == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pick a date and time.");
+        }
+        if (scheduledAt.isBefore(ManilaTime.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot schedule a gig in the past.");
+        }
+    }
+
+    /** Optional price the gigster asks for; blank means "at the posted budget". */
+    private Double parseQuote(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        double value;
+        try {
+            value = Double.parseDouble(raw.trim());
+        } catch (NumberFormatException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quotation must be a number");
+        }
+        int min = systemSettingsService.getMinGigRate();
+        if (!Double.isFinite(value) || value < min || value > MAX_GIG_AMOUNT) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Your price must be between ₱" + min + " and ₱1,000,000");
+        }
+        return Math.round(value * 100) / 100.0;
+    }
+
+@Transactional
+    @PostMapping("/{id}/report-no-show")
+    public JobPostDTO reportNoShow(@PathVariable Long id) {
+        JobPost j = jobRepo.findByIdForUpdate(id).orElseThrow();
+        User u = currentUser.requireNonAdmin();
+        // Check if user is the poster
+        if (!j.getPoster().getId().equals(u.getId())) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.FORBIDDEN, "Only the poster can report no-show");
+        }
+        // A gigster who withdraws after being accepted cancels the job; that is exactly the case
+        // the client must be able to report, so allow CANCELLED once someone was accepted.
+        boolean withdrawnAfterAccept = j.getStatus() == JobStatus.CANCELLED && j.getAcceptedApplicationId() != null;
+        if (!withdrawnAfterAccept && j.getStatus() != JobStatus.IN_PROGRESS && j.getStatus() != JobStatus.COMPLETED) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.CONFLICT, "You can only report a no-show on a gig that is in progress or completed");
+        }
+        if (j.getReportId() != null) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.CONFLICT, "A report already exists for this gig");
+        }
+        // Create report
+        Report r = Report.builder()
+            .reporter(u)
+            .targetUser(j.getAcceptedApplicationId() != null 
+                ? applicationRepo.findById(j.getAcceptedApplicationId()).map(Application::getApplicant).orElse(null)
+                : null)
+            .job(j)
+            .application(j.getAcceptedApplicationId() != null 
+                ? applicationRepo.findById(j.getAcceptedApplicationId()).orElse(null)
+                : null)
+            .reason("No-show reported by client")
+            .status(ReportStatus.PENDING)
+            .reportedAt(ManilaTime.now())
+            .appealDeadline(ManilaTime.now().plusHours(24))
+            .build();
+        reportRepo.save(r);
+        // Update job with report info
+        j.setReportId(r.getId());
+        j.setReportedAt(ManilaTime.now());
+        j.setAppealDeadline(ManilaTime.now().plusHours(24));
+        jobRepo.save(j);
+        chatNotificationService.postReportNotice(r, "Client");
+        return toDto(j);
+    }
+
+    @Transactional
+    @PostMapping("/{jobId}/invite-gigster")
+    public ApplicationDTO inviteGigster(@PathVariable Long jobId, @RequestBody java.util.Map<String, Object> body) {
+        User poster = currentUser.requireNonAdmin();
+        JobPost j = jobRepo.findByIdForUpdate(jobId).orElseThrow();
+        if (!j.getPoster().getId().equals(poster.getId())) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.FORBIDDEN, "Only the poster can invite gigsters to this gig");
+        }
+        requireNotPastDue(j);
+        // A direct booking already belongs to one gigster; it is not a gig to invite others to.
+        if (j.getVisibility() == GigVisibility.DIRECT) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "You can't invite gigsters to a direct booking");
+        }
+        Object rawId = body != null ? body.get("id") : null;
+        if (!(rawId instanceof Number)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.BAD_REQUEST, "A gigster id is required");
+        }
+        Long gigsterId = ((Number) rawId).longValue();
+        if (gigsterId.equals(poster.getId())) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.BAD_REQUEST, "You cannot invite yourself to your own gig");
+        }
+        User gigster = userRepo.findById(gigsterId).orElseThrow();
+        requireNotBlocked(poster.getId(), gigster.getId());
+        boolean alreadyInvited = applicationRepo.findByJobId(jobId).stream()
+            .filter(a -> a.getApplicant() != null && gigsterId.equals(a.getApplicant().getId()))
+            .anyMatch(a -> a.getStatus() == ApplicationStatus.INVITED
+                || a.getStatus() == ApplicationStatus.PENDING
+                || a.getStatus() == ApplicationStatus.SCREENING
+                || a.getStatus() == ApplicationStatus.OFFERED
+                || a.getStatus() == ApplicationStatus.ACCEPTED);
+        if (alreadyInvited) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.BAD_REQUEST, "That gigster has already been invited or applied");
+        }
+        Application a = Application.builder()
+            .job(j)
+            .applicant(gigster)
+            .status(ApplicationStatus.INVITED)
+            .build();
+        applicationRepo.save(a);
+        j.setApplicantCount((j.getApplicantCount() == null ? 0 : j.getApplicantCount()) + 1);
+        jobRepo.save(j);
+        chatNotificationService.postInvitationNotice(a.getId(), j.getId(), poster, gigster, j.getTitle());
+        return toApplicationDto(a);
+    }
+
+    @PostMapping("/search-nearby-gigsters")
+    public SearchNearbyGigstersResponse searchNearbyGigsters(@RequestBody SearchNearbyGigstersRequest req) {
+        User current = currentUser.getOrNull();
+        Long currentUserId = current != null ? current.getId() : -1L;
+        boolean anyLocation = Boolean.TRUE.equals(req.getAnyLocation());
+
+        List<User> users;
+        if (anyLocation) {
+            users = userRepo.findNearbyByBarangayAndCity("", "", currentUserId, true);
+        } else {
+            String barangay = req.getBarangay() != null ? req.getBarangay()
+                : (current != null ? current.getBarangay() : null);
+            String city = req.getCity() != null ? req.getCity()
+                : (current != null ? current.getCity() : null);
+            if (barangay == null || barangay.isBlank() || city == null || city.isBlank()) {
+                return new SearchNearbyGigstersResponse(List.of(), 0);
+            }
+            users = userRepo.findNearbyByBarangayAndCity(barangay, city, currentUserId, false);
+        }
+        if (current != null) {
+            // The list is not paginated, so dropping blocked users here leaves every result count correct.
+            java.util.Set<Long> blocked = blockService.blockedEitherWay(current.getId());
+            if (!blocked.isEmpty()) users = users.stream().filter(u -> !blocked.contains(u.getId())).toList();
+        }
+
+        Map<Long, List<GigsterService>> servicesByOwner = users.isEmpty() ? Map.of()
+            : gigsterServiceRepo.findByOwnerIdInAndIsActiveTrueOrderBySortOrderAscIdAsc(
+                    users.stream().map(User::getId).toList())
+                .stream()
+                .collect(Collectors.groupingBy(service -> service.getOwner().getId()));
+        List<NearbyGigsterDTO> gigsters = users.stream()
+            .filter(u -> req.getCategory() == null || servicesByOwner.getOrDefault(u.getId(), List.of()).stream()
+                .anyMatch(service -> service.getSkill() != null
+                    && service.getSkill().name().equals(normalizeCategoryToken(req.getCategory()))))
+            .map(u -> {
+                List<GigsterService> services = servicesByOwner.getOrDefault(u.getId(), List.of());
+                NearbyGigsterDTO dto = toNearbyGigsterDto(u,
+                    services.stream().map(GigsterServiceMapper::toDto).toList(),
+                    GigsterServiceMapper.skillNames(services));
+                return dto;
+            })
+            .collect(Collectors.toList());
+        return new SearchNearbyGigstersResponse(gigsters, gigsters.size());
+    }
+
+    /** Venue pin: the request wins, then the poster's home pin, then no venue. */
+    private PinDTO resolveVenuePin(Double lat, Double lng, User poster) {
+        GeoUtil.requireValidPin(lat, lng, false);
+        if (lat != null) return new PinDTO(lat, lng, null);
+        if (poster.getHomeLat() != null && poster.getHomeLng() != null) {
+            return new PinDTO(poster.getHomeLat(), poster.getHomeLng(), null);
+        }
+        return null;
+    }
+
+    /** Tolerates legacy labels like "Errands & Delivery" or "beauty grooming". */
+    private static String normalizeCategoryToken(String value) {
+        return value.trim().toUpperCase().replaceAll("[^A-Z0-9]+", "_");
+    }
+
+    private NearbyGigsterDTO toNearbyGigsterDto(User u, List<GigsterServiceDTO> services, List<String> skills) {
+        String fullName = ((u.getFirstName() != null ? u.getFirstName() : "") + " " +
+            (u.getLastName() != null ? u.getLastName() : "")).trim();
+        return NearbyGigsterDTO.builder()
+            .id(u.getId())
+            .fullName(fullName)
+            .avatarUrl(u.getProfileImage())
+            .bio(u.getBio())
+            .barangay(u.getBarangay())
+            .city(u.getCity())
+            .ratingAverage(u.getRatingAverage() != null ? u.getRatingAverage() : 0.0)
+            .ratingCount(u.getRatingCount() != null ? u.getRatingCount() : 0)
+            .completedGigs(u.getCompletedGigs() != null ? u.getCompletedGigs() : 0)
+            .phoneVerified(Boolean.TRUE.equals(u.getPhoneVerified()))
+            .skills(skills)
+            .availableDays(u.getAvailableDays() != null ? u.getAvailableDays() : List.of())
+            .rateType(u.getRateType())
+            .isNegotiable(Boolean.TRUE.equals(u.getIsNegotiable()))
+            .services(services)
+            .build();
+    }
+
+    public void validateImages(List<String> images) {
+        if (images == null) return;
+        for (String image : images) {
+            UploadUrl.requireUploadUrl(image, false);
+            if (image != null && image.startsWith("data:image/")) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "Base64 image data URLs are not allowed. Upload images via POST /api/v1/uploads/gig and submit the returned Cloudinary URL instead.");
+            }
+        }
+    }
+
+    
+
+    private User lockPosterForGig(TransactionType type, String descriptionPrefix, int cost) {
+        User authenticated = currentUser.requireNonAdmin();
+        User poster = userRepo.findByIdForUpdate(authenticated.getId()).orElseThrow();
+        try {
+            gigCoinLedgerService.debitUser(poster, cost, type,
+                descriptionPrefix + ": " + cost + " GigCoin" + (cost == 1 ? "" : "s"),
+                null, poster.getEmail());
+        } catch (InsufficientGigCoinsException e) {
+            throw new ResponseStatusException(
+                HttpStatus.FORBIDDEN, "Insufficient GigCoins to post a gig (" + cost + " GigCoin" + (cost == 1 ? "" : "s") + " required)");
+        }
+        return userRepo.save(poster);
+    }
+
+    /** Resolve the effective gig post cost: a per-partner override when set, otherwise the standard cost. */
+    private int resolveGigPostCost(Integer perPartnerCost) {
+        return perPartnerCost != null ? perPartnerCost : systemSettingsService.getStandardGigPostCost();
+    }
+
+    private ScreeningUnlockResponse screeningUnlockResponse(JobPost job, User poster, int fee) {
+        return ScreeningUnlockResponse.builder()
+            .job(toDto(job))
+            .currentBalance(poster.getGigCoins() == null ? 0 : poster.getGigCoins())
+            .screeningFee(fee)
+            .build();
+    }
+
+    private boolean canView(JobPost job) {
+        if (job.getPoster() != null && job.getPoster().getRole() == Role.ADMIN) {
+            User viewer = currentUser.getOrNull();
+            return viewer != null && viewer.getRole() == Role.ADMIN;
+        }
+        if (job.getVisibility() == null || job.getVisibility() == GigVisibility.PUBLIC) return true;
+        User viewer = currentUser.getOrNull();
+        if (viewer == null) return false;
+        if (viewer.getRole() == Role.ADMIN || job.getPoster().getId().equals(viewer.getId())) return true;
+        if (job.getTargetGigsterId() != null && job.getTargetGigsterId().equals(viewer.getId())) return true;
+        return job.getTargetProviderId() != null
+            && serviceProviderRepo.existsByIdAndOwnerId(job.getTargetProviderId(), viewer.getId());
+    }
+
+    private static String truncateTitle(String title) {
+        return title.length() <= 200 ? title : title.substring(0, 200);
+    }
+
+    private JobPostDTO toDto(JobPost j) {
+        return toDto(j, currentUser.getOrNull());
+    }
+
+    public JobPostDTO toDto(JobPost j, User viewer) {
+        String first = j.getPoster().getFirstName() != null ? j.getPoster().getFirstName() : "";
+        String last = j.getPoster().getLastName() != null ? j.getPoster().getLastName() : "";
+        UserSummaryDTO poster = UserSummaryDTO.builder().id(j.getPoster().getId())
+            .fullName((first + " " + last).trim())
+            .avatarUrl(j.getPoster().getProfileImage()).barangay(j.getPoster().getBarangay()).city(j.getPoster().getCity())
+            .phoneVerified(false)
+            .ratingAverage(j.getPoster().getRatingAverage() != null ? j.getPoster().getRatingAverage() : 0.0)
+            .ratingCount(j.getPoster().getRatingCount() != null ? j.getPoster().getRatingCount() : 0)
+            .completedGigs(0).build();
+        
+        // Check if current user has reported this job
+        boolean reportedByMe = false;
+        if (j.getReportId() != null && viewer != null) {
+            // Check if current user is the reporter
+            reportedByMe = reportRepo.existsByIdAndReporterId(j.getReportId(), viewer.getId());
+        }
+        
+        boolean seesVenue = j.getLocationLat() != null && canSeeVenue(j, viewer);
+        return JobPostDTO.builder().id(j.getId()).title(j.getTitle()).description(j.getDescription())
+            .category(j.getCategory()).compensationType(j.getCompensationType()).amount(j.getAmount())
+            .paymentMethods(j.getPaymentMethods()).barangay(j.getBarangay()).city(j.getCity()).landmark(j.getLandmark())
+            .timing(j.getTiming())
+            .scheduledAt(j.getScheduledAt()).estimatedDuration(j.getEstimatedDuration()).status(j.getStatus())
+            .poster(poster).applicantCount((int) applicationRepo.countByJobIdAndStatusNotIn(j.getId(), java.util.List.of(ApplicationStatus.CANCELLED, ApplicationStatus.REJECTED))).acceptedApplicationId(j.getAcceptedApplicationId())
+            .images(j.getImages()).createdAt(j.getCreatedAt()).updatedAt(j.getUpdatedAt())
+            .isNegotiable(j.getIsNegotiable()).reportedByMe(reportedByMe)
+            .sourceType(j.getSourceType() != null ? j.getSourceType() : GigSourceType.STANDARD)
+            .visibility(j.getVisibility() != null ? j.getVisibility() : GigVisibility.PUBLIC)
+            .targetProviderId(j.getTargetProviderId())
+            .targetGigsterId(j.getTargetGigsterId())
+            .orderItems(j.getOrderItems() != null ? j.getOrderItems() : List.of())
+            .itemSubtotal(j.getItemSubtotal() != null ? j.getItemSubtotal() : 0.0)
+            .serviceFee(j.getServiceFee() != null ? j.getServiceFee() : 0.0)
+            .platformFeePercent(j.getPlatformFeePercent())
+            .platformFee(j.getPlatformFee() != null ? j.getPlatformFee() : 0.0)
+            .clientTotal(clientTotal(j))
+            .isScreened(Boolean.TRUE.equals(j.getIsScreened()))
+            .screeningUnlockCost(0)
+            .screeningFeePaid(j.getScreeningFeePaid())
+            .screeningUnlockedAt(j.getScreeningUnlockedAt())
+            .location(seesVenue ? new PinDTO(j.getLocationLat(), j.getLocationLng(), null) : null)
+            .build();
+    }
+
+    /** Provider service jobs: service rate + saved service fee; null otherwise. */
+    private static Double clientTotal(JobPost j) {
+        double platformFee = j.getPlatformFee() == null ? 0 : j.getPlatformFee();
+        if (j.getSourceType() != GigSourceType.SERVICE || j.getTargetProviderId() == null || platformFee <= 0
+                || j.getAmount() == null) return null;
+        return j.getAmount() + platformFee;
+    }
+
+    /**
+     * The exact venue is for the poster, an admin, and the gigster or provider whose
+     * application was accepted by both sides (set only in ApplicationController.hire).
+     */
+    private boolean canSeeVenue(JobPost j, User viewer) {
+        if (viewer == null) return false;
+        if (viewer.getRole() == Role.ADMIN || j.getPoster().getId().equals(viewer.getId())) return true;
+        Long accepted = j.getAcceptedApplicationId();
+        return accepted != null && applicationRepo.findById(accepted)
+            .map(a -> a.getStatus() == ApplicationStatus.ACCEPTED && a.getApplicant().getId().equals(viewer.getId()))
+            .orElse(false);
+    }
+}
