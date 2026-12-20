@@ -20,10 +20,12 @@ public class JobCompletionService {
     private final ServiceProviderRepository serviceProviderRepo;
     private final GigCoinLedgerService gigCoinLedgerService;
     private final SystemSettingsService settingsService;
+    private final ApplicationRepository applicationRepo;
 
     public JobCompletionService(JobPostRepository jobRepo, UserRepository userRepo, MerchantRepository merchantRepo,
                                 ServiceProviderRepository serviceProviderRepo, GigCoinLedgerService gigCoinLedgerService,
-                                SystemSettingsService settingsService) {
+                                SystemSettingsService settingsService, ApplicationRepository applicationRepo) {
+        this.applicationRepo = applicationRepo;
         this.settingsService = settingsService;
         this.jobRepo = jobRepo;
         this.userRepo = userRepo;
@@ -138,26 +140,33 @@ public class JobCompletionService {
                     }
                 }
             }
-        } else if (job.getTargetGigsterId() != null) {
+        } else {
             // Direct gigster booking: the hired gigster pays a flat fee, the booker pays nothing.
-            int fee = settingsService.getOrCreate().getGigsterBookingFee();
-            User gigster = fee > 0 ? userRepo.findByIdForUpdate(job.getTargetGigsterId()).orElse(null) : null;
-            if (gigster != null) {
-                int available = gigster.getGigCoins() == null ? 0 : gigster.getGigCoins();
-                int charge = Math.min(fee, available);
-                if (charge > 0) {
-                    gigCoinLedgerService.debitUser(gigster, charge, TransactionType.COMPLETION_DEDUCTION_GIGSTER_BOOKING,
-                        "Booking fee for gig #" + job.getId() + (charge < fee ? " (partial - insufficient balance)" : ""),
-                        job, "system");
-                }
-                if (charge < fee) {
-                    log.warn("Gigster {} had insufficient GigCoins ({}) for booking fee of {} on gig {}",
-                        gigster.getId(), available, fee, job.getId());
-                }
-            }
+            // Regular applicant gig: same flat fee, paid by the gigster whose application was accepted.
+            Long gigsterId = job.getTargetGigsterId() != null ? job.getTargetGigsterId()
+                : applicationRepo.findFirstByJobIdAndStatus(job.getId(), ApplicationStatus.ACCEPTED)
+                    .map(a -> a.getApplicant().getId()).orElse(null);
+            if (gigsterId != null) chargeGigsterFee(job, gigsterId);
         }
 
         job.setGigCoinCompletionProcessed(true);
         jobRepo.save(job);
+    }
+
+    private void chargeGigsterFee(JobPost job, Long gigsterId) {
+        int fee = settingsService.getOrCreate().getGigsterBookingFee();
+        User gigster = fee > 0 ? userRepo.findByIdForUpdate(gigsterId).orElse(null) : null;
+        if (gigster == null) return;
+        int available = gigster.getGigCoins() == null ? 0 : gigster.getGigCoins();
+        int charge = Math.min(fee, available);
+        if (charge > 0) {
+            gigCoinLedgerService.debitUser(gigster, charge, TransactionType.COMPLETION_DEDUCTION_GIGSTER_BOOKING,
+                "Gigster fee for gig #" + job.getId() + (charge < fee ? " (partial - insufficient balance)" : ""),
+                job, "system");
+        }
+        if (charge < fee) {
+            log.warn("Gigster {} had insufficient GigCoins ({}) for fee of {} on gig {}",
+                gigster.getId(), available, fee, job.getId());
+        }
     }
 }

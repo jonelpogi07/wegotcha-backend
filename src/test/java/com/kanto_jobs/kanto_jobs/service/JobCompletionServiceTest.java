@@ -20,7 +20,8 @@ class JobCompletionServiceTest {
     private final GigCoinLedgerService ledger = mock(GigCoinLedgerService.class);
     private final ServiceProviderRepository providers = mock(ServiceProviderRepository.class);
     private final SystemSettingsService settings = mock(SystemSettingsService.class);
-    private final JobCompletionService svc = new JobCompletionService(jobs, users, merchants, providers, ledger, settings);
+    private final ApplicationRepository applications = mock(ApplicationRepository.class);
+    private final JobCompletionService svc = new JobCompletionService(jobs, users, merchants, providers, ledger, settings, applications);
 
     private final User owner = User.builder().id(5L).gigCoins(100).build();
     private final User client = User.builder().id(9L).completedGigs(0).build();
@@ -63,7 +64,7 @@ class JobCompletionServiceTest {
     void partialGigsterBookingFeeNotifiesTheGigsterThroughTheRealLedger() {
         NotificationService notifications = mock(NotificationService.class);
         JobCompletionService real = new JobCompletionService(jobs, users, merchants, providers,
-            new GigCoinLedgerService(users, mock(GigCoinTransactionRepository.class), notifications), settings);
+            new GigCoinLedgerService(users, mock(GigCoinTransactionRepository.class), notifications), settings, mock(ApplicationRepository.class));
         JobPost j = booking(10); // fee is 25, balance 10
 
         real.complete(j, null);
@@ -106,6 +107,17 @@ class JobCompletionServiceTest {
         svc.complete(j, null);
         verify(ledger, times(1)).debitUser(any(), anyInt(), any(), anyString(), any(), anyString());
         verify(ledger).debitUser(eq(gigster), eq(25), eq(TransactionType.COMPLETION_DEDUCTION_GIGSTER_BOOKING), anyString(), eq(j), eq("system"));
+    }
+
+    @Test
+    void regularGigChargesTheAcceptedApplicantTheSettingsFee() {
+        JobPost j = booking(100);
+        j.setTargetGigsterId(null);
+        User gigster = users.findByIdForUpdate(11L).get();
+        when(applications.findFirstByJobIdAndStatus(72L, ApplicationStatus.ACCEPTED))
+            .thenReturn(Optional.of(Application.builder().applicant(gigster).build()));
+        svc.complete(j, null);
+        verify(ledger).debitUser(eq(gigster), eq(25), any(), anyString(), eq(j), eq("system"));
     }
 
     @Test

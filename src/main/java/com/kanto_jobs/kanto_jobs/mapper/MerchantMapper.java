@@ -53,7 +53,7 @@ public final class MerchantMapper {
                 .completionFeePercent(merchant.getCompletionFeePercent())
                 .lat(merchant.getLat())
                 .lng(merchant.getLng())
-                .screeningUnlockCost(merchant.getScreeningUnlockCost())
+                .screeningUnlockCost(0)
                 .openTime(merchant.openTimeOrDefault().format(HH_MM))
                 .closeTime(merchant.closeTimeOrDefault().format(HH_MM))
                 .open24Hours(merchant.open24HoursOrDefault())

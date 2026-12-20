@@ -23,6 +23,7 @@ public interface ApplicationRepository extends JpaRepository<Application, Long>,
     Optional<Application> findByIdForUpdate(@Param("applicationId") Long applicationId);
 
     List<Application> findByJobId(Long jobId);
+    Optional<Application> findFirstByJobIdAndStatus(Long jobId, ApplicationStatus status);
     boolean existsByJobId(Long jobId);
     boolean existsByJobIdAndStatusNot(Long jobId, ApplicationStatus status);
     boolean existsByJobIdAndStatusIn(Long jobId, Collection<ApplicationStatus> statuses);

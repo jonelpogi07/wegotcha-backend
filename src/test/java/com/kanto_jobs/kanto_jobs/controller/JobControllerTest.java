@@ -149,7 +149,7 @@ class JobControllerTest {
     }
 
     @Test
-    void screeningUnlockChargesCustomMerchantCostOnceAndIsIdempotent() {
+    void screeningUnlockIsFreeAndIdempotent() {
         JobPostRepository jobRepository = mock(JobPostRepository.class);
         UserRepository userRepository = mock(UserRepository.class);
         ApplicationRepository applicationRepository = mock(ApplicationRepository.class);
@@ -172,11 +172,6 @@ class JobControllerTest {
         when(merchantRepository.findById(7L)).thenReturn(Optional.of(
             Merchant.builder().id(7L).screeningUnlockCost(12).build()));
         GigCoinLedgerService ledger = mock(GigCoinLedgerService.class);
-        when(ledger.debitUser(eq(poster), eq(12), any(), any(), eq(job), any()))
-            .thenAnswer(invocation -> {
-                poster.setGigCoins(poster.getGigCoins() - 12);
-                return poster.getGigCoins();
-            });
         JobController controller = new JobController(
             jobRepository, userRepository, applicationRepository, mock(ReportRepository.class),
             mock(ReviewRepository.class), currentUser, mock(ChatNotificationService.class),
@@ -186,12 +181,12 @@ class JobControllerTest {
         var firstResponse = controller.screen(8L);
         var secondResponse = controller.screen(8L);
 
-        assertEquals(12, firstResponse.getScreeningFee());
-        assertEquals(12, secondResponse.getScreeningFee());
-        assertEquals(18, secondResponse.getCurrentBalance());
+        assertEquals(0, firstResponse.getScreeningFee());
+        assertEquals(0, secondResponse.getScreeningFee());
+        assertEquals(30, secondResponse.getCurrentBalance());
         assertEquals(true, job.getIsScreened());
-        assertEquals(12, job.getScreeningFeePaid());
-        verify(ledger, times(1)).debitUser(eq(poster), eq(12), any(), any(), eq(job), any());
+        assertEquals(0, job.getScreeningFeePaid());
+        verify(ledger, never()).debitUser(any(), anyInt(), any(), any(), any(), any());
         verify(jobRepository, times(1)).save(job);
     }
 
@@ -1140,7 +1135,7 @@ class JobControllerTest {
             currentUser, mock(ChatNotificationService.class), mock(MerchantRepository.class), mock(MerchantProductRepository.class),
             mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class), gigsterServices(),
             settings, mock(GigCoinLedgerService.class),  mock(com.kanto_jobs.kanto_jobs.service.LowBalanceNotifier.class),
-            new com.kanto_jobs.kanto_jobs.service.JobCompletionService(jobRepository, userRepository, mock(MerchantRepository.class), mock(ServiceProviderRepository.class), mock(GigCoinLedgerService.class), settings), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.kanto_jobs.kanto_jobs.service.BlockService.class));
+            new com.kanto_jobs.kanto_jobs.service.JobCompletionService(jobRepository, userRepository, mock(MerchantRepository.class), mock(ServiceProviderRepository.class), mock(GigCoinLedgerService.class), settings, mock(ApplicationRepository.class)), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.kanto_jobs.kanto_jobs.service.BlockService.class));
     }
 
     private JobController controller(JobPostRepository jobRepository, ServiceProviderRepository serviceProviderRepository,

@@ -154,15 +154,8 @@ public class JobController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This gig has no applicants to screen");
         }
 
-        int fee = resolveScreeningUnlockCost(job);
-        try {
-            gigCoinLedgerService.debitUser(poster, fee, TransactionType.SCREENING_FEE,
-                "Screening unlock for gig #" + job.getId(), job, poster.getEmail());
-        } catch (InsufficientGigCoinsException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "Insufficient GigCoins to screen this gig (" + fee + " GigCoins required)");
-        }
-
+        // Screening is free; fee fields stay 0 (old jobs keep their recorded fee).
+        int fee = 0;
         job.setIsScreened(true);
         job.setScreeningFeePaid(fee);
         job.setScreeningUnlockedAt(ManilaTime.now());
@@ -824,16 +817,6 @@ public class JobController {
         return perPartnerCost != null ? perPartnerCost : systemSettingsService.getStandardGigPostCost();
     }
 
-    private int resolveScreeningUnlockCost(JobPost job) {
-        if (job.getSourceType() == GigSourceType.MERCHANT && job.getTargetProviderId() != null) {
-            Integer customCost = merchantRepo.findById(job.getTargetProviderId())
-                .map(Merchant::getScreeningUnlockCost)
-                .orElse(null);
-            if (customCost != null) return customCost;
-        }
-        return systemSettingsService.getStandardScreeningUnlockCost();
-    }
-
     private ScreeningUnlockResponse screeningUnlockResponse(JobPost job, User poster, int fee) {
         return ScreeningUnlockResponse.builder()
             .job(toDto(job))
@@ -902,7 +885,7 @@ public class JobController {
             .platformFee(j.getPlatformFee() != null ? j.getPlatformFee() : 0.0)
             .clientTotal(clientTotal(j))
             .isScreened(Boolean.TRUE.equals(j.getIsScreened()))
-            .screeningUnlockCost(j.getSourceType() == GigSourceType.SERVICE ? 0 : resolveScreeningUnlockCost(j))
+            .screeningUnlockCost(0)
             .screeningFeePaid(j.getScreeningFeePaid())
             .screeningUnlockedAt(j.getScreeningUnlockedAt())
             .location(seesVenue ? new PinDTO(j.getLocationLat(), j.getLocationLng(), null) : null)

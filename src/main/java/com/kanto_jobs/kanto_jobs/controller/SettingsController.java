@@ -21,7 +21,7 @@ public class SettingsController {
             .newAccountFreeGigCoins(s.getNewAccountFreeGigCoins())
             .gcashGigCoinsPerPhp(s.getGcashGigCoinsPerPhp())
             .standardGigPostCost(s.getStandardGigPostCost())
-            .standardScreeningUnlockCost(s.getStandardScreeningUnlockCost())
+            .standardScreeningUnlockCost(0)
             .minGigRate(s.getMinGigRate())
             .merchantsEnabled(Boolean.TRUE.equals(s.getMerchantsEnabled()))
             .servicesEnabled(Boolean.TRUE.equals(s.getServicesEnabled()))
