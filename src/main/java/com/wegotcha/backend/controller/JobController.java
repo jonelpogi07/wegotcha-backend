@@ -508,6 +508,7 @@ public class JobController {
         j.setStatus(JobStatus.CANCELLED); 
         j.setUpdatedAt(ManilaTime.now());
         jobRepo.save(j);
+        applicationRepo.findByJobId(id).forEach(chatNotificationService::postGigCancelledNotice);
         return toDto(j);
     }
 

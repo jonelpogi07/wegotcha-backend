@@ -2,6 +2,7 @@ package com.wegotcha.backend.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.wegotcha.backend.domain.Application;
+import com.wegotcha.backend.domain.ApplicationStatus;
 import com.wegotcha.backend.domain.ChatMessage;
 import com.wegotcha.backend.domain.JobPost;
 import com.wegotcha.backend.domain.NotificationType;
@@ -174,6 +175,19 @@ class ChatNotificationServiceTest {
         verify(notifications).notify(eq(poster), isNull(), eq(NotificationType.GIG), anyString(),
             eq("\"Garden cleanup\" was closed because its scheduled time has passed."), eq("/jobs/8"), eq("gig-expired-poster:8"));
         verify(repository, never()).save(any());
+    }
+
+    @Test
+    void gigCancelledTellsOnlyApplicantsStillInPlay() {
+        for (ApplicationStatus status : ApplicationStatus.values()) {
+            service.postGigCancelledNotice(Application.builder().id(100L + status.ordinal()).applicant(gigster).job(job).status(status).build());
+        }
+
+        for (ApplicationStatus status : ApplicationStatus.values()) {
+            boolean told = status != ApplicationStatus.REJECTED && status != ApplicationStatus.CANCELLED;
+            verify(notifications, times(told ? 1 : 0)).notify(eq(gigster), isNull(), eq(NotificationType.GIG), eq("Gig cancelled"),
+                eq("\"Garden cleanup\" was cancelled."), eq("/jobs/8"), eq("gig-cancelled:" + (100 + status.ordinal())));
+        }
     }
 
     @Test

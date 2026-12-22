@@ -1,5 +1,9 @@
 package com.wegotcha.backend.controller;
 
+import com.wegotcha.backend.domain.Application;
+import com.wegotcha.backend.domain.ApplicationStatus;
+import com.wegotcha.backend.domain.JobPost;
+import com.wegotcha.backend.domain.JobStatus;
 import com.wegotcha.backend.domain.Merchant;
 import com.wegotcha.backend.domain.MerchantCategory;
 import com.wegotcha.backend.domain.ServiceCategory;
@@ -22,6 +26,33 @@ import static org.mockito.Mockito.*;
 
 class AdminControllerTest {
     private final NotificationService notifications = mock(NotificationService.class);
+
+    private final JobPostRepository jobs = mock(JobPostRepository.class);
+    private final ApplicationRepository applications = mock(ApplicationRepository.class);
+    private final ChatNotificationService chat = mock(ChatNotificationService.class);
+
+    private Application cancelGigFrom(JobStatus status) {
+        JobPost job = JobPost.builder().id(9L).title("Fix the tap").status(status)
+            .poster(User.builder().id(21L).firstName("Ana").lastName("Reyes").build()).build();
+        Application hired = Application.builder().id(77L).job(job).status(ApplicationStatus.ACCEPTED).build();
+        when(jobs.findById(9L)).thenReturn(Optional.of(job));
+        when(applications.findByJobId(9L)).thenReturn(java.util.List.of(hired));
+        controller(mock(MerchantRepository.class), mock(MerchantProductRepository.class),
+            mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class)).cancelGig(9L);
+        return hired;
+    }
+
+    @Test
+    void adminCancellingALiveGigTellsTheHiredGigster() {
+        Application hired = cancelGigFrom(JobStatus.IN_PROGRESS);
+        verify(chat).postGigCancelledNotice(hired);
+    }
+
+    @Test
+    void adminCancellingAFinishedGigTellsNobody() {
+        cancelGigFrom(JobStatus.COMPLETED);
+        verifyNoInteractions(chat);
+    }
 
     @Test
     void merchantModerationUpdatesVerificationAndActiveState() {
@@ -204,11 +235,11 @@ class AdminControllerTest {
         when(currentUser.get()).thenReturn(User.builder().email("admin@example.com").build());
         return new AdminController(
             mock(UserRepository.class),
-            mock(JobPostRepository.class),
-            mock(ApplicationRepository.class),
+            jobs,
+            applications,
             mock(ReportRepository.class),
             mock(AppealRepository.class),
-            mock(ChatNotificationService.class),
+            chat,
             merchants,
             products,
             providers,

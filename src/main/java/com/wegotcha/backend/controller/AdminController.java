@@ -590,9 +590,11 @@ public class AdminController {
     @Transactional
     public AdminGigDTO cancelGig(@PathVariable Long id) {
         JobPost j = jobRepo.findById(id).orElseThrow();
+        boolean live = j.getStatus() == JobStatus.OPEN || j.getStatus() == JobStatus.IN_PROGRESS;
         j.setStatus(JobStatus.CANCELLED);
         j.setUpdatedAt(ManilaTime.now());
         jobRepo.save(j);
+        if (live) applicationRepo.findByJobId(id).forEach(chatNotificationService::postGigCancelledNotice);
         return toAdminGigDetailDto(j);
     }
 

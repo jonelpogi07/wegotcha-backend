@@ -44,10 +44,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
         chain.doFilter(req, res);
     }
 
-    // Render terminates TLS in front of the app, so getRemoteAddr() is the proxy for every client.
+    // Render sits behind Cloudflare, which sets CF-Connecting-IP itself. The first X-Forwarded-For entry is
+    // whatever the client sent, so only the last one (added by the nearest proxy) is usable as a fallback.
     private static String clientKey(HttpServletRequest req) {
+        String cloudflare = req.getHeader("CF-Connecting-IP");
+        if (cloudflare != null && !cloudflare.isBlank()) return cloudflare.trim();
         String forwarded = req.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) return forwarded.split(",")[0].trim();
+        if (forwarded != null && !forwarded.isBlank()) return forwarded.substring(forwarded.lastIndexOf(',') + 1).trim();
         return req.getRemoteAddr();
     }
 }

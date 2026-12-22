@@ -70,7 +70,7 @@ class JobCompletionServiceTest {
         real.complete(j, null);
 
         verify(notifications).notify(any(User.class), isNull(), eq(NotificationType.WALLET), eq("GigCoins deducted"),
-            eq("10 GigCoins: Booking fee for gig #72 (partial - insufficient balance). Balance: 0."), eq("/top-up"), isNull());
+            eq("10 GigCoins: Gigster fee for gig #72 (partial - insufficient balance). Balance: 0."), eq("/top-up"), isNull());
     }
 
     @Test

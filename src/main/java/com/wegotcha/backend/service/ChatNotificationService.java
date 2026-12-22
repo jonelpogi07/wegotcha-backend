@@ -316,6 +316,16 @@ public class ChatNotificationService {
             "/jobs/" + jobId(job), "gig-expired:" + application.getId());
     }
 
+    /** Tells an applicant still in play that the gig was cancelled, so a hired gigster does not travel to it. */
+    @Transactional
+    public void postGigCancelledNotice(Application application) {
+        if (application.getStatus() == ApplicationStatus.REJECTED || application.getStatus() == ApplicationStatus.CANCELLED) return;
+        JobPost job = application.getJob();
+        notifications.notify(application.getApplicant(), null, NotificationType.GIG, "Gig cancelled",
+            "\"" + jobTitle(job) + "\" was cancelled.",
+            "/jobs/" + jobId(job), "gig-cancelled:" + application.getId());
+    }
+
     /** Stay update for {@code recipient}; null notifies both the guest and the property owner. */
     @Transactional
     public void postStayNotice(StayBooking booking, String body, User recipient) {

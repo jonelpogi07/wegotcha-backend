@@ -970,6 +970,27 @@ class JobControllerTest {
         assertEquals(JobStatus.CANCELLED, job.getStatus());
     }
 
+    @Test
+    void cancellingTellsTheHiredGigster() {
+        User poster = User.builder().id(21L).build();
+        JobPost job = gigWithStatus(poster, JobStatus.IN_PROGRESS);
+        JobPostRepository jobs = mock(JobPostRepository.class);
+        when(jobs.findByIdForUpdate(9L)).thenReturn(Optional.of(job));
+        Application hired = Application.builder().id(77L).job(job).status(ApplicationStatus.ACCEPTED).build();
+        ApplicationRepository apps = mock(ApplicationRepository.class);
+        when(apps.findByJobId(9L)).thenReturn(List.of(hired));
+        CurrentUser cu = mock(CurrentUser.class);
+        when(cu.requireNonAdmin()).thenReturn(poster);
+        ChatNotificationService chat = mock(ChatNotificationService.class);
+        new JobController(jobs, mock(UserRepository.class), apps, mock(ReportRepository.class), mock(ReviewRepository.class),
+            cu, chat, mock(MerchantRepository.class), mock(MerchantProductRepository.class),
+            mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class), gigsterServices(),
+            mock(SystemSettingsService.class), mock(GigCoinLedgerService.class),
+            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), mock(com.wegotcha.backend.service.BlockService.class)).cancel(9L);
+
+        verify(chat).postGigCancelledNotice(hired);
+    }
+
     private GigCoinLedgerService cancelServiceBooking(boolean providerActedOn) {
         User poster = User.builder().id(21L).build();
         JobPost job = gigWithStatus(poster, JobStatus.OPEN);
