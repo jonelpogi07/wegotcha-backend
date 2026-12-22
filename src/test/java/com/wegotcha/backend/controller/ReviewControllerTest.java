@@ -167,7 +167,7 @@ class ReviewControllerTest {
     }
 
     @Test
-    void merchantDeliveryUpdatesMerchantScore() {
+    void merchantGigRatingLeavesTheStoreScoreToOrderRatings() {
         acceptedApp(job(GigSourceType.MERCHANT, 5L, 77L));
         Merchant m = Merchant.builder().id(5L).build();
         when(merchants.findById(5L)).thenReturn(Optional.of(m));
@@ -175,9 +175,7 @@ class ReviewControllerTest {
 
         controller.createLegacy(10L, req(5));
 
-        assertEquals(5.0, m.getRatingAverage());
-        assertEquals(1, m.getRatingCount());
-        verify(merchants).save(m);
+        verify(merchants, never()).save(any());
     }
 
     @Test

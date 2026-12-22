@@ -43,4 +43,15 @@ class ServiceProviderMapperTest {
         assertNull(ServiceProviderMapper.toDto(pinned, false, noHome).getDistanceKm());
         assertNull(ServiceProviderMapper.toDto(unpinned, false, withHome).getDistanceKm());
     }
+
+    @Test
+    void clientsSeeTheFeePercentBeforeBooking() {
+        ServiceProvider standard = ServiceProvider.builder()
+                .owner(User.builder().id(1L).build()).packages(new ArrayList<>()).build();
+        ServiceProvider custom = ServiceProvider.builder()
+                .owner(User.builder().id(1L).build()).completionFeePercent(5).packages(new ArrayList<>()).build();
+
+        assertEquals(10, ServiceProviderMapper.toDto(standard, true).getServiceFeePercent());
+        assertEquals(5, ServiceProviderMapper.toDto(custom, true).getServiceFeePercent());
+    }
 }

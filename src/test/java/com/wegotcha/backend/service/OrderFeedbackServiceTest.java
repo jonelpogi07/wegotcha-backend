@@ -78,6 +78,40 @@ class OrderFeedbackServiceTest {
         assertEquals(HttpStatus.CONFLICT.value(), status(() -> service.rateRider(5L, rating(5))));
     }
 
+    private final User storeOwner = User.builder().id(3L).build();
+    private final Merchant store = Merchant.builder().id(8L).owner(storeOwner).build();
+
+    @Test
+    void storeRatingFeedsTheStoreAndItsOwner() {
+        order.setMerchant(store);
+        order.setStatus(MerchantOrderStatus.DELIVERED);
+        when(userRepo.findById(3L)).thenReturn(Optional.of(storeOwner));
+        when(reviewRepo.findByRevieweeId(3L)).thenReturn(List.of(Review.builder().rating(4).build()));
+        when(reviewRepo.storeRatingStats(8L)).thenReturn(List.<Object[]>of(new Object[]{4.5, 2L}));
+
+        service.rateStore(5L, rating(4));
+
+        ArgumentCaptor<Review> saved = ArgumentCaptor.forClass(Review.class);
+        verify(reviewRepo).save(saved.capture());
+        assertEquals(Review.WorkType.MERCHANT_STORE, saved.getValue().getWorkType());
+        assertEquals(3L, saved.getValue().getRevieweeId());
+        assertEquals(4.5, store.getRatingAverage());
+        assertEquals(2, store.getRatingCount());
+        assertEquals(4.0, storeOwner.getRatingAverage());
+    }
+
+    @Test
+    void storeRatingNeedsADeliveredOrderAndHappensOnce() {
+        order.setMerchant(store);
+        assertEquals(HttpStatus.CONFLICT.value(), status(() -> service.rateStore(5L, rating(5))));
+        order.setStatus(MerchantOrderStatus.DELIVERED);
+        when(reviewRepo.existsByReviewerIdAndWorkTypeAndWorkId(1L, Review.WorkType.MERCHANT_STORE, 5L)).thenReturn(true);
+        assertEquals(HttpStatus.CONFLICT.value(), status(() -> service.rateStore(5L, rating(5))));
+        when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(9L).build());
+        assertEquals(HttpStatus.NOT_FOUND.value(), status(() -> service.rateStore(5L, rating(5))));
+        verify(reviewRepo, never()).save(any());
+    }
+
     @Test
     void notTheClientGets404() {
         when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(9L).build());

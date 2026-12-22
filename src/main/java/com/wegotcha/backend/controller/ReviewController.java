@@ -242,28 +242,19 @@ public class ReviewController {
         return null;
     }
 
-    /** A client's rating also counts toward the merchant or service the job came from. */
+    /** A client's rating also counts toward the service the job came from. Stores are rated per order (OrderFeedbackService). */
     private void updateProviderAggregation(JobPost job) {
         Long pid = job.getTargetProviderId();
-        GigSourceType type = job.getSourceType();
-        if (pid == null || (type != GigSourceType.SERVICE && type != GigSourceType.MERCHANT)) return;
-        List<Object[]> rows = reviewRepo.providerRatingStats(type, pid);
+        if (pid == null || job.getSourceType() != GigSourceType.SERVICE) return;
+        List<Object[]> rows = reviewRepo.providerRatingStats(GigSourceType.SERVICE, pid);
         if (rows.isEmpty() || rows.get(0)[0] == null) return;
         double avg = ((Number) rows.get(0)[0]).doubleValue();
         int count = ((Number) rows.get(0)[1]).intValue();
-        if (type == GigSourceType.SERVICE) {
-            serviceProviderRepo.findById(pid).ifPresent(p -> {
-                p.setRatingAverage(avg);
-                p.setRatingCount(count);
-                serviceProviderRepo.save(p);
-            });
-        } else {
-            merchantRepo.findById(pid).ifPresent(m -> {
-                m.setRatingAverage(avg);
-                m.setRatingCount(count);
-                merchantRepo.save(m);
-            });
-        }
+        serviceProviderRepo.findById(pid).ifPresent(p -> {
+            p.setRatingAverage(avg);
+            p.setRatingCount(count);
+            serviceProviderRepo.save(p);
+        });
     }
 
     /** The review the current user wrote for this job, or null (empty body) if none yet. */

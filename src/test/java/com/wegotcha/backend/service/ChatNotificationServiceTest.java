@@ -101,7 +101,7 @@ class ChatNotificationServiceTest {
         assertEquals("Counteroffer: ₱450", saved.getValue().getBody());
         assertEquals(45L, saved.getValue().getThreadId());
         verify(notifications).notify(eq(gigster), eq(poster), eq(NotificationType.OFFER), anyString(),
-            anyString(), eq("/messages/45"), eq("counter-offer:45:0"));
+            anyString(), eq("/my-gigs?tab=applied"), eq("counter-offer:45:0"));
     }
 
     @Test
@@ -166,6 +166,40 @@ class ChatNotificationServiceTest {
         verify(notifications).notify(eq(owner), isNull(), eq(NotificationType.STAY), anyString(),
             eq("Stay completed automatically 3 days after check-out."), eq(link), anyString());
         verify(repository, never()).save(any());
+    }
+
+    @Test
+    void alertsThatAskForAnAnswerOpenThePageWithTheButtons() {
+        Application application = Application.builder().id(45L).applicant(gigster).job(job).build();
+        service.postOfferNotice(application);
+        verify(notifications).notify(eq(gigster), eq(poster), eq(NotificationType.OFFER), eq("New offer"),
+            anyString(), eq("/jobs/8"), eq("offer:45"));
+
+        User owner = User.builder().id(3L).build();
+        User guest = User.builder().id(4L).build();
+        StayBooking booking = StayBooking.builder().id(12L).status(com.wegotcha.backend.domain.StayStatus.PENDING).guest(guest)
+            .property(Property.builder().id(3L).owner(owner).build()).build();
+        service.postStayNotice(booking, "wants a room", owner);
+        verify(notifications).notify(eq(owner), isNull(), eq(NotificationType.STAY), eq("New booking request"),
+            anyString(), eq("/explore?tab=properties&pill=incoming"), anyString());
+        service.postStayNotice(booking, "counter", guest);
+        verify(notifications).notify(eq(guest), isNull(), eq(NotificationType.STAY), eq("Stay price update"),
+            anyString(), eq("/explore?tab=properties&pill=mine"), anyString());
+        booking.setStatus(com.wegotcha.backend.domain.StayStatus.CONFIRMED);
+        service.postStayNotice(booking, "confirmed", guest);
+        verify(notifications).notify(eq(guest), isNull(), eq(NotificationType.STAY), eq("Stay confirmed"),
+            anyString(), eq("/messages/" + ChatNotificationService.stayThreadId(12L)), anyString());
+    }
+
+    @Test
+    void bookingAnswersReachTheClient() {
+        Application application = Application.builder().id(45L).applicant(gigster).job(job).build();
+        service.postBookingAcceptedNotice(application);
+        service.postBookingDeclinedNotice(application);
+        verify(notifications).notify(eq(poster), eq(gigster), eq(NotificationType.OFFER), eq("Booking accepted"),
+            eq("Kai Santos accepted your booking for \"Garden cleanup\"."), eq("/messages/45"), eq("booking-accepted:45"));
+        verify(notifications).notify(eq(poster), eq(gigster), eq(NotificationType.OFFER), eq("Booking declined"),
+            contains("GigCoins"), eq("/explore?tab=services&pill=mine"), eq("booking-declined:45"));
     }
 
     @Test

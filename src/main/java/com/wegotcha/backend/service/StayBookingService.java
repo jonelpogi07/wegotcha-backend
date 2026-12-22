@@ -22,6 +22,7 @@ public class StayBookingService {
     public static final int MAX_NIGHTS = 30;
     public static final int MAX_ADVANCE_DAYS = 365;
 
+    private static final java.time.format.DateTimeFormatter DAY = java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", java.util.Locale.ENGLISH);
     private final RoomTypeRepository roomTypeRepo;
     private final StayBookingRepository bookingRepo;
     private final StayAvailabilityService availability;
@@ -79,7 +80,7 @@ public class StayBookingService {
                 .status(StayStatus.PENDING)
                 .build());
         chatNotifications.postStayNotice(booking, fullName(guest) + " requested " + room.getName() + " \u00D7"
-                + req.getQuantity() + ", " + req.getCheckIn() + "\u2013" + req.getCheckOut()
+                + req.getQuantity() + ", " + req.getCheckIn().format(DAY) + " \u2013 " + req.getCheckOut().format(DAY)
                 + ". Confirm or decline the request.", property.getOwner());
         return StayMapper.toDto(booking);
     }

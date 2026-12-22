@@ -125,8 +125,9 @@ class StayBookingServiceTest {
         assertEquals("Gina G", dto.getGuest().getFullName());
         assertEquals("Deluxe", dto.getRoomType().getName());
         assertEquals("Villa", dto.getProperty().getName());
-        verify(chatNotifications).postStayNotice(b, "Gina G requested Deluxe \u00D72, " + TODAY.plusDays(2)
-                + "\u2013" + TODAY.plusDays(5) + ". Confirm or decline the request.", owner);
+        var day = java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", java.util.Locale.ENGLISH);
+        verify(chatNotifications).postStayNotice(b, "Gina G requested Deluxe \u00D72, " + day.format(TODAY.plusDays(2))
+                + " \u2013 " + day.format(TODAY.plusDays(5)) + ". Confirm or decline the request.", owner);
         assertEquals(ChatNotificationService.stayThreadId(99L), dto.getThreadId());
         assertFalse(dto.getCancelledByOwner());
     }

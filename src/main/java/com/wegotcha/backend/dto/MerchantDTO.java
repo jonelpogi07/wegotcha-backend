@@ -37,8 +37,10 @@ public class MerchantDTO {
     private String closeTime;
     /** True when the store accepts orders any time its open switch is on. */
     private Boolean open24Hours;
-    /** The switch is on and the current Manila time is inside the open window. */
+    /** The switch is on, the current Manila time is inside the open window, and the store has GCash details. */
     private Boolean acceptingOrders;
+    /** False while the store has no GCash details; checkout refuses every order until it does. */
+    private Boolean canReceivePayment;
     /** Owner-only: the store's GCash, never sent to other viewers or on the public store page. */
     private String gcashAccountName;
     private String gcashNumber;

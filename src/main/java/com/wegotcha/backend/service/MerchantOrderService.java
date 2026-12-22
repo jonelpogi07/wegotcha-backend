@@ -458,6 +458,8 @@ public class MerchantOrderService {
                 .canReportRider(o.getPaymentSubmittedAt() != null || o.getPaymentMethod() == RiderPaymentMethod.COD)
                 .riderRated(o.getStatus() == MerchantOrderStatus.DELIVERED && viewer != null && c.getId().equals(viewer.getId())
                         && reviewRepo.existsByReviewerIdAndWorkTypeAndWorkId(viewer.getId(), Review.WorkType.MERCHANT_DELIVERY, o.getId()))
+                .storeRated(o.getStatus() == MerchantOrderStatus.DELIVERED && viewer != null && c.getId().equals(viewer.getId())
+                        && reviewRepo.existsByReviewerIdAndWorkTypeAndWorkId(viewer.getId(), Review.WorkType.MERCHANT_STORE, o.getId()))
                 .riderLocation(riderLocation(o, viewer))
                 .chatThreadId(o.getRider() == null ? null : ChatNotificationService.deliveryThreadId(o.getId()))
                 .createdAt(o.getCreatedAt()).updatedAt(o.getUpdatedAt())

@@ -20,11 +20,16 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     boolean existsByReviewerIdAndWorkTypeAndWorkId(Long reviewerId, Review.WorkType workType, Long workId);
     Optional<Review> findFirstByReviewerIdAndWorkTypeInAndWorkId(Long reviewerId, Collection<Review.WorkType> workTypes, Long workId);
 
-    /** [avg, count] of clients' ratings on a merchant's or service's jobs. INVITE reviews key on application ids, so they are excluded. */
+    /** [avg, count] of clients' ratings on a merchant's or service's jobs. Only these work types carry a job id; the rest key on applications, stays or orders. */
     @Query("select avg(r.rating), count(r) from Review r, JobPost j where r.workId = j.id"
-        + " and r.workType <> com.wegotcha.backend.domain.Review.WorkType.INVITE"
+        + " and r.workType in (com.wegotcha.backend.domain.Review.WorkType.STANDARD, com.wegotcha.backend.domain.Review.WorkType.DIRECT_BOOKING)"
         + " and j.sourceType = :type and j.targetProviderId = :providerId and r.reviewer.id = j.poster.id")
     List<Object[]> providerRatingStats(@Param("type") GigSourceType type, @Param("providerId") Long providerId);
+
+    /** [avg, count] of clients' ratings on a store's delivered orders. */
+    @Query("select avg(r.rating), count(r) from Review r, MerchantOrder o where r.workType = com.wegotcha.backend.domain.Review.WorkType.MERCHANT_STORE"
+        + " and r.workId = o.id and o.merchant.id = :merchantId")
+    List<Object[]> storeRatingStats(@Param("merchantId") Long merchantId);
 
     /** [avg, count] of guests' ratings on a property's stays. */
     @Query("select avg(r.rating), count(r) from Review r, StayBooking b where r.workType = com.wegotcha.backend.domain.Review.WorkType.STAY"

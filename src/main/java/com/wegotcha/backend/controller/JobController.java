@@ -489,12 +489,10 @@ public class JobController {
         }
         requireStatus(j, "This gig can no longer be cancelled", JobStatus.OPEN, JobStatus.IN_PROGRESS);
 
-        // Refund the posting cost if no applicants have applied. A direct service booking always
-        // holds the provider's INVITED request, which is not an applicant.
+        // Refund the posting cost if no applicants have applied. A direct service booking always holds
+        // the provider's request, so it is refunded until the provider accepts (which makes it IN_PROGRESS).
         boolean directService = j.getSourceType() == GigSourceType.SERVICE && j.getTargetProviderId() != null;
-        boolean noApplicants = directService
-            ? !applicationRepo.existsByJobIdAndStatusNot(id, ApplicationStatus.INVITED)
-            : !applicationRepo.existsByJobId(id);
+        boolean noApplicants = directService || !applicationRepo.existsByJobId(id);
         if (noApplicants && j.getStatus() == JobStatus.OPEN) {
             int refund = j.getGigPostCost() != null
                 ? j.getGigPostCost()

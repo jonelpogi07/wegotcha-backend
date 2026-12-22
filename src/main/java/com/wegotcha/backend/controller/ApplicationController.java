@@ -356,7 +356,18 @@ public class ApplicationController {
                 org.springframework.http.HttpStatus.BAD_REQUEST, "Only a pending invitation or offer can be answered");
         }
         String response = body != null ? body.get("response") : null;
-        if ("accept".equalsIgnoreCase(response) && !isOffer) {
+        JobPost gig = a.getJob();
+        // The client already picked this provider and package, so there is no pool to screen: accepting hires.
+        boolean serviceBooking = !isOffer && gig.getSourceType() == GigSourceType.SERVICE && gig.getTargetProviderId() != null;
+        if (serviceBooking && "accept".equalsIgnoreCase(response)) {
+            // Locked: the client may be cancelling (and getting refunded) at this very moment.
+            JobPost job = jobRepo.findByIdForUpdate(gig.getId()).orElse(gig);
+            if (jobRepo.findStatusById(gig.getId()) != JobStatus.OPEN) {
+                throw conflict("This booking is no longer available");
+            }
+            hire(a, job, null);
+            chatNotificationService.postBookingAcceptedNotice(a);
+        } else if ("accept".equalsIgnoreCase(response) && !isOffer) {
             a.setStatus(ApplicationStatus.PENDING);
             appRepo.save(a);
             chatNotificationService.postInvitationAcceptedNotice(a);
@@ -378,6 +389,7 @@ public class ApplicationController {
             appRepo.save(a);
             decrementApplicantCount(a.getJob());
             if (budgetRestored) chatNotificationService.postOfferEndedNotice(a, true);
+            else if (serviceBooking) chatNotificationService.postBookingDeclinedNotice(a);
         } else {
             throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.BAD_REQUEST, "response must be 'accept' or 'decline'");

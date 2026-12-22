@@ -26,6 +26,10 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
     @Query("SELECT j FROM JobPost j WHERE j.id = :jobId")
     Optional<JobPost> findByIdForUpdate(@Param("jobId") Long jobId);
 
+    /** The saved status. Locking a gig this transaction already loaded does not refresh its fields. */
+    @Query("SELECT j.status FROM JobPost j WHERE j.id = :jobId")
+    JobStatus findStatusById(@Param("jobId") Long jobId);
+
     @EntityGraph(attributePaths = {"poster"})
     Page<JobPost> findByPosterId(Long posterId, Pageable pageable);
     List<JobPost> findByPosterIdAndTargetGigsterIdAndStatusIn(Long posterId, Long targetGigsterId, java.util.Collection<com.wegotcha.backend.domain.JobStatus> statuses);

@@ -40,6 +40,7 @@ class ApplicationControllerTest {
             application = Application.builder().id(45L).job(job).applicant(gigster).status(status).build();
             when(applications.save(application)).thenReturn(application);
             when(jobs.save(job)).thenReturn(job);
+            when(jobs.findStatusById(8L)).thenAnswer(i -> job.getStatus());
         }
 
         /** The state after the client agreed to a 1800 quotation on a 1500 gig (budget not yet moved). */
@@ -71,6 +72,60 @@ class ApplicationControllerTest {
         assertEquals(JobStatus.OPEN, f.job.getStatus());
         assertNull(f.job.getAcceptedApplicationId());
         verify(f.notifications).postInvitationAcceptedNotice(f.application);
+    }
+
+    private static Fixture serviceBooking(ApplicationStatus status) {
+        Fixture f = new Fixture(status);
+        f.job.setSourceType(GigSourceType.SERVICE);
+        f.job.setTargetProviderId(3L);
+        f.job.setIsScreened(false);
+        when(f.access.getApplicationForApplicantForUpdate(45L)).thenReturn(f.application);
+        return f;
+    }
+
+    @Test
+    void providerAcceptingAServiceBookingIsHiredRightAway() {
+        Fixture f = serviceBooking(ApplicationStatus.INVITED);
+
+        f.controller.respondInvitation(45L, Map.of("response", "accept"));
+
+        assertEquals(ApplicationStatus.ACCEPTED, f.application.getStatus());
+        assertEquals(JobStatus.IN_PROGRESS, f.job.getStatus());
+        assertEquals(45L, f.job.getAcceptedApplicationId());
+        assertEquals(1500.0, f.job.getAmount());
+        verify(f.notifications).postBookingAcceptedNotice(f.application);
+    }
+
+    @Test
+    void acceptingABookingCancelledAMomentAgoIsRefused() {
+        Fixture f = serviceBooking(ApplicationStatus.INVITED);
+        // The gig was read as OPEN, then the client's cancel (with its refund) committed first.
+        when(f.jobs.findStatusById(8L)).thenReturn(JobStatus.CANCELLED);
+
+        assertThrows(ResponseStatusException.class,
+            () -> f.controller.respondInvitation(45L, Map.of("response", "accept")));
+        assertEquals(ApplicationStatus.INVITED, f.application.getStatus());
+        assertNull(f.job.getAcceptedApplicationId());
+    }
+
+    @Test
+    void acceptingACancelledServiceBookingIsRefused() {
+        Fixture f = serviceBooking(ApplicationStatus.INVITED);
+        f.job.setStatus(JobStatus.CANCELLED);
+
+        assertThrows(ResponseStatusException.class,
+            () -> f.controller.respondInvitation(45L, Map.of("response", "accept")));
+        assertEquals(ApplicationStatus.INVITED, f.application.getStatus());
+    }
+
+    @Test
+    void decliningAServiceBookingTellsTheClient() {
+        Fixture f = serviceBooking(ApplicationStatus.INVITED);
+
+        f.controller.respondInvitation(45L, Map.of("response", "decline"));
+
+        assertEquals(ApplicationStatus.REJECTED, f.application.getStatus());
+        verify(f.notifications).postBookingDeclinedNotice(f.application);
     }
 
     /** Gigster applied asking 1800 on a 1500 gig; the current user is {@code actor}. */

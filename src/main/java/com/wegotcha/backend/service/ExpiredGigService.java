@@ -33,8 +33,9 @@ public class ExpiredGigService {
 
     void close(JobPost j) {
         List<Application> applications = applicationRepo.findByJobId(j.getId());
-        // Same rule as a poster cancelling: no applicants means the posting cost comes back.
-        if (applications.isEmpty()) {
+        // Same rule as a poster cancelling: no applicants, or a service booking nobody accepted, means the cost comes back.
+        boolean directService = j.getSourceType() == GigSourceType.SERVICE && j.getTargetProviderId() != null;
+        if (applications.isEmpty() || directService) {
             int refund = j.getGigPostCost() != null
                 ? j.getGigPostCost()
                 : j.getSourceType() == GigSourceType.SERVICE ? systemSettingsService.getStandardGigPostCost() : 0;

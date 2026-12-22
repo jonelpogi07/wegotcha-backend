@@ -26,6 +26,8 @@ public class ServiceProviderDTO {
     private String responseTimeEstimate;
     private Double startingRate;
     private Integer gigPostCost;
+    // Percent the client pays on top of the rate, shown before booking.
+    private Integer serviceFeePercent;
     // Base pin: set only for the owner (toOwnerDto); null in public responses.
     private Double lat;
     private Double lng;

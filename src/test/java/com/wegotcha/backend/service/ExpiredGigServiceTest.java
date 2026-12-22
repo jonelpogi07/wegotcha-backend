@@ -40,6 +40,20 @@ class ExpiredGigServiceTest {
     }
 
     @Test
+    void expiredServiceBookingRefundsEvenThoughTheProviderHoldsARequest() {
+        JobPost j = gig();
+        j.setSourceType(com.wegotcha.backend.domain.GigSourceType.SERVICE);
+        j.setTargetProviderId(3L);
+        Application a = Application.builder().id(7L).job(j).build();
+        when(jobRepo.findByStatusAndScheduledAtBefore(eq(JobStatus.OPEN), any())).thenReturn(List.of(j));
+        when(appRepo.findByJobId(26L)).thenReturn(List.of(a));
+
+        service.closePastDueGigs();
+
+        verify(ledger).creditUser(any(), eq(5), eq(TransactionType.GIG_CANCEL_REFUND), anyString(), eq(j), anyString());
+    }
+
+    @Test
     void closesAndNotifiesApplicantsWithoutRefund() {
         JobPost j = gig();
         Application a = Application.builder().id(7L).job(j).build();

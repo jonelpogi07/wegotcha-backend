@@ -157,7 +157,7 @@ public class ChatNotificationService {
         saveMarker(threadId, priced("Offer: ", amount, "Offer"), data);
         notifications.notify(application.getApplicant(), poster, NotificationType.OFFER, "New offer",
             fullName(poster) + " offered you \"" + jobTitle(job) + "\"" + price + ". Open the gig to accept or decline.",
-            "/messages/" + threadId, "offer:" + threadId);
+            "/jobs/" + jobId(job), "offer:" + threadId);
     }
 
     @Transactional
@@ -165,7 +165,7 @@ public class ChatNotificationService {
         Long threadId = application.getId();
         User client = poster(application.getJob());
         String body = fullName(client) + " requested your service for \"" + jobTitle(application.getJob())
-            + "\". Open My Gigs to accept or decline.";
+            + "\". Open it to accept or decline.";
         // Gigster bookings land under Gigsters → Requests; service bookings under Services → Requests.
         boolean gigsterBooking = application.getJob() != null && application.getJob().getTargetGigsterId() != null;
         notifications.notify(application.getApplicant(), client, NotificationType.SERVICE, "Service request", body,
@@ -193,6 +193,22 @@ public class ChatNotificationService {
         postAcceptedNotice(application, "invitation");
     }
 
+    /** The provider accepted a service booking, which hires them. */
+    @Transactional
+    public void postBookingAcceptedNotice(Application application) {
+        postAcceptedNotice(application, "booking");
+    }
+
+    /** The provider declined a service booking; the client gets the posting cost back by cancelling it. */
+    @Transactional
+    public void postBookingDeclinedNotice(Application application) {
+        JobPost job = application.getJob();
+        notifications.notify(poster(job), application.getApplicant(), NotificationType.OFFER, "Booking declined",
+            fullName(application.getApplicant()) + " declined your booking for \"" + jobTitle(job)
+                + "\". Cancel it to get your GigCoins back.",
+            "/explore?tab=services&pill=mine", "booking-declined:" + application.getId());
+    }
+
     private void postAcceptedNotice(Application application, String what) {
         Long threadId = application.getId();
         User gigster = application.getApplicant();
@@ -208,7 +224,7 @@ public class ChatNotificationService {
         data.put("gigsterId", id(gigster));
         data.put("gigsterName", gigsterName);
         saveMarker(threadId, "Accepted", data);
-        notifications.notify(poster(job), gigster, NotificationType.OFFER, "offer".equals(what) ? "Offer accepted" : "Invitation accepted",
+        notifications.notify(poster(job), gigster, NotificationType.OFFER, what.substring(0, 1).toUpperCase() + what.substring(1) + " accepted",
             gigsterName + " accepted your " + what + " for \"" + jobTitle(job) + "\".", "/messages/" + threadId, eventKey);
     }
 
@@ -232,8 +248,16 @@ public class ChatNotificationService {
         saveMarker(threadId, priced("Counteroffer: ", application.getQuoteAmount(), "Counteroffer"), data);
         notifications.notify(receiver, sender, NotificationType.OFFER, "Counteroffer received",
             fullName(sender) + " sent a counteroffer of " + peso(application.getQuoteAmount()) + " for \""
-                + jobTitle(job) + "\". Open My Gigs to accept, counter or decline.",
-            "/messages/" + threadId, eventKey);
+                + jobTitle(job) + "\". Open it to accept, counter or decline.",
+            counterOfferLink(job, fromPoster), eventKey);
+    }
+
+    /** The list where the receiver of a counteroffer finds its Accept and Counter buttons. */
+    private static String counterOfferLink(JobPost job, boolean toApplicant) {
+        if (job != null && job.getTargetGigsterId() != null) {
+            return "/explore?tab=gigsters&pill=" + (toApplicant ? "incoming" : "mine");
+        }
+        return toApplicant ? "/my-gigs?tab=applied" : "/my-gigs?gig=" + jobId(job);
     }
 
     /** The gigster accepted the poster's counteroffer, which hires them at that price. */
@@ -330,15 +354,19 @@ public class ChatNotificationService {
     @Transactional
     public void postStayNotice(StayBooking booking, String body, User recipient) {
         StayStatus status = booking.getStatus();
+        boolean toGuest = recipient != null && booking.getGuest() != null && recipient.getId().equals(booking.getGuest().getId());
         String title = status == null ? "Stay update" : switch (status) {
-            case PENDING -> "New booking request";
-            case CONFIRMED -> "New booking";
+            case PENDING -> toGuest ? "Stay price update" : "New booking request";
+            case CONFIRMED -> "Stay confirmed";
             case CANCELLED -> "Stay cancelled";
             case CHECKED_IN -> "Checked in";
             case NO_SHOW -> "Marked as no-show";
             case COMPLETED -> "Stay completed";
         };
-        String link = "/messages/" + stayThreadId(booking.getId());
+        // A pending stay waits for an answer: open the list that has the buttons, not the chat.
+        String link = status == StayStatus.PENDING && recipient != null
+            ? "/explore?tab=properties&pill=" + (toGuest ? "mine" : "incoming")
+            : "/messages/" + stayThreadId(booking.getId());
         // Status in the key: each notice follows a status change, so one booking's events never collide.
         // A counter keeps the stay PENDING, so its round keeps each counter notice from deduping against the last.
         String eventKey = "stay:" + booking.getId() + ":" + status

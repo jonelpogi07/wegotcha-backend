@@ -56,6 +56,7 @@ public class MerchantOrderDTO {
     private Boolean canReportRider;
     /** The viewing client already rated this order's rider, so the app hides "Rate your rider". */
     private Boolean riderRated;
+    private Boolean storeRated;
     /** Chat thread between the client and the rider; null until a rider is attached. */
     private Long chatThreadId;
     /** Only for the order's client and the merchant owner while a rider is attached and the order is active. */

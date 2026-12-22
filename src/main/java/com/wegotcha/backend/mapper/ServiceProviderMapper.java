@@ -6,6 +6,7 @@ import com.wegotcha.backend.domain.ServiceProvider;
 import com.wegotcha.backend.domain.User;
 import com.wegotcha.backend.dto.ServicePackageDTO;
 import com.wegotcha.backend.dto.ServiceProviderDTO;
+import com.wegotcha.backend.service.ServiceFee;
 
 import java.util.Comparator;
 import java.util.List;
@@ -42,6 +43,7 @@ public final class ServiceProviderMapper {
                 .responseTimeEstimate(provider.getResponseTimeEstimate())
                 .startingRate(provider.getStartingRate())
                 .gigPostCost(provider.getGigPostCost())
+                .serviceFeePercent(ServiceFee.percent(provider.getCompletionFeePercent()))
                 .createdAt(provider.getCreatedAt())
                 .updatedAt(provider.getUpdatedAt())
                 .packages(packages)

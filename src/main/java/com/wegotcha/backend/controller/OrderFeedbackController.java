@@ -21,6 +21,11 @@ public class OrderFeedbackController {
         return feedback.rateRider(id, req);
     }
 
+    @PostMapping("/merchant-orders/{id}/store-rating")
+    public ReviewDTO rateStore(@PathVariable Long id, @Valid @RequestBody CreateReviewRequest req) {
+        return feedback.rateStore(id, req);
+    }
+
     @PostMapping("/merchant-orders/{id}/report")
     public ReportDTO reportDelivery(@PathVariable Long id, @Valid @RequestBody CreateTargetReportRequest req) {
         return feedback.reportRider(id, req);

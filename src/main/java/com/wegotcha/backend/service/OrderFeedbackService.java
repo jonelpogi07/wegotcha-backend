@@ -19,7 +19,7 @@ import java.util.List;
 
 import static org.springframework.http.HttpStatus.*;
 
-/** The client rates or reports the rider on a delivery order. */
+/** The client rates the store and the rider on a delivery order, or reports the rider. */
 @Service
 @RequiredArgsConstructor
 public class OrderFeedbackService {
@@ -59,15 +59,39 @@ public class OrderFeedbackService {
         if (reviewRepo.existsByReviewerIdAndWorkTypeAndWorkId(caller.getId(), type, id)) {
             throw new ResponseStatusException(CONFLICT, "You already rated this rider");
         }
+        return saveReview(caller, t.rider(), type, id, req);
+    }
+
+    /** The client rates the store once per delivered order; it counts for the store and for its owner. */
+    @Transactional
+    public ReviewDTO rateStore(Long id, CreateReviewRequest req) {
+        User caller = currentUser.requireNonAdmin();
+        if (!clientTarget(id, caller).delivered()) throw new ResponseStatusException(CONFLICT, "You can only rate the store after delivery");
+        Review.WorkType type = Review.WorkType.MERCHANT_STORE;
+        if (reviewRepo.existsByReviewerIdAndWorkTypeAndWorkId(caller.getId(), type, id)) {
+            throw new ResponseStatusException(CONFLICT, "You already rated this store");
+        }
+        Merchant store = merchantRepo.findById(id).orElseThrow(OrderFeedbackService::notFound).getMerchant();
+        ReviewDTO saved = saveReview(caller, store.getOwner(), type, id, req);
+        // The store is managed, so these are written when the transaction ends.
+        List<Object[]> stats = reviewRepo.storeRatingStats(store.getId());
+        if (!stats.isEmpty() && stats.get(0)[0] != null) {
+            store.setRatingAverage(((Number) stats.get(0)[0]).doubleValue());
+            store.setRatingCount(((Number) stats.get(0)[1]).intValue());
+        }
+        return saved;
+    }
+
+    private ReviewDTO saveReview(User caller, User reviewee, Review.WorkType type, Long id, CreateReviewRequest req) {
         reviewRepo.save(Review.builder().workType(type).workId(id).reviewer(caller)
-                .revieweeId(t.rider().getId()).rating(req.getRating()).comment(req.getComment()).build());
+                .revieweeId(reviewee.getId()).rating(req.getRating()).comment(req.getComment()).build());
         // Same user-level aggregate the other review flows feed.
-        List<Review> all = reviewRepo.findByRevieweeId(t.rider().getId());
-        User rider = userRepo.findById(t.rider().getId()).orElse(t.rider());
-        rider.setRatingAverage(all.stream().mapToInt(Review::getRating).average().orElse(0.0));
-        rider.setRatingCount(all.size());
-        userRepo.save(rider);
-        return ReviewDTO.builder().workType(type).workId(id).revieweeId(rider.getId())
+        List<Review> all = reviewRepo.findByRevieweeId(reviewee.getId());
+        User rated = userRepo.findById(reviewee.getId()).orElse(reviewee);
+        rated.setRatingAverage(all.stream().mapToInt(Review::getRating).average().orElse(0.0));
+        rated.setRatingCount(all.size());
+        userRepo.save(rated);
+        return ReviewDTO.builder().workType(type).workId(id).revieweeId(rated.getId())
                 .rating(req.getRating()).comment(req.getComment()).createdAt(ManilaTime.now()).build();
     }
 

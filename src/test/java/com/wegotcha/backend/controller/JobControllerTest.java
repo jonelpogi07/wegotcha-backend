@@ -991,9 +991,9 @@ class JobControllerTest {
         verify(chat).postGigCancelledNotice(hired);
     }
 
-    private GigCoinLedgerService cancelServiceBooking(boolean providerActedOn) {
+    private GigCoinLedgerService cancelServiceBooking(JobStatus status) {
         User poster = User.builder().id(21L).build();
-        JobPost job = gigWithStatus(poster, JobStatus.OPEN);
+        JobPost job = gigWithStatus(poster, status);
         job.setSourceType(com.wegotcha.backend.domain.GigSourceType.SERVICE);
         job.setTargetProviderId(12L);
         job.setGigPostCost(25);
@@ -1001,7 +1001,6 @@ class JobControllerTest {
         when(jobs.findByIdForUpdate(9L)).thenReturn(Optional.of(job));
         ApplicationRepository apps = mock(ApplicationRepository.class);
         when(apps.existsByJobId(9L)).thenReturn(true); // the provider's INVITED request
-        when(apps.existsByJobIdAndStatusNot(9L, com.wegotcha.backend.domain.ApplicationStatus.INVITED)).thenReturn(providerActedOn);
         CurrentUser cu = mock(CurrentUser.class);
         when(cu.requireNonAdmin()).thenReturn(poster);
         GigCoinLedgerService ledger = mock(GigCoinLedgerService.class);
@@ -1014,14 +1013,14 @@ class JobControllerTest {
     }
 
     @Test
-    void cancelUnansweredServiceBookingRefundsThePostingCost() {
-        GigCoinLedgerService ledger = cancelServiceBooking(false);
+    void cancelServiceBookingNobodyAcceptedRefundsThePostingCost() {
+        GigCoinLedgerService ledger = cancelServiceBooking(JobStatus.OPEN);
         org.mockito.Mockito.verify(ledger).creditUser(any(), org.mockito.ArgumentMatchers.eq(25), any(), any(), any(), any());
     }
 
     @Test
-    void cancelServiceBookingTheProviderActedOnDoesNotRefund() {
-        GigCoinLedgerService ledger = cancelServiceBooking(true);
+    void cancelAcceptedServiceBookingDoesNotRefund() {
+        GigCoinLedgerService ledger = cancelServiceBooking(JobStatus.IN_PROGRESS);
         org.mockito.Mockito.verify(ledger, org.mockito.Mockito.never()).creditUser(any(), org.mockito.ArgumentMatchers.anyInt(), any(), any(), any(), any());
     }
 
