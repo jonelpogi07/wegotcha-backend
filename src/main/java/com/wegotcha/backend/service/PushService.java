@@ -125,7 +125,8 @@ public class PushService {
                 }
                 try {
                     int status = send(s, payload);
-                    if (status == 404 || status == 410) repository.deleteByEndpoint(s.getEndpoint());
+                    // 403: made with an older VAPID key, so it can never work; the website subscribes again by itself.
+                    if (status == 403 || status == 404 || status == 410) repository.deleteByEndpoint(s.getEndpoint());
                     else if (status >= 400) log.warn("Push to subscription {} failed with HTTP {}", s.getId(), status);
                 } catch (Exception e) {
                     log.warn("Push to subscription {} failed: {}", s.getId(), e.toString());

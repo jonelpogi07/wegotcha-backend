@@ -81,6 +81,8 @@ public class JobPost {
     private LocalDateTime appealDeadline;
     private Boolean gigCoinRefunded;
     private LocalDateTime refundedAt;
+    /** The booked provider or gigster said no, which cancelled this direct booking. */
+    private LocalDateTime declinedAt;
     @Builder.Default
     private Boolean gigCoinCompletionProcessed = false;
     /** GigCoins actually charged to post this gig, used to refund the exact amount on cancellation. */

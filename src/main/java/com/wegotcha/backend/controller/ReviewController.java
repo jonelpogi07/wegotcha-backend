@@ -263,15 +263,37 @@ public class ReviewController {
         User me = currentUser.requireNonAdmin();
         return reviewRepo.findFirstByReviewerIdAndWorkTypeInAndWorkId(
                 me.getId(), List.of(Review.WorkType.STANDARD, Review.WorkType.DIRECT_BOOKING), jobId)
-            .map(r -> ReviewDTO.builder().id(r.getId()).workType(r.getWorkType()).workId(r.getWorkId())
-                .reviewer(com.wegotcha.backend.mapper.UserMapper.toSummary(r.getReviewer()))
-                .revieweeId(r.getRevieweeId()).rating(r.getRating()).comment(r.getComment())
-                .createdAt(r.getCreatedAt()).build())
+            .map(ReviewController::view)
             .orElse(null);
     }
 
+    /** What clients said about a store. */
+    @GetMapping("/merchants/{id}/reviews")
+    public org.springframework.data.domain.Page<ReviewDTO> storeReviews(@PathVariable Long id, @RequestParam(defaultValue = "0") int page,
+                                                                       @RequestParam(defaultValue = "20") int size) {
+        return reviewRepo.findStoreReviews(id, paging(page, size)).map(ReviewController::view);
+    }
+
+    /** What clients said about a service. */
+    @GetMapping("/service-providers/{id}/reviews")
+    public org.springframework.data.domain.Page<ReviewDTO> serviceReviews(@PathVariable Long id, @RequestParam(defaultValue = "0") int page,
+                                                                         @RequestParam(defaultValue = "20") int size) {
+        return reviewRepo.findServiceReviews(id, paging(page, size)).map(ReviewController::view);
+    }
+
+    private static org.springframework.data.domain.PageRequest paging(int page, int size) {
+        return org.springframework.data.domain.PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 50)));
+    }
+
+    private static ReviewDTO view(Review r) {
+        return ReviewDTO.builder().id(r.getId()).workType(r.getWorkType()).workId(r.getWorkId())
+            .reviewer(com.wegotcha.backend.mapper.UserMapper.toSummary(r.getReviewer()))
+            .revieweeId(r.getRevieweeId()).rating(r.getRating()).comment(r.getComment())
+            .createdAt(r.getCreatedAt()).build();
+    }
+
     private void updateRatingAggregation(Long userId) {
-        List<Review> reviews = reviewRepo.findByRevieweeId(userId);
+        List<Review> reviews = reviewRepo.findPersonal(userId);
         User u = userRepo.findById(userId).orElse(null);
         if (u != null) {
             u.setRatingAverage(reviews.stream().mapToInt(Review::getRating).average().orElse(0.0));

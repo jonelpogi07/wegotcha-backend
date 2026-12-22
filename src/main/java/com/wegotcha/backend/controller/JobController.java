@@ -473,7 +473,12 @@ public class JobController {
         if (!authorized) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the poster, assigned provider, or admin can complete this gig");
         }
+        boolean first = j.getStatus() != JobStatus.COMPLETED;
         jobCompletionService.complete(j, viewer);
+        if (first && j.getAcceptedApplicationId() != null) {
+            applicationRepo.findById(j.getAcceptedApplicationId())
+                .ifPresent(a -> chatNotificationService.postGigCompletedNotice(a, viewer));
+        }
         return toDto(j);
     }
 
@@ -494,9 +499,7 @@ public class JobController {
         boolean directService = j.getSourceType() == GigSourceType.SERVICE && j.getTargetProviderId() != null;
         boolean noApplicants = directService || !applicationRepo.existsByJobId(id);
         if (noApplicants && j.getStatus() == JobStatus.OPEN) {
-            int refund = j.getGigPostCost() != null
-                ? j.getGigPostCost()
-                : j.getSourceType() == GigSourceType.SERVICE ? systemSettingsService.getStandardGigPostCost() : 0;
+            int refund = com.wegotcha.backend.service.GigCoinRefundService.postCost(j, systemSettingsService);
             if (refund > 0) {
                 gigCoinLedgerService.creditUser(poster, refund, TransactionType.GIG_CANCEL_REFUND,
                     "Gig cancellation refund for gig #" + j.getId(), j, poster.getEmail());
@@ -877,6 +880,7 @@ public class JobController {
             .visibility(j.getVisibility() != null ? j.getVisibility() : GigVisibility.PUBLIC)
             .targetProviderId(j.getTargetProviderId())
             .targetGigsterId(j.getTargetGigsterId())
+            .declinedAt(j.getDeclinedAt())
             .orderItems(j.getOrderItems() != null ? j.getOrderItems() : List.of())
             .itemSubtotal(j.getItemSubtotal() != null ? j.getItemSubtotal() : 0.0)
             .serviceFee(j.getServiceFee() != null ? j.getServiceFee() : 0.0)

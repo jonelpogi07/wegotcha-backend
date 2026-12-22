@@ -86,4 +86,54 @@ class GigCoinRefundServiceTest {
             eq(com.wegotcha.backend.domain.NotificationType.WALLET), eq("GigCoins refunded"),
             eq("1 GigCoin was refunded to your wallet for \"Fix sink\"."), eq("/jobs/40"), eq("gigcoin-refund:9"));
     }
+
+    /** A paid service booking: the client (3) paid 25, the provider's application ended in appStatus. */
+    private void refundService(com.wegotcha.backend.domain.JobStatus jobStatus,
+                               com.wegotcha.backend.domain.ApplicationStatus appStatus, User reporter, User client) {
+        var app = com.wegotcha.backend.domain.Application.builder().id(5L).status(appStatus).build();
+        var job = com.wegotcha.backend.domain.JobPost.builder().id(40L).poster(client).status(jobStatus)
+            .sourceType(com.wegotcha.backend.domain.GigSourceType.SERVICE).gigPostCost(25).screeningFeePaid(0)
+            .acceptedApplicationId(5L).build();
+        Report report = Report.builder().id(9L).reporter(reporter).job(job).application(app)
+            .refunded(false).status(ReportStatus.PENDING).build();
+        when(reportRepo.findByIdForUpdate(9L)).thenReturn(Optional.of(report));
+        org.mockito.Mockito.lenient().when(userRepo.findByIdForUpdate(reporter.getId())).thenReturn(Optional.of(reporter));
+        service.refund(report);
+        assertTrue(report.getRefunded());
+    }
+
+    private void verifyPaid(User to, int amount) {
+        verify(ledger).creditUser(eq(to), eq(amount), eq(TransactionType.REPORT_REFUND), anyString(), any(), anyString());
+    }
+
+    private final User client = User.builder().id(3L).gigCoins(0).build();
+
+    @Test
+    void providerNoShowGivesBackWhatTheClientPaid() {
+        refundService(com.wegotcha.backend.domain.JobStatus.IN_PROGRESS,
+            com.wegotcha.backend.domain.ApplicationStatus.ACCEPTED, client, client);
+        verifyPaid(client, 25);
+    }
+
+    @Test
+    void providerWhoBackedOutAfterAcceptingAlsoGivesItBack() {
+        refundService(com.wegotcha.backend.domain.JobStatus.CANCELLED,
+            com.wegotcha.backend.domain.ApplicationStatus.CANCELLED, client, client);
+        verifyPaid(client, 25);
+    }
+
+    @Test
+    void clientWhoCancelledTheBookingThemselvesGetsNothingByReporting() {
+        refundService(com.wegotcha.backend.domain.JobStatus.CANCELLED,
+            com.wegotcha.backend.domain.ApplicationStatus.ACCEPTED, client, client);
+        verifyNoInteractions(ledger);
+    }
+
+    @Test
+    void providerReportingTheClientDoesNotGetTheClientsFee() {
+        User provider = User.builder().id(4L).gigCoins(0).build();
+        refundService(com.wegotcha.backend.domain.JobStatus.IN_PROGRESS,
+            com.wegotcha.backend.domain.ApplicationStatus.ACCEPTED, provider, client);
+        verifyPaid(provider, 1);
+    }
 }

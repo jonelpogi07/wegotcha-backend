@@ -195,11 +195,22 @@ class ChatNotificationServiceTest {
     void bookingAnswersReachTheClient() {
         Application application = Application.builder().id(45L).applicant(gigster).job(job).build();
         service.postBookingAcceptedNotice(application);
-        service.postBookingDeclinedNotice(application);
+        service.postBookingDeclinedNotice(application, 25);
         verify(notifications).notify(eq(poster), eq(gigster), eq(NotificationType.OFFER), eq("Booking accepted"),
             eq("Kai Santos accepted your booking for \"Garden cleanup\"."), eq("/messages/45"), eq("booking-accepted:45"));
         verify(notifications).notify(eq(poster), eq(gigster), eq(NotificationType.OFFER), eq("Booking declined"),
-            contains("GigCoins"), eq("/explore?tab=services&pill=mine"), eq("booking-declined:45"));
+            eq("Kai Santos declined your booking for \"Garden cleanup\". Your 25 GigCoins are back in your balance."), eq("/explore?tab=services&pill=mine"), eq("booking-declined:45"));
+    }
+
+    @Test
+    void completedGigTellsTheOtherSide() {
+        Application application = Application.builder().id(45L).applicant(gigster).job(job).build();
+        service.postGigCompletedNotice(application, poster);
+        verify(notifications).notify(eq(gigster), eq(poster), eq(NotificationType.GIG), eq("Gig completed"),
+            contains("Garden cleanup"), eq("/jobs/8"), eq("gig-completed:45"));
+        service.postGigCompletedNotice(application, gigster);
+        verify(notifications).notify(eq(poster), eq(gigster), eq(NotificationType.GIG), eq("Gig completed"),
+            contains("Garden cleanup"), eq("/jobs/8"), eq("gig-completed:45"));
     }
 
     @Test

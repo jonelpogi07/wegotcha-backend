@@ -81,6 +81,8 @@ public class MerchantOrder {
     private LocalDateTime paymentSubmittedAt;
     private LocalDateTime paymentConfirmedAt;
     private LocalDateTime statusChangedAt;
+    /** The rider says they handed the order over; it becomes DELIVERED when the client confirms (or after a day). */
+    private LocalDateTime riderDeliveredAt;
     private LocalDateTime deliveredAt;
     private LocalDateTime flaggedAt;
     @Column(length = 300)

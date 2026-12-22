@@ -62,7 +62,7 @@ public class OrderFeedbackService {
         return saveReview(caller, t.rider(), type, id, req);
     }
 
-    /** The client rates the store once per delivered order; it counts for the store and for its owner. */
+    /** The client rates the store once per delivered order; it counts for the store, not for its owner as a person. */
     @Transactional
     public ReviewDTO rateStore(Long id, CreateReviewRequest req) {
         User caller = currentUser.requireNonAdmin();
@@ -86,7 +86,7 @@ public class OrderFeedbackService {
         reviewRepo.save(Review.builder().workType(type).workId(id).reviewer(caller)
                 .revieweeId(reviewee.getId()).rating(req.getRating()).comment(req.getComment()).build());
         // Same user-level aggregate the other review flows feed.
-        List<Review> all = reviewRepo.findByRevieweeId(reviewee.getId());
+        List<Review> all = reviewRepo.findPersonal(reviewee.getId());
         User rated = userRepo.findById(reviewee.getId()).orElse(reviewee);
         rated.setRatingAverage(all.stream().mapToInt(Review::getRating).average().orElse(0.0));
         rated.setRatingCount(all.size());

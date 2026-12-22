@@ -48,4 +48,6 @@ public class JobPostDTO {
     /** Gig pin. Returned only to people who may see pins. */
     private PinDTO location;
     private Double distanceKm;
+    /** The booked provider or gigster declined this direct booking. */
+    private java.time.LocalDateTime declinedAt;
 }

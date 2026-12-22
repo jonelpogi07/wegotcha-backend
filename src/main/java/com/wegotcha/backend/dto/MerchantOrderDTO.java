@@ -54,6 +54,8 @@ public class MerchantOrderDTO {
     private Integer notReceivedCount;
     /** The client has paid (or it is COD), so they can report a rider who goes quiet. */
     private Boolean canReportRider;
+    /** The rider says they handed the order over; the client still has to confirm. */
+    private LocalDateTime riderDeliveredAt;
     /** The viewing client already rated this order's rider, so the app hides "Rate your rider". */
     private Boolean riderRated;
     private Boolean storeRated;

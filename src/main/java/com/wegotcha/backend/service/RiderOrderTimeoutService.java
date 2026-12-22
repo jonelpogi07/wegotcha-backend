@@ -22,6 +22,7 @@ public class RiderOrderTimeoutService {
     public static final String RIDER_FEE_UNPAID = "RIDER_FEE_UNPAID";
     /** Hours a READY_FOR_PICKUP online order may wait for the store to hand over the fee before admin hears of it. */
     static final int RIDER_FEE_GRACE_HOURS = 2;
+    static final int CLIENT_CONFIRM_HOURS = 24;
 
     private final MerchantOrderRepository merchantRepo;
     private final SystemSettingsService settings;
@@ -118,6 +119,19 @@ public class RiderOrderTimeoutService {
         var now = ManilaTime.now();
         var cutoff = now.minusHours(settings.getOrCreate().getRiderStaleHours());
         return merchantRepo.flagStale(cutoff, now, RIDER_STALE);
+    }
+
+    /** The client never said whether the order arrived: after a day it counts as delivered. Disputed orders wait for admin. */
+    @Transactional
+    public int autoConfirmDelivered() {
+        int n = 0;
+        for (MerchantOrder o : merchantRepo.findByStatusAndRiderDeliveredAtBefore(
+                MerchantOrderStatus.PICKED_UP, ManilaTime.now().minusHours(CLIENT_CONFIRM_HOURS))) {
+            if (MerchantOrderService.CLIENT_NOT_RECEIVED.equals(o.getFlagReason())) continue;
+            merchantOrders.autoConfirm(o);
+            n++;
+        }
+        return n;
     }
 
     /**

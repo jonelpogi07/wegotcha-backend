@@ -209,7 +209,7 @@ public class UserController {
                                           @RequestParam(defaultValue = "20") int size) {
         blockService.hideIfBlocked(currentUser.getOrNull(), id);
         PageRequest pageable = PageRequest.of(Math.max(0, page), Math.min(size, 50));
-        return reviewRepository.findByRevieweeId(id, pageable).map(this::toReviewDto);
+        return reviewRepository.findPersonal(id, pageable).map(this::toReviewDto);
     }
 
     private ReviewDTO toReviewDto(Review r) {

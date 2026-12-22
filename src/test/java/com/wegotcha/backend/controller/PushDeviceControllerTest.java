@@ -157,4 +157,18 @@ class PushDeviceControllerTest {
         assertThrows(ResponseStatusException.class, () -> controller.mutes());
         verifyNoInteractions(tokens, mutes);
     }
+
+    @Test
+    void twoRegistrationsAtOnceBothSucceed() {
+        DevicePushToken winner = DevicePushToken.builder().id(1L).user(User.builder().id(1L).build()).token(VALID_TOKEN).build();
+        when(tokens.findByToken(VALID_TOKEN)).thenReturn(Optional.empty(), Optional.of(winner));
+        when(tokens.save(any())).thenThrow(new org.springframework.dao.DataIntegrityViolationException("duplicate"))
+            .thenAnswer(i -> i.getArgument(0));
+
+        var res = controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android"));
+
+        assertEquals(204, res.getStatusCode().value());
+        assertEquals(7L, winner.getUser().getId());
+        verify(tokens).save(winner);
+    }
 }

@@ -424,17 +424,17 @@ public class AdminController {
         for (Object[] row : userRepo.topBarangayUserCounts()) {
             BarangayStatsDTO d = byKey.computeIfAbsent(key((String) row[0], (String) row[1]),
                 k -> newBarangay((String) row[0], (String) row[1]));
-            d.setUserCount(((Number) row[2]).longValue());
+            d.setUserCount(d.getUserCount() + ((Number) row[2]).longValue());
         }
         for (Object[] row : jobRepo.topBarangayGigCounts()) {
             BarangayStatsDTO d = byKey.computeIfAbsent(key((String) row[0], (String) row[1]),
                 k -> newBarangay((String) row[0], (String) row[1]));
-            d.setGigCount(((Number) row[2]).longValue());
+            d.setGigCount(d.getGigCount() + ((Number) row[2]).longValue());
         }
         for (Object[] row : jobRepo.topBarangayCompletedCounts()) {
             BarangayStatsDTO d = byKey.computeIfAbsent(key((String) row[0], (String) row[1]),
                 k -> newBarangay((String) row[0], (String) row[1]));
-            d.setCompletedGigCount(((Number) row[2]).longValue());
+            d.setCompletedGigCount(d.getCompletedGigCount() + ((Number) row[2]).longValue());
         }
 
         return byKey.values().stream()
@@ -447,14 +447,19 @@ public class AdminController {
 
     private static BarangayStatsDTO newBarangay(String barangay, String city) {
         return BarangayStatsDTO.builder()
-            .barangay(barangay).city(city)
+            .barangay(barangay).city(cityOnly(city))
             .userCount(0L).gigCount(0L).completedGigCount(0L)
             .build();
     }
 
-    private static String key(String barangay, String city) {
+    /** Some addresses were saved with the province: "Bamban, Tarlac" is Bamban. */
+    private static String cityOnly(String city) {
+        return city == null ? null : city.split(",", 2)[0].trim();
+    }
+
+    static String key(String barangay, String city) {
         String b = barangay != null ? barangay.trim().toLowerCase() : "";
-        String c = city != null ? city.trim().toLowerCase() : "";
+        String c = city != null ? cityOnly(city).toLowerCase() : "";
         return b + "|" + c;
     }
 

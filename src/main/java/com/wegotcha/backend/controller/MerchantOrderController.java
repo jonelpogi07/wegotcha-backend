@@ -82,4 +82,14 @@ public class MerchantOrderController {
 
     @PostMapping("/{id}/delivered")
     public MerchantOrderDTO delivered(@PathVariable Long id) { return orderService.delivered(id); }
+
+    @PostMapping("/{id}/confirm-delivered")
+    public MerchantOrderDTO confirmDelivered(@PathVariable Long id) { return orderService.confirmDelivered(id); }
+
+    @PostMapping("/{id}/not-delivered")
+    public MerchantOrderDTO notDelivered(@PathVariable Long id) { return orderService.reportNotDelivered(id); }
+
+    /** Admin only: the client reported it and it really did not arrive. */
+    @PostMapping("/{id}/close-undelivered")
+    public MerchantOrderDTO closeUndelivered(@PathVariable Long id) { return orderService.closeUndelivered(id); }
 }

@@ -12,6 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 
 import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 
@@ -199,14 +200,25 @@ public class ChatNotificationService {
         postAcceptedNotice(application, "booking");
     }
 
-    /** The provider declined a service booking; the client gets the posting cost back by cancelling it. */
+    /** Tells the other side the gig is done. */
     @Transactional
-    public void postBookingDeclinedNotice(Application application) {
+    public void postGigCompletedNotice(Application application, User actor) {
+        JobPost job = application.getJob();
+        User poster = poster(job);
+        User to = Objects.equals(id(actor), id(poster)) ? application.getApplicant() : poster;
+        notifications.notify(to, actor, NotificationType.GIG, "Gig completed",
+            fullName(actor) + " marked \"" + jobTitle(job) + "\" as completed. Open it to leave a rating.",
+            "/jobs/" + jobId(job), "gig-completed:" + application.getId());
+    }
+
+    /** The provider or gigster declined a direct booking, which closed it; refund is what went back to the client. */
+    @Transactional
+    public void postBookingDeclinedNotice(Application application, int refund) {
         JobPost job = application.getJob();
         notifications.notify(poster(job), application.getApplicant(), NotificationType.OFFER, "Booking declined",
             fullName(application.getApplicant()) + " declined your booking for \"" + jobTitle(job)
-                + "\". Cancel it to get your GigCoins back.",
-            "/explore?tab=services&pill=mine", "booking-declined:" + application.getId());
+                + "\"." + (refund > 0 ? " Your " + refund + " GigCoins are back in your balance." : " You can book someone else."),
+            "/explore?tab=" + (job != null && job.getTargetGigsterId() != null ? "gigsters" : "services") + "&pill=mine", "booking-declined:" + application.getId());
     }
 
     private void postAcceptedNotice(Application application, String what) {

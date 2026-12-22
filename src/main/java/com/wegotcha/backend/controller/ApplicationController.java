@@ -29,6 +29,9 @@ public class ApplicationController {
     private final ApplicationAccessService accessService;
     private final ChatNotificationService chatNotificationService;
     private final GigsterServiceRepository gigsterServiceRepository;
+    private final com.wegotcha.backend.service.GigCoinLedgerService ledger;
+    private final com.wegotcha.backend.service.SystemSettingsService settings;
+    private final com.wegotcha.backend.service.LowBalanceNotifier lowBalance;
 
     @GetMapping("/mine")
     public Page<ApplicationDTO> mine(
@@ -247,6 +250,7 @@ public class ApplicationController {
 
     /** Hires the gigster: one accepted application per gig, enforced by the caller holding the gig lock. */
     private void hire(Application a, JobPost job, Double agreedPrice) {
+        requireWorkerCanPayFee(a, job);
         a.setStatus(ApplicationStatus.ACCEPTED);
         if (agreedPrice != null) {
             job.setAmount(agreedPrice);
@@ -258,6 +262,45 @@ public class ApplicationController {
         job.setStatus(JobStatus.IN_PROGRESS);
         job.setUpdatedAt(ManilaTime.now());
         jobRepo.save(job);
+    }
+
+    /**
+     * The gigster pays a flat fee when the gig is completed (JobCompletionService.chargeGigsterFee), so they need it to be hired.
+     * shortcut: checks the balance only, not other gigs in progress; reserve the fee if people take many gigs at once.
+     */
+    private void requireWorkerCanPayFee(Application a, JobPost job) {
+        if (job.getSourceType() == GigSourceType.SERVICE || job.getSourceType() == GigSourceType.MERCHANT) return;
+        if (job.getScreeningFeePaid() != null && job.getScreeningFeePaid() > 0) return;
+        int fee = settings.getOrCreate().getGigsterBookingFee();
+        User worker = a.getApplicant();
+        int balance = worker.getGigCoins() == null ? 0 : worker.getGigCoins();
+        if (balance >= fee) return;
+        if (accessService.isPoster(a)) {
+            lowBalance.refused(worker, "gigs", "A client tried to hire you");
+            throw conflict("This gigster can't take gigs right now");
+        }
+        throw conflict("You need " + fee + " GigCoins to take this gig, but you have " + balance + ". Top up first.");
+    }
+
+    /**
+     * A direct booking has one provider or gigster: when they say no, close it, give the client their GigCoins back and tell them.
+     * Caller holds the gig lock. False for ordinary gigs, and when the client's own cancel got there first.
+     */
+    private boolean closeDeclinedBooking(Application a, JobPost job) {
+        boolean serviceBooking = job.getSourceType() == GigSourceType.SERVICE && job.getTargetProviderId() != null;
+        if ((!serviceBooking && !isGigsterBooking(job)) || jobRepo.findStatusById(job.getId()) != JobStatus.OPEN) return false;
+        int refund = com.wegotcha.backend.service.GigCoinRefundService.postCost(job, settings);
+        if (refund > 0) {
+            User client = userRepo.findByIdForUpdate(job.getPoster().getId()).orElse(job.getPoster());
+            ledger.creditUser(client, refund, TransactionType.GIG_CANCEL_REFUND,
+                "Declined booking refund for gig #" + job.getId(), job, "system");
+        }
+        job.setStatus(JobStatus.CANCELLED);
+        job.setDeclinedAt(ManilaTime.now());
+        job.setUpdatedAt(ManilaTime.now());
+        jobRepo.save(job);
+        chatNotificationService.postBookingDeclinedNotice(a, refund);
+        return true;
     }
 
     /** Provider service jobs keep a saved service fee that must match the agreed rate. */
@@ -309,10 +352,11 @@ public class ApplicationController {
         a.closeOffer(a.getOfferStatus() == OfferStatus.PENDING_APPLICANT ? OfferEntry.Status.REJECTED : OfferEntry.Status.WITHDRAWN);
         boolean budgetRestored = restoreBudgetIfQuotationOfferDied(a, job);
         appRepo.save(a);
-        if (budgetRestored) chatNotificationService.postOfferEndedNotice(a, false);
 
         // Decrement applicant count on the job when applicant cancels
         decrementApplicantCount(job);
+        boolean closed = !wasAccepted && closeDeclinedBooking(a, job);
+        if (budgetRestored && !closed) chatNotificationService.postOfferEndedNotice(a, false);
 
         if (wasAccepted) {
             // Mark the gig as cancelled (by the gigster). Do NOT reopen for other applicants.
@@ -384,12 +428,14 @@ public class ApplicationController {
             hire(a, job, a.getAgreedFromAmount() != null ? a.getQuoteAmount() : null);
             chatNotificationService.postOfferAcceptedNotice(a);
         } else if ("decline".equalsIgnoreCase(response)) {
-            boolean budgetRestored = restoreBudgetIfQuotationOfferDied(a, a.getJob());
+            JobPost job = jobRepo.findByIdForUpdate(gig.getId()).orElse(gig);
+            // The gig was read before the lock: if the client cancelled meanwhile, never write the old copy back.
+            boolean open = jobRepo.findStatusById(gig.getId()) == JobStatus.OPEN;
+            boolean budgetRestored = open && restoreBudgetIfQuotationOfferDied(a, job);
             a.setStatus(ApplicationStatus.REJECTED);
             appRepo.save(a);
-            decrementApplicantCount(a.getJob());
-            if (budgetRestored) chatNotificationService.postOfferEndedNotice(a, true);
-            else if (serviceBooking) chatNotificationService.postBookingDeclinedNotice(a);
+            if (open) decrementApplicantCount(job);
+            if (!closeDeclinedBooking(a, job) && budgetRestored) chatNotificationService.postOfferEndedNotice(a, true);
         } else {
             throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.BAD_REQUEST, "response must be 'accept' or 'decline'");

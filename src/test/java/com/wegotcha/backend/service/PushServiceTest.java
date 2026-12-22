@@ -218,4 +218,13 @@ class PushServiceTest {
         assertEquals(2, m.badge());
         assertEquals("chat", m.categoryId());
     }
+
+    @Test
+    void subscriptionMadeWithAnOldKeyIsDeleted() throws Exception {
+        PushService s = spy(service("pub", "priv"));
+        when(repo.findByUserId(7L)).thenReturn(List.of(sub()));
+        doReturn(403).when(s).send(any(), any());
+        s.sendTo(notification());
+        verify(repo).deleteByEndpoint("https://fcm.googleapis.com/x");
+    }
 }

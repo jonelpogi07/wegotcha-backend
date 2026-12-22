@@ -41,7 +41,7 @@ class ReviewControllerTest {
         when(users.findById(42L)).thenReturn(Optional.of(worker));
         when(reviews.findByReviewerIdAndWorkTypeAndWorkId(anyLong(), any(), anyLong())).thenReturn(Optional.empty());
         when(reviews.findFirstByReviewerIdAndWorkTypeInAndWorkId(anyLong(), any(), anyLong())).thenReturn(Optional.empty());
-        when(reviews.findByRevieweeId(anyLong())).thenReturn(List.of(Review.builder().rating(5).build()));
+        when(reviews.findPersonal(anyLong())).thenReturn(List.of(Review.builder().rating(5).build()));
         when(reviews.providerRatingStats(any(), anyLong())).thenReturn(List.<Object[]>of(new Object[]{5.0, 1L}));
     }
 
@@ -267,7 +267,7 @@ class ReviewControllerTest {
         when(currentUser.requireNonAdmin()).thenReturn(client);
         User wronglyRated = User.builder().id(5L).build();
         when(users.findById(5L)).thenReturn(Optional.of(wronglyRated));
-        when(reviews.findByRevieweeId(5L)).thenReturn(List.of());
+        when(reviews.findPersonal(5L)).thenReturn(List.of());
         Review legacy = Review.builder().id(3L).reviewer(client).revieweeId(5L).rating(5)
             .workType(Review.WorkType.DIRECT_BOOKING).workId(10L).build();
         when(reviews.findFirstByReviewerIdAndWorkTypeInAndWorkId(eq(1L), any(), eq(10L))).thenReturn(Optional.of(legacy));

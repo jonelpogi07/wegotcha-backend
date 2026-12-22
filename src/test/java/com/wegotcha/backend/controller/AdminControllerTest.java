@@ -257,4 +257,9 @@ class AdminControllerTest {
             mock(com.wegotcha.backend.repository.PartnerRiderRepository.class)
         );
     }
+
+    @Test
+    void aCityWithItsProvinceCountsAsTheSamePlace() {
+        assertEquals(AdminController.key("San Roque", "Bamban"), AdminController.key("San Roque ", "Bamban, Tarlac"));
+    }
 }

@@ -26,9 +26,12 @@ class ApplicationControllerTest {
         final ApplicationAccessService access = mock(ApplicationAccessService.class);
         final ChatNotificationService notifications = mock(ChatNotificationService.class);
         final GigsterServiceRepository gigsterServices = mock(GigsterServiceRepository.class);
+        final com.wegotcha.backend.service.GigCoinLedgerService ledger = mock(com.wegotcha.backend.service.GigCoinLedgerService.class);
+        final com.wegotcha.backend.service.SystemSettingsService settings = mock(com.wegotcha.backend.service.SystemSettingsService.class);
+        final com.wegotcha.backend.service.LowBalanceNotifier lowBalance = mock(com.wegotcha.backend.service.LowBalanceNotifier.class);
         final ApplicationController controller = new ApplicationController(
             applications, jobs, mock(UserRepository.class), mock(ReportRepository.class),
-            mock(ReviewRepository.class), access, notifications, gigsterServices);
+            mock(ReviewRepository.class), access, notifications, gigsterServices, ledger, settings, lowBalance);
         final JobPost job = JobPost.builder()
             .id(8L).title("Garden cleanup").poster(poster)
             .status(JobStatus.OPEN).isScreened(true).amount(1500.0).build();
@@ -40,6 +43,9 @@ class ApplicationControllerTest {
             application = Application.builder().id(45L).job(job).applicant(gigster).status(status).build();
             when(applications.save(application)).thenReturn(application);
             when(jobs.save(job)).thenReturn(job);
+            when(settings.getOrCreate()).thenReturn(SystemSettings.builder().gigsterBookingFee(25).build());
+            when(jobs.findByIdForUpdate(8L)).thenReturn(java.util.Optional.of(job));
+            gigster.setGigCoins(100);
             when(jobs.findStatusById(8L)).thenAnswer(i -> job.getStatus());
         }
 
@@ -78,6 +84,7 @@ class ApplicationControllerTest {
         Fixture f = new Fixture(status);
         f.job.setSourceType(GigSourceType.SERVICE);
         f.job.setTargetProviderId(3L);
+        f.job.setGigPostCost(25);
         f.job.setIsScreened(false);
         when(f.access.getApplicationForApplicantForUpdate(45L)).thenReturn(f.application);
         return f;
@@ -125,7 +132,94 @@ class ApplicationControllerTest {
         f.controller.respondInvitation(45L, Map.of("response", "decline"));
 
         assertEquals(ApplicationStatus.REJECTED, f.application.getStatus());
-        verify(f.notifications).postBookingDeclinedNotice(f.application);
+        verify(f.notifications).postBookingDeclinedNotice(f.application, 25);
+        assertEquals(JobStatus.CANCELLED, f.job.getStatus());
+        org.junit.jupiter.api.Assertions.assertNotNull(f.job.getDeclinedAt());
+        verify(f.ledger, org.mockito.Mockito.times(1)).creditUser(eq(poster), eq(25),
+            eq(TransactionType.GIG_CANCEL_REFUND), any(), eq(f.job), any());
+    }
+
+    @Test
+    void decliningABookingTheClientJustCancelledRefundsNothing() {
+        Fixture f = serviceBooking(ApplicationStatus.INVITED);
+        when(f.jobs.findStatusById(8L)).thenReturn(JobStatus.CANCELLED); // the client's cancel already refunded
+
+        f.controller.respondInvitation(45L, Map.of("response", "decline"));
+
+        assertEquals(ApplicationStatus.REJECTED, f.application.getStatus());
+        org.mockito.Mockito.verifyNoInteractions(f.ledger);
+    }
+
+    @Test
+    void decliningAGigsterBookingClosesItAndTellsTheClient() {
+        Fixture f = gigsterBooking(gigster);
+        when(f.access.getApplicationForApplicantForUpdate(45L)).thenReturn(f.application);
+
+        f.controller.respondInvitation(45L, Map.of("response", "decline"));
+
+        assertEquals(JobStatus.CANCELLED, f.job.getStatus());
+        verify(f.notifications).postBookingDeclinedNotice(f.application, 0);
+        org.mockito.Mockito.verifyNoInteractions(f.ledger);
+    }
+
+    @Test
+    void backingOutOfAnUnansweredServiceBookingAlsoRefundsTheClient() {
+        Fixture f = serviceBooking(ApplicationStatus.INVITED);
+
+        f.controller.cancel(45L);
+
+        assertEquals(JobStatus.CANCELLED, f.job.getStatus());
+        verify(f.ledger).creditUser(eq(poster), eq(25), eq(TransactionType.GIG_CANCEL_REFUND), any(), eq(f.job), any());
+    }
+
+    @Test
+    void decliningAnInvitationToAPublicGigLeavesItOpen() {
+        Fixture f = new Fixture(ApplicationStatus.INVITED);
+        when(f.access.getApplicationForApplicantForUpdate(45L)).thenReturn(f.application);
+
+        f.controller.respondInvitation(45L, Map.of("response", "decline"));
+
+        assertEquals(JobStatus.OPEN, f.job.getStatus());
+        verify(f.notifications, never()).postBookingDeclinedNotice(any(), org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
+    void aWorkerWithoutEnoughGigCoinsIsToldTheFeeAndNotHired() {
+        Fixture f = new Fixture(ApplicationStatus.OFFERED).quotedOffer();
+        gigster.setGigCoins(17);
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+            () -> f.controller.respondInvitation(45L, Map.of("response", "accept")));
+
+        assertEquals("You need 25 GigCoins to take this gig, but you have 17. Top up first.", e.getReason());
+        assertEquals(ApplicationStatus.OFFERED, f.application.getStatus());
+        assertEquals(JobStatus.OPEN, f.job.getStatus());
+    }
+
+    @Test
+    void aClientHiringAWorkerWithoutEnoughGigCoinsNeverSeesTheirBalance() {
+        Fixture f = gigsterBooking(gigster);
+        f.controller.counterOffer(45L, new OfferActionRequest(null, 1800.0, null));
+        f.as(poster);
+        gigster.setGigCoins(17);
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+            () -> f.controller.acceptOffer(45L, new OfferActionRequest(1, null, null)));
+
+        assertEquals("This gigster can't take gigs right now", e.getReason());
+        assertEquals(JobStatus.OPEN, f.job.getStatus());
+        verify(f.lowBalance).refused(eq(gigster), any(), any());
+    }
+
+    @Test
+    void aGigWhosePosterAlreadyPaidTheOldScreeningFeeNeedsNoBalance() {
+        Fixture f = new Fixture(ApplicationStatus.OFFERED).quotedOffer();
+        gigster.setGigCoins(0);
+        f.job.setScreeningFeePaid(25);
+
+        f.controller.respondInvitation(45L, Map.of("response", "accept"));
+
+        assertEquals(JobStatus.IN_PROGRESS, f.job.getStatus());
     }
 
     /** Gigster applied asking 1800 on a 1500 gig; the current user is {@code actor}. */

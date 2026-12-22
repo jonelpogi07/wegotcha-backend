@@ -142,10 +142,24 @@ class OrderNotificationMatrixTest {
         assertEquals("CS", recipients(riderUser));
     }
 
-    @Test void deliveredNotifiesClientAndStore() {
+    @Test void riderDeliveredAsksTheClientOnly() {
         setUp(MerchantOrderStatus.PICKED_UP, riderUser, true);
         service.delivered(50L);
-        assertEquals("CS", recipients(riderUser));
+        assertEquals("C", recipients(riderUser));
+    }
+
+    @Test void clientConfirmingNotifiesStoreAndRider() {
+        setUp(MerchantOrderStatus.PICKED_UP, client, true);
+        order.setRiderDeliveredAt(ManilaTime.now());
+        service.confirmDelivered(50L);
+        assertEquals("RS", recipients(client));
+    }
+
+    @Test void clientNotReceivedNotifiesStoreAndRider() {
+        setUp(MerchantOrderStatus.PICKED_UP, client, true);
+        order.setRiderDeliveredAt(ManilaTime.now());
+        service.reportNotDelivered(50L);
+        assertEquals("RS", recipients(client));
     }
 
     @Test void clientCancelWithRiderNotifiesStoreAndRider() {

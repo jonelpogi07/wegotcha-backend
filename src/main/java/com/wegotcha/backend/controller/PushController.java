@@ -81,6 +81,15 @@ public class PushController {
                 || !("android".equals(req.platform()) || "ios".equals(req.platform()))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid device token or platform");
         }
+        try {
+            saveDevice(user, req);
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            saveDevice(user, req); // a second request registered the same phone first: update that row
+        }
+        return ResponseEntity.noContent().build();
+    }
+
+    private void saveDevice(User user, RegisterDeviceRequest req) {
         DevicePushToken t = deviceTokens.findByToken(req.token()).orElseGet(DevicePushToken::new);
         t.setUser(user);
         t.setToken(req.token());
@@ -88,7 +97,6 @@ public class PushController {
         if (t.getCreatedAt() == null) t.setCreatedAt(ManilaTime.now());
         t.setLastSeenAt(ManilaTime.now());
         deviceTokens.save(t);
-        return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/devices")

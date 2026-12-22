@@ -17,6 +17,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class MerchantOrderServiceTest {
@@ -445,18 +446,93 @@ class MerchantOrderServiceTest {
 
     // ---- delivered ----
 
-    @Test
-    void deliveredDebitsTheMerchantFeeOnceAndStampsDeliveredAt() {
+    /** The rider tapped Delivered; the client has not answered yet. */
+    private void handedOver() {
         stored(MerchantOrderStatus.PICKED_UP);
         withRider(rider);
         when(userRepo.findByIdForUpdate(5L)).thenReturn(Optional.of(owner));
-        MerchantOrderDTO dto = service.delivered(50L);
-        assertEquals(MerchantOrderStatus.DELIVERED, dto.getStatus());
-        assertNotNull(dto.getDeliveredAt());
-        verify(ledger, times(1)).debitUser(eq(owner), eq(46), eq(TransactionType.COMPLETION_DEDUCTION_MERCHANT),
+        service.delivered(50L);
+        when(currentUser.requireNonAdmin()).thenReturn(client);
+        when(currentUser.get()).thenReturn(client);
+    }
+
+    private void verifyFeeCharged(int times) {
+        verify(ledger, times(times)).debitUser(eq(owner), eq(46), eq(TransactionType.COMPLETION_DEDUCTION_MERCHANT),
             anyString(), isNull(), eq("system"), eq("/orders/50"));
-        assertEquals(409, assertThrows(ResponseStatusException.class, () -> service.delivered(50L)).getStatusCode().value());
-        verify(ledger, times(1)).debitUser(any(), anyInt(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void riderDeliveredWaitsForTheClientAndChargesNothing() {
+        stored(MerchantOrderStatus.PICKED_UP);
+        withRider(rider);
+        MerchantOrderDTO dto = service.delivered(50L);
+        assertEquals(MerchantOrderStatus.PICKED_UP, dto.getStatus());
+        var first = dto.getRiderDeliveredAt();
+        assertNotNull(first);
+        assertEquals(first, service.delivered(50L).getRiderDeliveredAt()); // a second tap changes nothing
+        verifyFeeCharged(0);
+    }
+
+    @Test
+    void clientConfirmingDeliveryChargesTheStoreFeeOnce() {
+        handedOver();
+        MerchantOrderDTO dto = service.confirmDelivered(50L);
+        assertEquals(MerchantOrderStatus.DELIVERED, dto.getStatus());
+        assertEquals(order.getRiderDeliveredAt(), dto.getDeliveredAt());
+        assertEquals(MerchantOrderStatus.DELIVERED, service.confirmDelivered(50L).getStatus());
+        verifyFeeCharged(1);
+    }
+
+    @Test
+    void onlyTheClientOrAdminConfirmsAndOnlyAfterTheRider() {
+        stored(MerchantOrderStatus.PICKED_UP);
+        withRider(rider);
+        when(currentUser.get()).thenReturn(client);
+        assertEquals(409, assertThrows(ResponseStatusException.class, () -> service.confirmDelivered(50L)).getStatusCode().value());
+        order.setRiderDeliveredAt(com.wegotcha.backend.common.ManilaTime.now());
+        when(currentUser.get()).thenReturn(riderUser);
+        assertEquals(404, assertThrows(ResponseStatusException.class, () -> service.confirmDelivered(50L)).getStatusCode().value());
+        assertEquals(404, assertThrows(ResponseStatusException.class, () -> service.reportNotDelivered(50L)).getStatusCode().value());
+        when(currentUser.get()).thenReturn(User.builder().id(1L).role(Role.ADMIN).build());
+        assertEquals(MerchantOrderStatus.DELIVERED, service.confirmDelivered(50L).getStatus());
+    }
+
+    @Test
+    void notReceivedGoesToAdminAndCanStillBeConfirmedLater() {
+        handedOver();
+        when(userRepo.findByRole(Role.ADMIN)).thenReturn(List.of(User.builder().id(1L).role(Role.ADMIN).build()));
+        MerchantOrderDTO dto = service.reportNotDelivered(50L);
+        assertEquals(MerchantOrderStatus.PICKED_UP, dto.getStatus());
+        assertEquals("CLIENT_NOT_RECEIVED", dto.getFlagReason());
+        assertNotNull(dto.getFlaggedAt());
+        verify(notifications).notify(argThat(u -> u != null && u.getId() == 1L), any(), any(), any(), any(), eq("/admin"), any());
+        verifyFeeCharged(0);
+
+        assertEquals(MerchantOrderStatus.DELIVERED, service.confirmDelivered(50L).getStatus());
+        assertNull(order.getFlaggedAt());
+        verifyFeeCharged(1);
+    }
+
+    @Test
+    void adminClosesAnOrderThatNeverArrivedWithoutAFee() {
+        handedOver();
+        assertEquals(403, assertThrows(ResponseStatusException.class, () -> service.closeUndelivered(50L)).getStatusCode().value());
+        when(currentUser.get()).thenReturn(User.builder().id(1L).role(Role.ADMIN).build());
+        assertEquals(409, assertThrows(ResponseStatusException.class, () -> service.closeUndelivered(50L)).getStatusCode().value());
+        order.setFlagReason("CLIENT_NOT_RECEIVED");
+        assertEquals(MerchantOrderStatus.CANCELLED, service.closeUndelivered(50L).getStatus());
+        verifyFeeCharged(0);
+    }
+
+    @Test
+    void riderLocationStopsOnceHandedOver() {
+        rider.setLastLat(14.5);
+        rider.setLastLng(121.0);
+        order.setRider(rider);
+        order.setStatus(MerchantOrderStatus.PICKED_UP);
+        assertNotNull(service.toDto(order, client).getRiderLocation());
+        order.setRiderDeliveredAt(com.wegotcha.backend.common.ManilaTime.now());
+        assertNull(service.toDto(order, client).getRiderLocation());
     }
 
     @Test

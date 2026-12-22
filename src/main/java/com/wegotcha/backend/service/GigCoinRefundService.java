@@ -23,6 +23,7 @@ public class GigCoinRefundService {
     private final ApplicationRepository applicationRepo;
     private final GigCoinLedgerService gigCoinLedgerService;
     private final NotificationService notifications;
+    private final SystemSettingsService systemSettings;
 
     @Scheduled(fixedRate = 3600000) // Run every hour
     @Transactional
@@ -90,8 +91,21 @@ public class GigCoinRefundService {
         }
     }
 
+    /** What the client paid to post this gig or booking, and so what they get back when it is refunded. */
+    public static int postCost(JobPost j, SystemSettingsService settings) {
+        if (j.getGigPostCost() != null) return j.getGigPostCost();
+        return j.getSourceType() == GigSourceType.SERVICE ? settings.getStandardGigPostCost() : 0;
+    }
+
     private int resolveRefundAmount(Report report, User reporter) {
         JobPost job = report.getJob();
+        if (job != null && reporter != null && job.getPoster() != null
+                && job.getSourceType() == GigSourceType.SERVICE && reporter.getId().equals(job.getPoster().getId())) {
+            // A provider who backs out leaves a CANCELLED application; otherwise the client cancelled it themselves.
+            boolean clientCancelled = job.getStatus() == JobStatus.CANCELLED
+                && (report.getApplication() == null || report.getApplication().getStatus() != ApplicationStatus.CANCELLED);
+            return clientCancelled ? 0 : postCost(job, systemSettings);
+        }
         if (job != null && reporter != null && job.getPoster() != null
                 && reporter.getId().equals(job.getPoster().getId())
                 && job.getSourceType() != GigSourceType.SERVICE

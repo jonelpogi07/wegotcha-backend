@@ -64,7 +64,7 @@ class OrderFeedbackServiceTest {
     @Test
     void ratingFeedsTheRidersUserAggregateAndSecondRatingIs409() {
         order.setStatus(MerchantOrderStatus.DELIVERED);
-        when(reviewRepo.findByRevieweeId(2L)).thenReturn(List.of(
+        when(reviewRepo.findPersonal(2L)).thenReturn(List.of(
                 Review.builder().rating(4).build(), Review.builder().rating(5).build()));
         service.rateRider(5L, rating(5));
         ArgumentCaptor<Review> saved = ArgumentCaptor.forClass(Review.class);
@@ -86,7 +86,7 @@ class OrderFeedbackServiceTest {
         order.setMerchant(store);
         order.setStatus(MerchantOrderStatus.DELIVERED);
         when(userRepo.findById(3L)).thenReturn(Optional.of(storeOwner));
-        when(reviewRepo.findByRevieweeId(3L)).thenReturn(List.of(Review.builder().rating(4).build()));
+        when(reviewRepo.findPersonal(3L)).thenReturn(List.of(Review.builder().rating(4).build()));
         when(reviewRepo.storeRatingStats(8L)).thenReturn(List.<Object[]>of(new Object[]{4.5, 2L}));
 
         service.rateStore(5L, rating(4));

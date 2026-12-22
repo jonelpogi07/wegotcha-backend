@@ -1416,4 +1416,30 @@ class JobControllerTest {
         m.setAccessible(true);
         assertEquals(JobCategory.OTHER, m.invoke(c, User.builder().id(1L).build()));
     }
+
+    @Test
+    void completingTellsTheHiredGigsterOnce() {
+        User poster = User.builder().id(21L).build();
+        JobPost job = gigWithStatus(poster, JobStatus.IN_PROGRESS);
+        job.setAcceptedApplicationId(77L);
+        JobPostRepository jobs = mock(JobPostRepository.class);
+        when(jobs.findByIdForUpdate(9L)).thenReturn(Optional.of(job));
+        Application hired = Application.builder().id(77L).job(job).status(ApplicationStatus.ACCEPTED).applicant(User.builder().id(5L).build()).build();
+        ApplicationRepository apps = mock(ApplicationRepository.class);
+        when(apps.findById(77L)).thenReturn(Optional.of(hired));
+        CurrentUser cu = mock(CurrentUser.class);
+        when(cu.requireNonAdmin()).thenReturn(poster);
+        ChatNotificationService chat = mock(ChatNotificationService.class);
+        JobController c = new JobController(jobs, mock(UserRepository.class), apps, mock(ReportRepository.class), mock(ReviewRepository.class),
+            cu, chat, mock(MerchantRepository.class), mock(MerchantProductRepository.class),
+            mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class), gigsterServices(),
+            mock(SystemSettingsService.class), mock(GigCoinLedgerService.class),
+            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), mock(com.wegotcha.backend.service.BlockService.class));
+
+        c.complete(9L);
+        job.setStatus(JobStatus.COMPLETED);
+        c.complete(9L);
+
+        verify(chat, org.mockito.Mockito.times(1)).postGigCompletedNotice(hired, poster);
+    }
 }

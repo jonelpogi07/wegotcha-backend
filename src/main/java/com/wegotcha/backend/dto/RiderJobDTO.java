@@ -10,4 +10,4 @@ import java.util.List;
 public record RiderJobDTO(String kind, Long id, String pickupLabel, double pickupLat, double pickupLng,
                           String dropoffLabel, String dropoffBarangay, String dropoffCity, double distanceToPickupKm, double tripKm, int deliveryFee,
                           double orderTotal, double itemSubtotal, double serviceFee, Integer feePercent,
-                          RiderPaymentMethod paymentMethod, LocalDateTime searchStartedAt, List<OrderItem> items) {}
+                          RiderPaymentMethod paymentMethod, LocalDateTime searchStartedAt, LocalDateTime riderDeliveredAt, List<OrderItem> items) {}

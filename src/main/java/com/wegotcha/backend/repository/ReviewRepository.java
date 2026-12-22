@@ -13,6 +13,32 @@ import java.util.Optional;
 
 public interface ReviewRepository extends JpaRepository<Review, Long> {
     List<Review> findByRevieweeId(Long revieweeId);
+
+    String PERSONAL = "from Review r where r.revieweeId = :userId"
+        + " and r.workType <> com.wegotcha.backend.domain.Review.WorkType.MERCHANT_STORE"
+        + " and not (r.workType in (com.wegotcha.backend.domain.Review.WorkType.STANDARD, com.wegotcha.backend.domain.Review.WorkType.DIRECT_BOOKING)"
+        + " and exists (select j.id from JobPost j where j.id = r.workId and j.poster.id = r.reviewer.id"
+        + " and j.sourceType = com.wegotcha.backend.domain.GigSourceType.SERVICE))";
+
+    /** Reviews of the person. Clients' ratings of their store or service belong to that listing's own rating. */
+    @Query("select r " + PERSONAL)
+    List<Review> findPersonal(@Param("userId") Long userId);
+
+    @Query(value = "select r " + PERSONAL + " order by r.createdAt desc", countQuery = "select count(r) " + PERSONAL)
+    Page<Review> findPersonal(@Param("userId") Long userId, Pageable pageable);
+
+    /** Clients' written ratings of a store, newest first. */
+    @Query("select r from Review r, MerchantOrder o where r.workType = com.wegotcha.backend.domain.Review.WorkType.MERCHANT_STORE"
+        + " and r.workId = o.id and o.merchant.id = :merchantId order by r.createdAt desc")
+    Page<Review> findStoreReviews(@Param("merchantId") Long merchantId, Pageable pageable);
+
+    /** Clients' written ratings of a service, newest first. */
+    @Query("select r from Review r, JobPost j where r.workId = j.id"
+        + " and r.workType in (com.wegotcha.backend.domain.Review.WorkType.STANDARD, com.wegotcha.backend.domain.Review.WorkType.DIRECT_BOOKING)"
+        + " and j.sourceType = com.wegotcha.backend.domain.GigSourceType.SERVICE and j.targetProviderId = :providerId"
+        + " and r.reviewer.id = j.poster.id order by r.createdAt desc")
+    Page<Review> findServiceReviews(@Param("providerId") Long providerId, Pageable pageable);
+
     List<Review> findByReviewerId(Long reviewerId);
     Page<Review> findByRevieweeId(Long revieweeId, Pageable pageable);
     List<Review> findByWorkTypeAndWorkId(Review.WorkType workType, Long workId);
