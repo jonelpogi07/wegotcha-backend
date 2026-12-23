@@ -28,11 +28,17 @@ class EmailSenderTest {
 
     @Test
     void aRefusalOrMissingSetupGivesAClearError() {
-        RestClient.Builder builder = RestClient.builder();
-        MockRestServiceServer.bindTo(builder).build().expect(requestTo(URL)).andRespond(withStatus(HttpStatus.UNAUTHORIZED));
-        EmailSender refused = new EmailSender(builder.build(), URL, "k", "app@example.test");
-        assertEquals(502, assertThrows(ResponseStatusException.class, () -> refused.sendCode("a@b.c", "123456")).getStatusCode().value());
+        assertEquals(502, statusWhenProviderSays(HttpStatus.BAD_REQUEST)); // the address
+        assertEquals(503, statusWhenProviderSays(HttpStatus.UNAUTHORIZED)); // our key
+        assertEquals(503, statusWhenProviderSays(HttpStatus.INTERNAL_SERVER_ERROR));
         EmailSender unset = new EmailSender(RestClient.create(), URL, "", "");
         assertEquals(503, assertThrows(ResponseStatusException.class, () -> unset.sendCode("a@b.c", "123456")).getStatusCode().value());
+    }
+
+    private static int statusWhenProviderSays(HttpStatus status) {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer.bindTo(builder).build().expect(requestTo(URL)).andRespond(withStatus(status));
+        EmailSender sender = new EmailSender(builder.build(), URL, "k", "app@example.test");
+        return assertThrows(ResponseStatusException.class, () -> sender.sendCode("a@b.c", "123456")).getStatusCode().value();
     }
 }

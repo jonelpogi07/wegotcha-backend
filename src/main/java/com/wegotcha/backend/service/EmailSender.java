@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -59,10 +60,13 @@ public class EmailSender {
                     + " minutes. Never share it with anyone. If you did not ask for it, ignore this email."
             )).retrieve().toBodilessEntity();
         } catch (RestClientException e) {
-            // Never log the address or the code.
-            log.error("Email provider refused or did not answer: {}",
-                e instanceof RestClientResponseException r ? r.getStatusCode() : e.getClass().getSimpleName());
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "We could not send the email. Check the address and try again.");
+            // The provider's own reason; it never holds the code we sent.
+            log.error("Email provider refused or did not answer: {}", e instanceof RestClientResponseException r
+                ? r.getStatusCode() + " " + r.getResponseBodyAsString().replaceAll("[\\w.+-]+@[\\w.-]+", "[email]").replaceAll("\\s+", " ")
+                : e.getClass().getSimpleName());
+            throw e instanceof HttpClientErrorException.BadRequest
+                ? new ResponseStatusException(HttpStatus.BAD_GATEWAY, "We could not send the email. Check the address and try again.")
+                : new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "We cannot send emails right now. Please try again later.");
         }
     }
 }
