@@ -35,6 +35,7 @@ public final class ApplicationMapper {
             job.setCompensationType(jp.getCompensationType());
             job.setAmount(jp.getAmount());
             job.setStatus(jp.getStatus());
+            job.setArrivedAt(jp.getArrivedAt());
             job.setBarangay(jp.getBarangay());
             job.setCity(jp.getCity());
             job.setSourceType(jp.getSourceType());

@@ -41,6 +41,16 @@ class ApplicationMapperTest {
         assertEquals(4, dto.getApplicant().getRatingCount());
     }
 
+    /** The gigster's list hides the code entry and the no-show report from this. */
+    @Test
+    void mapsArrivalOnJob() {
+        var at = java.time.LocalDateTime.of(2026, 12, 23, 10, 0);
+        JobPost job = JobPost.builder().id(9L).poster(User.builder().id(21L).build()).arrivedAt(at).build();
+        ApplicationDTO dto = ApplicationMapper.toDto(Application.builder().id(77L).job(job)
+            .applicant(User.builder().id(40L).build()).status(ApplicationStatus.ACCEPTED).build());
+        assertEquals(at, dto.getJob().getArrivedAt());
+    }
+
     @Test
     void mapsTargetGigsterIdOnJob() {
         User poster = User.builder().id(21L).build();
