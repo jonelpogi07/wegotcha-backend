@@ -18,6 +18,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class RateLimitFilter extends OncePerRequestFilter {
     private static final int MAX = 20;
     private static final long WINDOW_MS = 60_000L;
+    // Each email code costs one of a small daily number of free emails.
+    private static final int EMAIL_CODE_MAX = 10;
+    private static final long EMAIL_CODE_WINDOW_MS = 3_600_000L;
     private static final int MAX_BUCKETS = 10_000;
     private final Map<String, long[]> buckets = new ConcurrentHashMap<>();
 
@@ -26,15 +29,18 @@ public class RateLimitFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String path = req.getRequestURI();
         if (path.startsWith("/api/v1/auth/")) {
+            boolean emailCode = path.startsWith("/api/v1/auth/email-code");
+            int max = emailCode ? EMAIL_CODE_MAX : MAX;
+            long window = emailCode ? EMAIL_CODE_WINDOW_MS : WINDOW_MS;
             long now = System.currentTimeMillis();
             if (buckets.size() > MAX_BUCKETS) {
-                buckets.entrySet().removeIf(e -> now - e.getValue()[0] > WINDOW_MS);
+                buckets.entrySet().removeIf(e -> now - e.getValue()[0] > e.getValue()[2]);
             }
-            String key = clientKey(req);
-            long[] b = buckets.computeIfAbsent(key, k -> new long[]{now, 0});
+            String key = (emailCode ? "email-code|" : "") + clientKey(req);
+            long[] b = buckets.computeIfAbsent(key, k -> new long[]{now, 0, window});
             synchronized (b) {
-                if (now - b[0] > WINDOW_MS) { b[0] = now; b[1] = 0; }
-                if (++b[1] > MAX) {
+                if (now - b[0] > window) { b[0] = now; b[1] = 0; }
+                if (++b[1] > max) {
                     res.setStatus(429);
                     res.getWriter().write("Too many requests");
                     return;

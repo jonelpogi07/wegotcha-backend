@@ -20,4 +20,6 @@ public class RegisterRequest {
     private java.time.LocalDate birthDate;
     /** Checked in the controller so a missing or stale version returns 400 with a clear message. */
     @Size(max = 32) private String acceptedTermsVersion;
+    /** From POST /auth/email-code. Checked in the controller so an old app gets a clear message. */
+    @Size(max = 20) private String emailCode;
 }

@@ -21,6 +21,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AuthControllerTest {
+    private static final com.wegotcha.backend.service.EmailCodeService emailCodes = mock(com.wegotcha.backend.service.EmailCodeService.class);
 
     @Test
     void registerWorksWithoutPin() {
@@ -105,7 +106,7 @@ class AuthControllerTest {
         JwtService jwt = mock(JwtService.class);
         when(jwt.issue(any())).thenReturn("token");
         when(jwt.getExpiryMs()).thenReturn(1000L);
-        return new AuthController(users, encoder, jwt, new com.wegotcha.backend.common.LoginThrottle());
+        return new AuthController(users, encoder, jwt, new com.wegotcha.backend.common.LoginThrottle(), emailCodes);
     }
 
     private static RegisterRequest registerRequest() {
@@ -117,6 +118,7 @@ class AuthControllerTest {
         req.setLastName("User");
         req.setBarangay("Anupul");
         req.setCity("Bamban");
+        req.setEmailCode("123456");
         req.setBirthDate(com.wegotcha.backend.common.ManilaTime.today().minusYears(18));
         req.setAcceptedTermsVersion(com.wegotcha.backend.common.LegalConstants.CURRENT_LEGAL_VERSION);
         return req;
@@ -136,6 +138,23 @@ class AuthControllerTest {
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
         verify(users).save(saved.capture());
         assertEquals("2026-12-12", saved.getValue().getAcceptedTermsVersion());
+    }
+
+    @Test
+    void aWrongEmailCodeMakesNoAccountAndIsCheckedLast() {
+        UserRepository users = mock(UserRepository.class);
+        com.wegotcha.backend.service.EmailCodeService codes = mock(com.wegotcha.backend.service.EmailCodeService.class);
+        AuthController controller = new AuthController(users, mock(PasswordEncoder.class), mock(JwtService.class),
+            new com.wegotcha.backend.common.LoginThrottle(), codes);
+        org.mockito.Mockito.doThrow(new ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "wrong"))
+            .when(codes).consume("new@example.com", "123456");
+        assertThrows(ResponseStatusException.class, () -> controller.register(registerRequest()));
+        verify(users, never()).save(any());
+
+        org.mockito.Mockito.clearInvocations(codes);
+        when(users.existsByPhone("09171234567")).thenReturn(true);
+        assertThrows(ResponseStatusException.class, () -> controller.register(registerRequest()));
+        verify(codes, never()).consume(any(), any()); // a used number must not use up the code
     }
 
     @Test

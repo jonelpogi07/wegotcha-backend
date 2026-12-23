@@ -37,4 +37,19 @@ class RateLimitFilterTest {
         assertEquals(429, login(null, "198.51.100.1"));
         assertEquals(200, login(null, "198.51.100.2"));
     }
+
+    @Test
+    void emailCodesHaveTheirOwnSmallerLimit() throws Exception {
+        for (int i = 0; i < 10; i++) assertEquals(200, emailCode());
+        assertEquals(429, emailCode());
+        assertEquals(200, login("203.0.113.7", null));
+    }
+
+    private int emailCode() throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/auth/email-code");
+        req.addHeader("CF-Connecting-IP", "203.0.113.7");
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        filter.doFilter(req, res, new MockFilterChain());
+        return res.getStatus();
+    }
 }

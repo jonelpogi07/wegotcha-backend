@@ -20,6 +20,7 @@ public class AuthController {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final com.wegotcha.backend.common.LoginThrottle loginThrottle;
+    private final com.wegotcha.backend.service.EmailCodeService emailCodes;
 
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest req) {
@@ -35,6 +36,12 @@ public class AuthController {
         }
         loginThrottle.clear(req.getEmail());
         return build(u);
+    }
+
+    @PostMapping("/email-code")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void emailCode(@Valid @RequestBody EmailCodeRequest req) {
+        emailCodes.request(req.email());
     }
 
     @PostMapping("/register")
@@ -55,6 +62,7 @@ public class AuthController {
         if (req.getBirthDate().isAfter(com.wegotcha.backend.common.ManilaTime.today().minusYears(18))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You must be 18 or older to use wegotcha.");
         }
+        emailCodes.consume(req.getEmail(), req.getEmailCode()); // last, so another mistake does not use up the code
         User u = User.builder().email(req.getEmail()).password(passwordEncoder.encode(req.getPassword()))
             .firstName(req.getFirstName()).lastName(req.getLastName()).phone(phone)
             .barangay(req.getBarangay()).city(req.getCity())
