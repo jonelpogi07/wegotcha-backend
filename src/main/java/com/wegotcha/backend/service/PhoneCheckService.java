@@ -8,6 +8,7 @@ import com.wegotcha.backend.dto.PhoneCheckDTO;
 import com.wegotcha.backend.repository.PhoneCodeRepository;
 import com.wegotcha.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -49,12 +50,41 @@ public class PhoneCheckService {
         return p.getSentAt().isAfter(dayAgo()) ? "SENT" : "NONE";
     }
 
+    /** 0917... and +63917... are the same number, so they are stored one way. Empty is null, because numbers are unique. */
+    public static String normalize(String raw) {
+        return raw == null || raw.isBlank() ? null : raw.trim().replaceFirst("^\\+63", "0");
+    }
+
+    /** Whoever does the work must be able to call, so ordering, posting and booking need a number. */
+    public static void requirePhone(User u) {
+        if (normalize(u.getPhone()) == null) throw bad("Add your mobile number first. If you do not see where, update your app.");
+    }
+
+    @Transactional
+    public PhoneCheckDTO save(String raw) {
+        User u = users.findByIdForUpdate(currentUser.requireNonAdmin().getId()).orElseThrow();
+        if (verified(u)) throw conflict("Your phone number is already verified. Contact support to change it.");
+        String phone = normalize(raw);
+        if (!phone.equals(u.getPhone())) {
+            if (users.existsByPhone(phone)) throw conflict("Phone number is already registered");
+            u.setPhone(phone);
+            try {
+                users.saveAndFlush(u);
+            } catch (DataIntegrityViolationException e) { // someone else saved it in the same moment
+                throw conflict("Phone number is already registered");
+            }
+            // A code texted to the old number must not verify the new one.
+            codes.findOpenForUpdate(u.getId()).ifPresent(p -> { p.setCode(null); codes.save(p); });
+        }
+        return new PhoneCheckDTO(codes.findByUserIdAndCodeIsNotNull(u.getId()).map(PhoneCheckService::status).orElse("NONE"), phone);
+    }
+
     @Transactional
     public PhoneCheckDTO request() {
         // Locked, so a double tap cannot make two codes.
         User u = users.findByIdForUpdate(currentUser.requireNonAdmin().getId()).orElseThrow();
         if (verified(u)) throw conflict("Your phone number is already verified");
-        if (u.getPhone() == null || u.getPhone().isBlank()) throw bad("Your account has no phone number. Contact support.");
+        if (u.getPhone() == null || u.getPhone().isBlank()) throw bad("Add your mobile number first.");
         PhoneCode open = codes.findOpenForUpdate(u.getId()).orElse(null);
         if (open != null && open.getSentAt() == null) return new PhoneCheckDTO("REQUESTED", u.getPhone());
         if (codes.countByUserIdAndCreatedAtAfter(u.getId(), dayAgo()) >= MAX_REQUESTS_PER_DAY)
@@ -75,8 +105,9 @@ public class PhoneCheckService {
     /** A wrong try must still be counted, so the refusal does not undo it. */
     @Transactional(noRollbackFor = ResponseStatusException.class)
     public PhoneCheckDTO confirm(String typed) {
-        User me = currentUser.requireNonAdmin();
-        PhoneCode p = codes.findOpenForUpdate(me.getId()).filter(x -> "SENT".equals(status(x)))
+        // The user is locked first, as in save and request, so the number cannot change halfway.
+        User u = users.findByIdForUpdate(currentUser.requireNonAdmin().getId()).orElseThrow();
+        PhoneCode p = codes.findOpenForUpdate(u.getId()).filter(x -> "SENT".equals(status(x)))
                 .orElseThrow(() -> conflict("This code has ended. Ask for a new one."));
         if (!p.getCode().equals(typed.replaceAll("\\s", ""))) {
             p.setTries(p.getTries() + 1);
@@ -87,7 +118,6 @@ public class PhoneCheckService {
         }
         p.setCode(null);
         codes.save(p);
-        User u = users.findByIdForUpdate(me.getId()).orElseThrow();
         u.setPhoneVerified(true);
         users.save(u);
         return new PhoneCheckDTO("VERIFIED", u.getPhone());

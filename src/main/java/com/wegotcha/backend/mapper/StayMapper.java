@@ -34,7 +34,9 @@ public final class StayMapper {
                         .id(g.getId())
                         .fullName(((g.getFirstName() == null ? "" : g.getFirstName()) + " "
                                 + (g.getLastName() == null ? "" : g.getLastName())).trim())
-                        .avatarUrl(g.getProfileImage()).build())
+                        .avatarUrl(g.getProfileImage())
+                        .phone(b.getStatus() == StayStatus.CONFIRMED || b.getStatus() == StayStatus.CHECKED_IN ? g.getPhone() : null)
+                        .build())
                 .ownerId(ownerId)
                 .quantity(b.getQuantity())
                 .guests(b.getGuests())

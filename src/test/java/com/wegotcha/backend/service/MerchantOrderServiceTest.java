@@ -39,7 +39,7 @@ class MerchantOrderServiceTest {
         settings, calculator, riders, codPolicy, ledger, userRepo, blocks, notifications, lowBalance, dispatch, reviews);
 
     private final User owner = User.builder().id(5L).role(Role.USER).build();
-    private final User client = User.builder().id(9L).role(Role.USER).firstName("Cy").lastName("Client").build();
+    private final User client = User.builder().id(9L).role(Role.USER).firstName("Cy").lastName("Client").phone("09170000009").build();
     private final User stranger = User.builder().id(77L).role(Role.USER).build();
     private final Merchant merchant = Merchant.builder().id(1L).owner(owner).name("Ana Store")
         .gcashAccountName("Ana Store").gcashNumber("0918").gcashQrUrl("https://res.cloudinary.com/c/qr.jpg")
@@ -727,5 +727,32 @@ class MerchantOrderServiceTest {
         order.setPaymentSubmittedAt(null);
         order.setPaymentMethod(RiderPaymentMethod.COD);
         assertTrue(service.toDto(order, client).getCanReportRider());
+    }
+
+    @Test
+    void anOrderNeedsTheClientsNumber() {
+        when(settings.isMerchantsEnabled()).thenReturn(true);
+        SystemSettings on = new SystemSettings();
+        on.setRidersEnabled(true);
+        when(settings.getOrCreate()).thenReturn(on);
+        merchant.setIsVerified(true);
+        when(merchantRepo.findWithProductsById(1L)).thenReturn(Optional.of(merchant));
+        client.setPhone(null);
+        when(currentUser.requireNonAdmin()).thenReturn(client);
+        ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> service.place(placeReq(RiderPaymentMethod.COD)));
+        assertTrue(e.getReason().startsWith("Add your mobile number first."), e.getReason());
+        verify(orderRepo, never()).save(any());
+    }
+
+    @Test
+    void onlyTheRiderCarryingTheOrderSeesTheClientsNumber() {
+        order.setRider(rider);
+        for (MerchantOrderStatus status : MerchantOrderStatus.values()) {
+            order.setStatus(status);
+            assertEquals(MerchantOrderService.ACTIVE_WITH_RIDER.contains(status) ? "09170000009" : null,
+                service.toDto(order, riderUser).getClientPhone(), status.name());
+            for (User other : List.of(owner, client, otherRider.getUser(), stranger)) assertNull(service.toDto(order, other).getClientPhone());
+            assertNull(service.toDto(order, null).getClientPhone());
+        }
     }
 }

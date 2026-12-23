@@ -166,6 +166,7 @@ public class JobController {
     @PostMapping
     public JobPostDTO create(@jakarta.validation.Valid @RequestBody CreateJobPostRequest req) {
         User u = currentUser.requireNonAdmin();
+        com.wegotcha.backend.service.PhoneCheckService.requirePhone(u);
         if (req.getCategory() == JobCategory.ERRANDS_DELIVERY) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ERRANDS_MSG);
         }
@@ -192,6 +193,7 @@ public class JobController {
     @Transactional
     @PostMapping("/from-service")
     public JobPostDTO createFromService(@Valid @RequestBody CreateServiceGigRequest req) {
+        com.wegotcha.backend.service.PhoneCheckService.requirePhone(currentUser.requireNonAdmin());
         if (!systemSettingsService.isServicesEnabled()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Service bookings are currently disabled");
         }
@@ -291,6 +293,7 @@ public class JobController {
     @PostMapping("/from-gigster")
     public JobPostDTO createFromGigster(@Valid @RequestBody CreateGigsterBookingRequest req) {
         User poster = currentUser.requireNonAdmin();
+        com.wegotcha.backend.service.PhoneCheckService.requirePhone(poster);
         if (req.getGigsterId().equals(poster.getId())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You cannot book yourself");
         }

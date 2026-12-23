@@ -34,6 +34,7 @@ public class StayBookingService {
     @Transactional
     public StayBookingDTO book(User guest, CreateStayRequest req) {
         if (!settings.isPropertiesEnabled()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        PhoneCheckService.requirePhone(guest);
         LocalDate today = ManilaTime.today();
         long nights = requireValidStay(req.getCheckIn(), req.getCheckOut());
         if (req.getCheckIn().isBefore(today)) throw badRequest("checkIn cannot be in the past");

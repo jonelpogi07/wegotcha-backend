@@ -112,4 +112,39 @@ class PhoneCheckServiceTest {
         refused(409, "already verified", service::request);
         assertEquals("VERIFIED", service.mine().status());
     }
+
+    @Test
+    void aSavedNumberIsStoredOneWayAndBelongsToOneAccount() {
+        juan.setPhone(null);
+        refused(400, "Add your mobile number", service::request);
+        refused(400, "Add your mobile number", () -> PhoneCheckService.requirePhone(juan));
+        assertEquals("09171234567", service.save("+639171234567").phone());
+        assertEquals("09171234567", juan.getPhone());
+        assertDoesNotThrow(() -> PhoneCheckService.requirePhone(juan));
+
+        when(users.existsByPhone("09179999999")).thenReturn(true);
+        refused(409, "already registered", () -> service.save("09179999999"));
+        when(users.saveAndFlush(any())).thenThrow(new org.springframework.dao.DataIntegrityViolationException("uq"));
+        refused(409, "already registered", () -> service.save("09178888888")); // two people saving it at once
+    }
+
+    @Test
+    void aNewNumberEndsTheCodeTextedToTheOldOne() {
+        PhoneCode p = requested();
+        String code = p.getCode();
+        service.markSent(5L);
+        service.save("09170000001");
+        assertEquals(code, p.getCode()); // same number, same code
+        service.save("09170000002");
+        assertNull(p.getCode());
+        refused(409, "ended", () -> service.confirm(code));
+        assertNotEquals(Boolean.TRUE, juan.getPhoneVerified());
+    }
+
+    @Test
+    void aVerifiedNumberIsLocked() {
+        juan.setPhoneVerified(true);
+        refused(409, "Contact support", () -> service.save("09170000002"));
+        assertEquals("09170000001", juan.getPhone());
+    }
 }

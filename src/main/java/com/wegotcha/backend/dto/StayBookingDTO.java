@@ -69,5 +69,7 @@ public class StayBookingDTO {
         private Long id;
         private String fullName;
         private String avatarUrl;
+        /** Only while the stay is confirmed or checked in, so the host can call. */
+        private String phone;
     }
 }

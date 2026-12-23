@@ -51,6 +51,7 @@ public class MerchantOrderService {
     public MerchantOrderDTO place(CreateMerchantOrderRequest req) {
         if (!settings.isMerchantsEnabled()) throw conflict("Merchant gigs are currently disabled");
         requireRidersEnabled();
+        PhoneCheckService.requirePhone(currentUser.requireNonAdmin());
         Merchant merchant = merchantRepo.findWithProductsById(req.getMerchantId()).orElseThrow();
         requireOrderable(merchant);
         User client = currentUser.requireNonAdmin();
@@ -535,6 +536,7 @@ public class MerchantOrderService {
                 .merchantLat(m.getLat()).merchantLng(m.getLng())
                 .merchantPrepTimeMin(m.getPrepTimeMin()).merchantPrepTimeMax(m.getPrepTimeMax())
                 .clientId(c.getId()).clientName(clientName)
+                .clientPhone(carries(o, viewer) ? c.getPhone() : null)
                 .items(o.getItems() == null ? List.of() : new ArrayList<>(o.getItems()))
                 .itemSubtotal(o.getItemSubtotal()).feePercent(o.getFeePercent()).feeGigCoins(o.getFeeGigCoins())
                 .serviceFee(o.getServiceFee() == null ? 0.0 : o.getServiceFee())
@@ -566,6 +568,11 @@ public class MerchantOrderService {
                 .chatThreadId(o.getRider() == null ? null : ChatNotificationService.deliveryThreadId(o.getId()))
                 .createdAt(o.getCreatedAt()).updatedAt(o.getUpdatedAt())
                 .build();
+    }
+
+    private static boolean carries(MerchantOrder o, User viewer) {
+        return viewer != null && o.getRider() != null && ACTIVE_WITH_RIDER.contains(o.getStatus())
+                && o.getRider().getUser().getId().equals(viewer.getId());
     }
 
     private static RiderLocationDTO riderLocation(MerchantOrder o, User viewer) {

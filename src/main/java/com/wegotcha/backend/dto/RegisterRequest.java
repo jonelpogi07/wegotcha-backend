@@ -16,7 +16,9 @@ public class RegisterRequest {
     private String phone;
     @Size(max = 100) private String barangay;
     @Size(max = 100) private String city;
-    /** Only used to check the user is 18 or older; never saved. */
+    /** The user ticked "I am 18 or older"; the ID check confirms it for anyone who earns. */
+    private Boolean adult;
+    /** Sent by older apps instead of adult; never saved. */
     private java.time.LocalDate birthDate;
     /** Checked in the controller so a missing or stale version returns 400 with a clear message. */
     @Size(max = 32) private String acceptedTermsVersion;

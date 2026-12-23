@@ -3,6 +3,7 @@ package com.wegotcha.backend.controller;
 import com.wegotcha.backend.dto.AdminPhoneCheckDTO;
 import com.wegotcha.backend.dto.ConfirmPhoneRequest;
 import com.wegotcha.backend.dto.PhoneCheckDTO;
+import com.wegotcha.backend.dto.SavePhoneRequest;
 import com.wegotcha.backend.service.AdminAuditService;
 import com.wegotcha.backend.service.PhoneCheckService;
 import jakarta.validation.Valid;
@@ -22,6 +23,12 @@ public class PhoneCheckController {
     @GetMapping("/phone-check")
     public PhoneCheckDTO mine() {
         return service.mine();
+    }
+
+    /** Adds or corrects the number, until it is verified. */
+    @PutMapping("/phone-check")
+    public PhoneCheckDTO save(@Valid @RequestBody SavePhoneRequest req) {
+        return service.save(req.phone());
     }
 
     @PostMapping("/phone-check")

@@ -35,8 +35,8 @@ class StayBookingServiceTest {
     private final StayBookingService service = new StayBookingService(roomRepo, bookingRepo, availability, settings, chatNotifications, blocks, lowBalance);
 
     private static final LocalDate TODAY = ManilaTime.today();
-    private final User owner = User.builder().id(7L).firstName("Olive").build();
-    private final User guest = User.builder().id(8L).firstName("Gina").lastName("G").profileImage("a.png").build();
+    private final User owner = User.builder().id(7L).firstName("Olive").phone("09170000007").build();
+    private final User guest = User.builder().id(8L).firstName("Gina").lastName("G").profileImage("a.png").phone("09170000008").build();
     private Property property;
     private RoomType room;
 
@@ -216,5 +216,23 @@ class StayBookingServiceTest {
     void featureDisabledIsNotFound() {
         when(settings.isPropertiesEnabled()).thenReturn(false);
         assertStatus(HttpStatus.NOT_FOUND, validReq(), guest);
+    }
+
+    @Test
+    void aBookingNeedsTheGuestsNumber() {
+        guest.setPhone(null);
+        assertStatus(HttpStatus.BAD_REQUEST, validReq(), guest);
+        verify(roomRepo, never()).findByIdForUpdate(any());
+    }
+
+    @Test
+    void theHostGetsTheGuestsNumberOnlyWhileTheStayIsOn() {
+        StayBooking b = StayBooking.builder().id(1L).property(property).roomType(room).guest(guest)
+            .checkIn(TODAY).checkOut(TODAY.plusDays(1)).totalPrice(800.0).build();
+        for (StayStatus status : StayStatus.values()) {
+            b.setStatus(status);
+            boolean on = status == StayStatus.CONFIRMED || status == StayStatus.CHECKED_IN;
+            assertEquals(on ? "09170000008" : null, com.wegotcha.backend.mapper.StayMapper.toDto(b).getGuest().getPhone(), status.name());
+        }
     }
 }

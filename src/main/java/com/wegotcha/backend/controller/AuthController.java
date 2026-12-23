@@ -47,19 +47,18 @@ public class AuthController {
     @PostMapping("/register")
     public AuthResponse register(@Valid @RequestBody RegisterRequest req) {
         if (userRepository.existsByEmailIgnoreCase(req.getEmail())) throw new ResponseStatusException(HttpStatus.CONFLICT, "email exists");
-        if (req.getPhone() == null || req.getPhone().isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone number is required");
-        // 0917... and +63917... are the same number, so they are stored one way.
-        String phone = req.getPhone().trim().replaceFirst("^\\+63", "0");
-        if (userRepository.existsByPhone(phone)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Phone number is already registered");
+        // Older apps still send it here; newer ones ask at the first order.
+        String phone = com.wegotcha.backend.service.PhoneCheckService.normalize(req.getPhone());
+        if (phone != null && userRepository.existsByPhone(phone)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Phone number is already registered");
         if (!com.wegotcha.backend.common.LegalConstants.CURRENT_LEGAL_VERSION.equals(req.getAcceptedTermsVersion())
                 && !com.wegotcha.backend.common.LegalConstants.PREVIOUS_LEGAL_VERSION.equals(req.getAcceptedTermsVersion())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "You must accept the current Terms and Privacy Policy");
         }
-        if (req.getBirthDate() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter your birth date. If you do not see it, update your app.");
+        if (req.getBirthDate() == null && !Boolean.TRUE.equals(req.getAdult())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Confirm that you are 18 or older.");
         }
-        if (req.getBirthDate().isAfter(com.wegotcha.backend.common.ManilaTime.today().minusYears(18))) {
+        if (req.getBirthDate() != null && req.getBirthDate().isAfter(com.wegotcha.backend.common.ManilaTime.today().minusYears(18))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You must be 18 or older to use wegotcha.");
         }
         emailCodes.consume(req.getEmail(), req.getEmailCode()); // last, so another mistake does not use up the code

@@ -119,7 +119,7 @@ class JobControllerTest {
             .poster(User.builder().id(1L).role(com.wegotcha.backend.domain.Role.ADMIN).build())
             .build();
         when(jobRepository.findById(8L)).thenReturn(Optional.of(adminJob));
-        when(currentUser.getOrNull()).thenReturn(User.builder().id(21L).build());
+        when(currentUser.getOrNull()).thenReturn(User.builder().id(21L).phone("09170000021").build());
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> controller.get(8L));
 
@@ -132,7 +132,7 @@ class JobControllerTest {
         ServiceProviderRepository serviceProviderRepository = mock(ServiceProviderRepository.class);
         CurrentUser currentUser = mock(CurrentUser.class);
         JobController controller = controller(jobRepository, serviceProviderRepository, currentUser);
-        User viewer = User.builder().id(21L).build();
+        User viewer = User.builder().id(21L).phone("09170000021").build();
         JobPost directJob = JobPost.builder()
             .id(9L)
             .poster(User.builder().id(22L).build())
@@ -155,7 +155,7 @@ class JobControllerTest {
         ApplicationRepository applicationRepository = mock(ApplicationRepository.class);
         MerchantRepository merchantRepository = mock(MerchantRepository.class);
         CurrentUser currentUser = mock(CurrentUser.class);
-        User poster = User.builder().id(31L).gigCoins(30).firstName("Kai").build();
+        User poster = User.builder().id(31L).phone("09170000031").gigCoins(30).firstName("Kai").build();
         JobPost job = JobPost.builder()
             .id(8L)
             .poster(poster)
@@ -196,7 +196,7 @@ class JobControllerTest {
         UserRepository userRepository = mock(UserRepository.class);
         ApplicationRepository applicationRepository = mock(ApplicationRepository.class);
         CurrentUser currentUser = mock(CurrentUser.class);
-        User poster = User.builder().id(31L).gigCoins(30).build();
+        User poster = User.builder().id(31L).phone("09170000031").gigCoins(30).build();
         JobPost job = JobPost.builder()
             .id(8L)
             .poster(poster)
@@ -230,7 +230,7 @@ class JobControllerTest {
         ServiceProviderRepository serviceProviderRepository = mock(ServiceProviderRepository.class);
         ChatNotificationService notifications = mock(ChatNotificationService.class);
         CurrentUser currentUser = mock(CurrentUser.class);
-        User poster = User.builder().id(31L).gigCoins(2).firstName("Kai").build();
+        User poster = User.builder().id(31L).phone("09170000031").gigCoins(2).firstName("Kai").build();
         User providerOwner = User.builder().id(41L).firstName("Sam").gigCoins(100).build();
         when(currentUser.requireNonAdmin()).thenReturn(poster);
         when(currentUser.getOrNull()).thenReturn(poster);
@@ -286,7 +286,7 @@ class JobControllerTest {
         CurrentUser currentUser = mock(CurrentUser.class);
         UserRepository userRepository = mock(UserRepository.class);
         ServiceProviderRepository providers = mock(ServiceProviderRepository.class);
-        User poster = User.builder().id(31L).gigCoins(0).build();
+        User poster = User.builder().id(31L).phone("09170000031").gigCoins(0).build();
         when(currentUser.requireNonAdmin()).thenReturn(poster);
         when(userRepository.findByIdForUpdate(31L)).thenReturn(Optional.of(poster));
         ServicePackage inactive = ServicePackage.builder().id(75L).name("Deep cleaning").rate(450.0).isActive(false).build();
@@ -332,7 +332,7 @@ class JobControllerTest {
 
         var json = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules()
             .readTree(new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules()
-                .writeValueAsString(controller.toDto(job, User.builder().id(21L).build())));
+                .writeValueAsString(controller.toDto(job, User.builder().id(21L).phone("09170000021").build())));
 
         assertFalse(json.has("tricycleMode"));
         assertFalse(json.has("pickup"));
@@ -344,7 +344,7 @@ class JobControllerTest {
         JobPostRepository jobRepository = mock(JobPostRepository.class);
         CurrentUser currentUser = mock(CurrentUser.class);
         JobController controller = controller(jobRepository, mock(ServiceProviderRepository.class), currentUser);
-        when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(21L).build());
+        when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(21L).phone("09170000021").build());
         when(jobRepository.findByPosterId(eq(21L), any())).thenReturn(org.springframework.data.domain.Page.empty());
 
         controller.mine(0, 20);
@@ -418,7 +418,7 @@ class JobControllerTest {
         UserRepository userRepository = mock(UserRepository.class);
         CurrentUser currentUser = mock(CurrentUser.class);
         GigsterServiceRepository services = mock(GigsterServiceRepository.class);
-        User poster = User.builder().id(21L).homeLat(15.274).homeLng(120.566).build();
+        User poster = User.builder().id(21L).phone("09170000021").homeLat(15.274).homeLng(120.566).build();
         User gigster = User.builder().id(30L).firstName("Ron").lastName("Cruz").idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now()).gigCoins(100).build();
         when(currentUser.requireNonAdmin()).thenReturn(poster);
         when(userRepository.findByIdForUpdate(30L)).thenReturn(Optional.of(gigster));
@@ -455,9 +455,9 @@ class JobControllerTest {
         CurrentUser currentUser = mock(CurrentUser.class);
         JobController controller = controllerWith(jobRepository, mock(ApplicationRepository.class),
             mock(UserRepository.class), currentUser, mock(SystemSettingsService.class));
-        JobPost direct = JobPost.builder().id(27L).poster(User.builder().id(21L).build())
+        JobPost direct = JobPost.builder().id(27L).poster(User.builder().id(21L).phone("09170000021").build())
             .visibility(GigVisibility.DIRECT).targetGigsterId(30L).status(JobStatus.OPEN).build();
-        when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(21L).build());
+        when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(21L).phone("09170000021").build());
         when(jobRepository.findByIdForUpdate(27L)).thenReturn(Optional.of(direct));
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
@@ -473,9 +473,9 @@ class JobControllerTest {
         CurrentUser currentUser = mock(CurrentUser.class);
         JobController controller = controllerWith(jobRepository, mock(ApplicationRepository.class),
             mock(UserRepository.class), currentUser, mock(SystemSettingsService.class));
-        JobPost pastDue = JobPost.builder().id(26L).poster(User.builder().id(21L).build())
+        JobPost pastDue = JobPost.builder().id(26L).poster(User.builder().id(21L).phone("09170000021").build())
             .scheduledAt(java.time.LocalDateTime.now().minusHours(2)).status(JobStatus.OPEN).build();
-        when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(21L).build());
+        when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(21L).phone("09170000021").build());
         when(jobRepository.findByIdForUpdate(26L)).thenReturn(Optional.of(pastDue));
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
@@ -505,7 +505,7 @@ class JobControllerTest {
         CurrentUser currentUser = mock(CurrentUser.class);
         JobController controller = controllerWith(mock(JobPostRepository.class), mock(ApplicationRepository.class),
             userRepository, currentUser, mock(SystemSettingsService.class));
-        User caller = User.builder().id(21L).barangay("Anupul").city("Bamban").build();
+        User caller = User.builder().id(21L).phone("09170000021").barangay("Anupul").city("Bamban").build();
         User legacy = User.builder().id(34L).firstName("Old").barangay("Anupul").city("Bamban").build();
         when(currentUser.getOrNull()).thenReturn(caller);
         when(userRepository.findNearbyByBarangayAndCity("Anupul", "Bamban", 21L, false))
@@ -535,7 +535,7 @@ class JobControllerTest {
         CurrentUser currentUser = mock(CurrentUser.class);
         JobController controller = controllerWith(jobRepository, mock(ApplicationRepository.class),
             mock(UserRepository.class), currentUser, mock(SystemSettingsService.class));
-        when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(21L)
+        when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(21L).phone("09170000021")
             .firstName("Jonel").lastName("Ramos").homeLat(15.274).homeLng(120.566).build());
 
         controller.create(gigRequest(null, null));
@@ -552,7 +552,7 @@ class JobControllerTest {
         CurrentUser currentUser = mock(CurrentUser.class);
         JobController controller = controllerWith(jobRepository, mock(ApplicationRepository.class),
             mock(UserRepository.class), currentUser, mock(SystemSettingsService.class));
-        when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(21L)
+        when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(21L).phone("09170000021")
             .firstName("Jonel").lastName("Ramos").homeLat(15.274).homeLng(120.566).build());
 
         controller.create(gigRequest(15.30, 120.60));
@@ -568,7 +568,7 @@ class JobControllerTest {
         CurrentUser currentUser = mock(CurrentUser.class);
         JobController controller = controllerWith(jobRepository, mock(ApplicationRepository.class),
             mock(UserRepository.class), currentUser, mock(SystemSettingsService.class));
-        when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(21L).build());
+        when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(21L).phone("09170000021").build());
 
         controller.create(gigRequest(null, null));
 
@@ -584,7 +584,7 @@ class JobControllerTest {
         UserRepository userRepository = mock(UserRepository.class);
         CurrentUser currentUser = mock(CurrentUser.class);
         GigsterServiceRepository services = mock(GigsterServiceRepository.class);
-        User poster = User.builder().id(21L).homeLat(15.274).homeLng(120.566).build();
+        User poster = User.builder().id(21L).phone("09170000021").homeLat(15.274).homeLng(120.566).build();
         User gigster = User.builder().id(30L).firstName("Ron").lastName("Cruz").idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now()).gigCoins(100).build();
         when(currentUser.requireNonAdmin()).thenReturn(poster);
         when(currentUser.getOrNull()).thenReturn(poster);
@@ -610,7 +610,7 @@ class JobControllerTest {
     void jobDtoHidesLocationFromStranger() {
         JobController controller = controllerWith(mock(JobPostRepository.class), mock(ApplicationRepository.class),
             mock(UserRepository.class), mock(CurrentUser.class), mock(SystemSettingsService.class));
-        User poster = User.builder().id(21L).firstName("Jonel").lastName("Ramos").build();
+        User poster = User.builder().id(21L).phone("09170000021").firstName("Jonel").lastName("Ramos").build();
         JobPost job = JobPost.builder().id(9L).title("Fix the tap").poster(poster)
             .barangay("Anupul").city("Bamban").locationLat(15.274).locationLng(120.566)
             .status(JobStatus.OPEN).build();
@@ -626,7 +626,7 @@ class JobControllerTest {
     void jobDtoHasNoDistanceForMarketplaceGig() {
         JobController controller = controllerWith(mock(JobPostRepository.class), mock(ApplicationRepository.class),
             mock(UserRepository.class), mock(CurrentUser.class), mock(SystemSettingsService.class));
-        User poster = User.builder().id(21L).firstName("Jonel").lastName("Ramos").build();
+        User poster = User.builder().id(21L).phone("09170000021").firstName("Jonel").lastName("Ramos").build();
         JobPost job = JobPost.builder().id(9L).title("Fix the tap").poster(poster)
             .barangay("Anupul").city("Bamban").locationLat(15.274).locationLng(120.566)
             .status(JobStatus.OPEN).build();
@@ -640,7 +640,7 @@ class JobControllerTest {
         ApplicationRepository applicationRepository = mock(ApplicationRepository.class);
         JobController controller = controllerWith(mock(JobPostRepository.class), applicationRepository,
             mock(UserRepository.class), mock(CurrentUser.class), mock(SystemSettingsService.class));
-        User poster = User.builder().id(21L).firstName("Jonel").lastName("Ramos").build();
+        User poster = User.builder().id(21L).phone("09170000021").firstName("Jonel").lastName("Ramos").build();
         User accepted = User.builder().id(40L).build();
         JobPost job = JobPost.builder().id(9L).title("Fix the tap").poster(poster)
             .barangay("Anupul").city("Bamban").locationLat(15.274).locationLng(120.566)
@@ -657,7 +657,7 @@ class JobControllerTest {
     void venueOnlyAfterAccept() {
         ServiceProviderRepository providers = mock(ServiceProviderRepository.class);
         JobController controller = controller(mock(JobPostRepository.class), providers, mock(CurrentUser.class));
-        User poster = User.builder().id(21L).firstName("Jonel").lastName("Ramos").build();
+        User poster = User.builder().id(21L).phone("09170000021").firstName("Jonel").lastName("Ramos").build();
         User gigster = User.builder().id(40L).build();
         User providerOwner = User.builder().id(50L).build();
         JobPost booking = JobPost.builder().id(9L).title("Clown for a party").poster(poster)
@@ -674,7 +674,7 @@ class JobControllerTest {
     @Test
     void jobDtoCarriesTargetGigsterId() {
         JobController controller = controller(mock(JobPostRepository.class), mock(ServiceProviderRepository.class), mock(CurrentUser.class));
-        User poster = User.builder().id(21L).firstName("Jonel").lastName("Ramos").build();
+        User poster = User.builder().id(21L).phone("09170000021").firstName("Jonel").lastName("Ramos").build();
         JobPost booking = JobPost.builder().id(9L).title("Clown for a party").poster(poster)
             .barangay("Anupul").city("Bamban").targetGigsterId(40L).status(JobStatus.OPEN).build();
         assertEquals(40L, controller.toDto(booking, poster).getTargetGigsterId());
@@ -700,7 +700,7 @@ class JobControllerTest {
         CreateJobPostRequest r = gigRequest(null, null);
         r.setAmount(5.0);
         assertBadRequest("The minimum gig rate is 20",
-            () -> rulesController(User.builder().id(21L).build(), mock(JobPostRepository.class)).create(r));
+            () -> rulesController(User.builder().id(21L).phone("09170000021").build(), mock(JobPostRepository.class)).create(r));
     }
 
     @Test
@@ -708,7 +708,7 @@ class JobControllerTest {
         CreateJobPostRequest r = gigRequest(null, null);
         r.setAmount(1_000_001.0);
         assertBadRequest("Amount must be at most ₱1,000,000",
-            () -> rulesController(User.builder().id(21L).build(), mock(JobPostRepository.class)).create(r));
+            () -> rulesController(User.builder().id(21L).phone("09170000021").build(), mock(JobPostRepository.class)).create(r));
     }
 
     @Test
@@ -716,7 +716,7 @@ class JobControllerTest {
         CreateJobPostRequest r = gigRequest(null, null);
         r.setTiming(JobTiming.SCHEDULED);
         assertBadRequest("Pick a date and time.",
-            () -> rulesController(User.builder().id(21L).build(), mock(JobPostRepository.class)).create(r));
+            () -> rulesController(User.builder().id(21L).phone("09170000021").build(), mock(JobPostRepository.class)).create(r));
     }
 
     @Test
@@ -725,7 +725,7 @@ class JobControllerTest {
         r.setTiming(JobTiming.SCHEDULED);
         r.setScheduledAt(com.wegotcha.backend.common.ManilaTime.now().minusDays(1));
         assertBadRequest("Cannot schedule a gig in the past.",
-            () -> rulesController(User.builder().id(21L).build(), mock(JobPostRepository.class)).create(r));
+            () -> rulesController(User.builder().id(21L).phone("09170000021").build(), mock(JobPostRepository.class)).create(r));
     }
 
     @Test
@@ -735,7 +735,7 @@ class JobControllerTest {
         java.time.LocalDateTime when = com.wegotcha.backend.common.ManilaTime.now().plusDays(1);
         r.setScheduledAt(when);
         JobPostRepository jobs = mock(JobPostRepository.class);
-        rulesController(User.builder().id(21L).build(), jobs).create(r);
+        rulesController(User.builder().id(21L).phone("09170000021").build(), jobs).create(r);
         ArgumentCaptor<JobPost> saved = ArgumentCaptor.forClass(JobPost.class);
         verify(jobs).save(saved.capture());
         assertEquals(JobTiming.SCHEDULED, saved.getValue().getTiming());
@@ -746,7 +746,7 @@ class JobControllerTest {
 
     @Test
     void scheduledServiceBookingInPastIsRefused() {
-        User poster = User.builder().id(31L).gigCoins(5).build();
+        User poster = User.builder().id(31L).phone("09170000031").gigCoins(5).build();
         ServicePackage pkg = ServicePackage.builder().id(75L).name("Deep cleaning").rate(450.0).isActive(true).build();
         ServiceProvider provider = ServiceProvider.builder().id(12L).owner(User.builder().id(41L).build())
             .name("Sam's Cleaning").category(ServiceCategory.CLEANING).isAvailable(true).isVerified(true).isActive(true)
@@ -778,7 +778,7 @@ class JobControllerTest {
         UserRepository users = mock(UserRepository.class);
         CurrentUser cu = mock(CurrentUser.class);
         GigsterServiceRepository services = mock(GigsterServiceRepository.class);
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         User gigster = User.builder().id(30L).firstName("Ron").lastName("Cruz").idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now()).build();
         when(cu.requireNonAdmin()).thenReturn(poster);
         when(users.findByIdForUpdate(30L)).thenReturn(Optional.of(gigster));
@@ -797,7 +797,7 @@ class JobControllerTest {
 
     @Test
     void editingBookingWithoutChangingAmountSkipsMinimumCheck() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPostRepository jobs = mock(JobPostRepository.class);
         JobPost gig = editableGig(poster, 0);
         gig.setAmount(15.0); // direct bookings can total less than the minimum gig rate
@@ -812,7 +812,7 @@ class JobControllerTest {
 
     @Test
     void editingBookingAmountStillChecked() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPostRepository jobs = mock(JobPostRepository.class);
         JobPost gig = editableGig(poster, 0);
         gig.setAmount(15.0);
@@ -828,7 +828,7 @@ class JobControllerTest {
 
     @Test
     void completingCompletedGigIsIdempotentWithoutSecondPayout() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPost job = gigWithStatus(poster, JobStatus.COMPLETED);
         JobPostRepository jobs = mock(JobPostRepository.class);
         when(jobs.findByIdForUpdate(9L)).thenReturn(Optional.of(job));
@@ -845,14 +845,14 @@ class JobControllerTest {
 
     @Test
     void applyToInProgressGigIsRefused() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPost job = gigWithStatus(poster, JobStatus.IN_PROGRESS);
         assertConflict("This gig is no longer open", () -> stateController(job, User.builder().id(40L).build()).apply(9L, null));
     }
 
     @Test
     void editKeepingPastScheduleIsRefused() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPostRepository jobs = mock(JobPostRepository.class);
         when(jobs.findByIdForUpdate(9L)).thenReturn(Optional.of(editableGig(poster, 0)));
         UpdateJobPostRequest r = editRequest();
@@ -863,7 +863,7 @@ class JobControllerTest {
 
     @Test
     void editBelowMinimumIsRefused() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPostRepository jobs = mock(JobPostRepository.class);
         when(jobs.findByIdForUpdate(9L)).thenReturn(Optional.of(editableGig(poster, 0)));
         UpdateJobPostRequest r = editRequest();
@@ -916,7 +916,7 @@ class JobControllerTest {
 
     @Test
     void completeOpenGigIsRefused() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPost job = gigWithStatus(poster, JobStatus.OPEN);
         assertConflict("Only a gig in progress can be completed", () -> stateController(job, poster).complete(9L));
         assertEquals(JobStatus.OPEN, job.getStatus());
@@ -924,14 +924,14 @@ class JobControllerTest {
 
     @Test
     void completeCancelledGigIsRefused() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPost job = gigWithStatus(poster, JobStatus.CANCELLED);
         assertConflict("Only a gig in progress can be completed", () -> stateController(job, poster).complete(9L));
     }
 
     @Test
     void completeInProgressGigWorks() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPost job = gigWithStatus(poster, JobStatus.IN_PROGRESS);
         job.setArrivedAt(com.wegotcha.backend.common.ManilaTime.now());
         stateController(job, poster).complete(9L);
@@ -941,7 +941,7 @@ class JobControllerTest {
     @Test
     void completeAcceptedDirectBookingWorks() {
         // respond-invitation accept hires the provider, which leaves a direct booking IN_PROGRESS.
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPost job = gigWithStatus(poster, JobStatus.IN_PROGRESS);
         job.setArrivedAt(com.wegotcha.backend.common.ManilaTime.now());
         job.setSourceType(com.wegotcha.backend.domain.GigSourceType.SERVICE);
@@ -954,7 +954,7 @@ class JobControllerTest {
 
     @Test
     void cancelCompletedGigIsRefused() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPost job = gigWithStatus(poster, JobStatus.COMPLETED);
         assertConflict("This gig can no longer be cancelled", () -> stateController(job, poster).cancel(9L));
         assertEquals(JobStatus.COMPLETED, job.getStatus());
@@ -962,7 +962,7 @@ class JobControllerTest {
 
     @Test
     void cancelInProgressGigStillWorks() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPost job = gigWithStatus(poster, JobStatus.IN_PROGRESS);
         stateController(job, poster).cancel(9L);
         assertEquals(JobStatus.CANCELLED, job.getStatus());
@@ -970,7 +970,7 @@ class JobControllerTest {
 
     @Test
     void cancellingTellsTheHiredGigster() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPost job = gigWithStatus(poster, JobStatus.IN_PROGRESS);
         JobPostRepository jobs = mock(JobPostRepository.class);
         when(jobs.findByIdForUpdate(9L)).thenReturn(Optional.of(job));
@@ -990,7 +990,7 @@ class JobControllerTest {
     }
 
     private GigCoinLedgerService cancelServiceBooking(JobStatus status) {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPost job = gigWithStatus(poster, status);
         job.setSourceType(com.wegotcha.backend.domain.GigSourceType.SERVICE);
         job.setTargetProviderId(12L);
@@ -1024,21 +1024,21 @@ class JobControllerTest {
 
     @Test
     void applyToCancelledGigIsRefused() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPost job = gigWithStatus(poster, JobStatus.CANCELLED);
         assertConflict("This gig is no longer open", () -> stateController(job, User.builder().id(40L).build()).apply(9L, null));
     }
 
     @Test
     void editCancelledGigIsRefused() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPost job = gigWithStatus(poster, JobStatus.CANCELLED);
         assertConflict("Only an open gig can be edited", () -> stateController(job, poster).update(9L, editRequest()));
     }
 
     @Test
     void editGigChangesVenueBeforeApplicants() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPostRepository jobs = mock(JobPostRepository.class);
         JobPost job = editableGig(poster, 0);
         when(jobs.findByIdForUpdate(9L)).thenReturn(Optional.of(job));
@@ -1053,7 +1053,7 @@ class JobControllerTest {
 
     @Test
     void editGigNoVenueClearsIt() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPostRepository jobs = mock(JobPostRepository.class);
         JobPost job = editableGig(poster, 0);
         when(jobs.findByIdForUpdate(9L)).thenReturn(Optional.of(job));
@@ -1068,7 +1068,7 @@ class JobControllerTest {
 
     @Test
     void editGigWithoutVenueFieldsKeepsIt() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPostRepository jobs = mock(JobPostRepository.class);
         JobPost job = editableGig(poster, 3);
         when(jobs.findByIdForUpdate(9L)).thenReturn(Optional.of(job));
@@ -1081,7 +1081,7 @@ class JobControllerTest {
 
     @Test
     void editGigVenueRefusedAfterApplicants() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPostRepository jobs = mock(JobPostRepository.class);
         JobPost job = editableGig(poster, 1);
         when(jobs.findByIdForUpdate(9L)).thenReturn(Optional.of(job));
@@ -1100,7 +1100,7 @@ class JobControllerTest {
         ApplicationRepository applicationRepository = mock(ApplicationRepository.class);
         JobController controller = controllerWith(mock(JobPostRepository.class), applicationRepository,
             mock(UserRepository.class), mock(CurrentUser.class), mock(SystemSettingsService.class));
-        User poster = User.builder().id(21L).firstName("Jonel").lastName("Ramos").build();
+        User poster = User.builder().id(21L).phone("09170000021").firstName("Jonel").lastName("Ramos").build();
         User withdrawn = User.builder().id(40L).build();
         JobPost job = JobPost.builder().id(9L).title("Fix the tap").poster(poster)
             .barangay("Anupul").city("Bamban").locationLat(15.274).locationLng(120.566)
@@ -1184,7 +1184,7 @@ class JobControllerTest {
 
     @Test
     void serviceOwnerWithSameIdCannotCompleteMerchantGig() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         User stranger = User.builder().id(40L).build();
         JobPost job = gigWithStatus(poster, JobStatus.IN_PROGRESS);
         job.setSourceType(GigSourceType.MERCHANT);
@@ -1236,7 +1236,7 @@ class JobControllerTest {
         UserRepository userRepository = mock(UserRepository.class);
         CurrentUser currentUser = mock(CurrentUser.class);
         GigsterServiceRepository services = mock(GigsterServiceRepository.class);
-        User poster = User.builder().id(21L).homeLat(15.274).homeLng(120.566).build();
+        User poster = User.builder().id(21L).phone("09170000021").homeLat(15.274).homeLng(120.566).build();
         User gigster = User.builder().id(30L).firstName("Ron").lastName("Cruz").idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now()).gigCoins(coins).build();
         if (!gigsterIdVerified) gigster.setIdVerifiedAt(null);
         when(currentUser.requireNonAdmin()).thenReturn(poster);
@@ -1305,7 +1305,7 @@ class JobControllerTest {
         UserRepository userRepository = mock(UserRepository.class);
         ServiceProviderRepository providers = mock(ServiceProviderRepository.class);
         CurrentUser currentUser = mock(CurrentUser.class);
-        User poster = User.builder().id(31L).gigCoins(5).firstName("Kai").build();
+        User poster = User.builder().id(31L).phone("09170000031").gigCoins(5).firstName("Kai").build();
         User providerOwner = User.builder().id(41L).gigCoins(coins).build();
         when(currentUser.requireNonAdmin()).thenReturn(poster);
         when(currentUser.getOrNull()).thenReturn(poster);
@@ -1358,7 +1358,7 @@ class JobControllerTest {
 
     @Test
     void gigsterBookingBetweenBlockedUsersIsRefused() {
-        User client = User.builder().id(21L).build();
+        User client = User.builder().id(21L).phone("09170000021").build();
         UserRepository users = mock(UserRepository.class);
         when(users.findByIdForUpdate(40L)).thenReturn(Optional.of(User.builder().id(40L).build()));
         CreateGigsterBookingRequest req = new CreateGigsterBookingRequest();
@@ -1370,7 +1370,7 @@ class JobControllerTest {
 
     @Test
     void inviteBlockedGigsterIsRefused() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPostRepository jobs = mock(JobPostRepository.class);
         when(jobs.findByIdForUpdate(9L)).thenReturn(Optional.of(gigWithStatus(poster, JobStatus.OPEN)));
         UserRepository users = mock(UserRepository.class);
@@ -1387,7 +1387,7 @@ class JobControllerTest {
             .thenReturn(java.util.List.of(User.builder().id(31L).build(), User.builder().id(32L).build()));
         SearchNearbyGigstersRequest req = new SearchNearbyGigstersRequest();
         req.setAnyLocation(true);
-        var response = blockedController(mock(JobPostRepository.class), users, User.builder().id(21L).build())
+        var response = blockedController(mock(JobPostRepository.class), users, User.builder().id(21L).phone("09170000021").build())
             .searchNearbyGigsters(req);
         assertEquals(1, response.getCount());
         assertEquals(31L, response.getGigsters().get(0).getId());
@@ -1395,7 +1395,7 @@ class JobControllerTest {
 
     @Test
     void blockedPostersGigReadsAsMissing() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPostRepository jobs = mock(JobPostRepository.class);
         when(jobs.findById(9L)).thenReturn(Optional.of(gigWithStatus(poster, JobStatus.OPEN)));
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
@@ -1405,7 +1405,7 @@ class JobControllerTest {
 
     @Test
     void posterStillSeesOwnGigWhenBlocked() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPostRepository jobs = mock(JobPostRepository.class);
         when(jobs.findById(9L)).thenReturn(Optional.of(gigWithStatus(poster, JobStatus.OPEN)));
         assertEquals(9L, blockedController(jobs, mock(UserRepository.class), poster).get(9L).getId());
@@ -1413,7 +1413,7 @@ class JobControllerTest {
 
     @Test
     void applicantStillSeesGigAfterBlock() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPostRepository jobs = mock(JobPostRepository.class);
         when(jobs.findById(9L)).thenReturn(Optional.of(gigWithStatus(poster, JobStatus.IN_PROGRESS)));
         ApplicationRepository apps = mock(ApplicationRepository.class);
@@ -1425,7 +1425,7 @@ class JobControllerTest {
     @Test
     void standardGigWithErrandsCategoryRejected() {
         CurrentUser cu = mock(CurrentUser.class);
-        when(cu.requireNonAdmin()).thenReturn(User.builder().id(1L).build());
+        when(cu.requireNonAdmin()).thenReturn(User.builder().id(1L).phone("09170000001").build());
         JobController c = controller(mock(JobPostRepository.class), mock(ServiceProviderRepository.class), cu);
         CreateJobPostRequest req = new CreateJobPostRequest();
         req.setCategory(JobCategory.ERRANDS_DELIVERY);
@@ -1444,7 +1444,7 @@ class JobControllerTest {
 
     @Test
     void completingTellsTheHiredGigsterOnce() {
-        User poster = User.builder().id(21L).build();
+        User poster = User.builder().id(21L).phone("09170000021").build();
         JobPost job = gigWithStatus(poster, JobStatus.IN_PROGRESS);
         job.setAcceptedApplicationId(77L);
         JobPostRepository jobs = mock(JobPostRepository.class);
@@ -1466,5 +1466,18 @@ class JobControllerTest {
         c.complete(9L);
 
         verify(chat, org.mockito.Mockito.times(1)).postGigCompletedNotice(hired, poster);
+    }
+
+    @Test
+    void postingAndBookingNeedAMobileNumber() {
+        JobPostRepository jobs = mock(JobPostRepository.class);
+        JobController c = rulesController(User.builder().id(22L).build(), jobs);
+        for (org.junit.jupiter.api.function.Executable call : List.<org.junit.jupiter.api.function.Executable>of(
+                () -> c.create(gigRequest(null, null)), () -> c.createFromService(new CreateServiceGigRequest()), () -> c.createFromGigster(booking(5L)))) {
+            ResponseStatusException e = assertThrows(ResponseStatusException.class, call);
+            assertEquals(400, e.getStatusCode().value());
+            assertEquals("Add your mobile number first. If you do not see where, update your app.", e.getReason());
+        }
+        verify(jobs, never()).save(any());
     }
 }

@@ -97,9 +97,6 @@ class AuthControllerTest {
 
         when(users.existsByPhone("09171234567")).thenReturn(true);
         assertEquals(409, assertThrows(ResponseStatusException.class, () -> controller.register(registerRequest())).getStatusCode().value());
-        RegisterRequest noPhone = registerRequest();
-        noPhone.setPhone(null);
-        assertEquals(400, assertThrows(ResponseStatusException.class, () -> controller.register(noPhone)).getStatusCode().value());
     }
 
     private static AuthController controller(UserRepository users, PasswordEncoder encoder) {
@@ -169,9 +166,14 @@ class AuthControllerTest {
             assertEquals(400, e.getStatusCode().value());
             assertEquals("You must be 18 or older to use wegotcha.", e.getReason());
         }
+        req.setAdult(true);
+        req.setBirthDate(today.minusYears(17));
+        assertThrows(ResponseStatusException.class, () -> controller.register(req)); // a real date beats the tick
         req.setBirthDate(null);
+        req.setAdult(false);
         ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> controller.register(req));
         assertEquals(400, e.getStatusCode().value());
+        assertEquals("Confirm that you are 18 or older.", e.getReason());
         verify(users, never()).save(any());
     }
 
@@ -238,5 +240,25 @@ class AuthControllerTest {
         ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> controller.login(req));
 
         assertEquals(401, e.getStatusCode().value());
+    }
+
+    @Test
+    void theShortSignUpNeedsOnlyTheAgeTick() {
+        for (String empty : new String[]{null, " "}) {
+            UserRepository users = mock(UserRepository.class);
+            RegisterRequest req = registerRequest();
+            req.setPhone(empty);
+            req.setBirthDate(null);
+            req.setBarangay(null);
+            req.setCity(null);
+            req.setAdult(true);
+
+            controller(users, mock(PasswordEncoder.class)).register(req);
+
+            ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+            verify(users).save(saved.capture());
+            assertEquals(null, saved.getValue().getPhone()); // never "", which only one account could have
+            verify(users, never()).existsByPhone(any());
+        }
     }
 }

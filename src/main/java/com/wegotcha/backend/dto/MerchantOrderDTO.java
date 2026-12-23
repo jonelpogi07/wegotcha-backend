@@ -17,6 +17,8 @@ public class MerchantOrderDTO {
     private Integer merchantPrepTimeMax;
     private Long clientId;
     private String clientName;
+    /** The customer's number, only for the rider while they carry the order. */
+    private String clientPhone;
     private List<OrderItem> items;
     private Double itemSubtotal;
     private Integer feePercent;
