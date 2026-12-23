@@ -108,6 +108,7 @@ class AuthControllerTest {
         req.setLastName("User");
         req.setBarangay("Anupul");
         req.setCity("Bamban");
+        req.setBirthDate(com.wegotcha.backend.common.ManilaTime.today().minusYears(18));
         req.setAcceptedTermsVersion(com.wegotcha.backend.common.LegalConstants.CURRENT_LEGAL_VERSION);
         return req;
     }
@@ -127,6 +128,25 @@ class AuthControllerTest {
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
         verify(users).save(saved.capture());
         assertEquals("2026-12-12", saved.getValue().getAcceptedTermsVersion());
+    }
+
+    @Test
+    void onlyAdultsCanSignUp() {
+        UserRepository users = mock(UserRepository.class);
+        AuthController controller = controller(users, mock(PasswordEncoder.class), mock(SystemSettingsService.class),
+            mock(GigCoinLedgerService.class));
+        java.time.LocalDate today = com.wegotcha.backend.common.ManilaTime.today();
+        RegisterRequest req = registerRequest();
+        for (java.time.LocalDate tooYoung : new java.time.LocalDate[]{today.minusYears(18).plusDays(1), today.plusYears(1)}) {
+            req.setBirthDate(tooYoung);
+            ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> controller.register(req));
+            assertEquals(400, e.getStatusCode().value());
+            assertEquals("You must be 18 or older to use wegotcha.", e.getReason());
+        }
+        req.setBirthDate(null);
+        ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> controller.register(req));
+        assertEquals(400, e.getStatusCode().value());
+        verify(users, never()).save(any());
     }
 
     @Test

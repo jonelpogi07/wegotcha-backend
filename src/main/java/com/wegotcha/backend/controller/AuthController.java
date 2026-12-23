@@ -51,6 +51,12 @@ public class AuthController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "You must accept the current Terms and Privacy Policy");
         }
+        if (req.getBirthDate() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter your birth date. If you do not see it, update your app.");
+        }
+        if (req.getBirthDate().isAfter(com.wegotcha.backend.common.ManilaTime.today().minusYears(18))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You must be 18 or older to use wegotcha.");
+        }
         int freeCoins = systemSettingsService.getNewAccountFreeGigCoins();
         User u = User.builder().email(req.getEmail()).password(passwordEncoder.encode(req.getPassword()))
             .firstName(req.getFirstName()).lastName(req.getLastName()).phone(req.getPhone())
