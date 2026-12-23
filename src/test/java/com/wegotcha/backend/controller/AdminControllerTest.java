@@ -30,6 +30,18 @@ class AdminControllerTest {
     private final JobPostRepository jobs = mock(JobPostRepository.class);
     private final ApplicationRepository applications = mock(ApplicationRepository.class);
     private final ChatNotificationService chat = mock(ChatNotificationService.class);
+    private final GigcoinTopupRequestRepository topups = mock(GigcoinTopupRequestRepository.class);
+    private final PartnerRiderRepository riders = mock(PartnerRiderRepository.class);
+
+    @Test
+    void overviewCountsTheTopUpsAndRidersThatWait() {
+        when(topups.countByStatus(com.wegotcha.backend.domain.TopupStatus.PENDING)).thenReturn(2L);
+        when(riders.countByStatus(com.wegotcha.backend.domain.PartnerRiderStatus.PENDING_ADMIN)).thenReturn(3L);
+        var overview = controller(mock(MerchantRepository.class), mock(MerchantProductRepository.class),
+            mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class)).overview();
+        assertEquals(2L, overview.getPendingTopups());
+        assertEquals(3L, overview.getPendingRiders());
+    }
 
     private Application cancelGigFrom(JobStatus status) {
         JobPost job = JobPost.builder().id(9L).title("Fix the tap").status(status)
@@ -254,9 +266,8 @@ class AdminControllerTest {
             mock(StayBookingRepository.class),
             mock(GigCoinTransactionRepository.class),
             notifications,
-            mock(com.wegotcha.backend.repository.PartnerRiderRepository.class)
-        ,
-            mock(com.wegotcha.backend.repository.IdCheckRepository.class), mock(com.wegotcha.backend.repository.PhoneCodeRepository.class));
+            riders,
+            mock(com.wegotcha.backend.repository.IdCheckRepository.class), mock(com.wegotcha.backend.repository.PhoneCodeRepository.class), topups);
     }
 
     @Test

@@ -55,6 +55,13 @@ public class JobCompletionService {
         return merchant.getCompletionGigCoinsDeduction() == null ? 0 : merchant.getCompletionGigCoinsDeduction();
     }
 
+    /** The gigster booked directly, or else the one whose application was accepted. */
+    private Long hiredGigsterId(JobPost job) {
+        return job.getTargetGigsterId() != null ? job.getTargetGigsterId()
+            : applicationRepo.findFirstByJobIdAndStatus(job.getId(), ApplicationStatus.ACCEPTED)
+                .map(a -> a.getApplicant().getId()).orElse(null);
+    }
+
     private void incrementCompletedGigs(JobPost job) {
         User poster = userRepo.findByIdForUpdate(job.getPoster().getId()).orElse(null);
         if (poster != null && poster.getCompletedGigs() != null) {
@@ -63,7 +70,7 @@ public class JobCompletionService {
         }
 
         // Increment for the assigned gigster
-        Long gigsterId = job.getTargetGigsterId();
+        Long gigsterId = hiredGigsterId(job);
         if (gigsterId == null && job.getSourceType() == GigSourceType.SERVICE && job.getTargetProviderId() != null) {
             // For service bookings, find the service provider owner
             var providerOpt = serviceProviderRepo.findById(job.getTargetProviderId());
@@ -146,9 +153,7 @@ public class JobCompletionService {
         } else {
             // Direct gigster booking: the hired gigster pays a flat fee, the booker pays nothing.
             // Regular applicant gig: same flat fee, paid by the gigster whose application was accepted.
-            Long gigsterId = job.getTargetGigsterId() != null ? job.getTargetGigsterId()
-                : applicationRepo.findFirstByJobIdAndStatus(job.getId(), ApplicationStatus.ACCEPTED)
-                    .map(a -> a.getApplicant().getId()).orElse(null);
+            Long gigsterId = hiredGigsterId(job);
             // A poster who already paid the old screening fee for this gig isn't charged twice through the gigster.
             boolean posterPaidScreening = job.getScreeningFeePaid() != null && job.getScreeningFeePaid() > 0;
             if (gigsterId != null && !posterPaidScreening) chargeGigsterFee(job, gigsterId);

@@ -14,6 +14,8 @@ import java.util.Optional;
 public interface PartnerRiderRepository extends JpaRepository<PartnerRider, Long> {
     Optional<PartnerRider> findByUserId(Long userId);
     Page<PartnerRider> findByStatus(PartnerRiderStatus status, Pageable pageable);
+
+    long countByStatus(PartnerRiderStatus status);
     /** Approved, available riders whose last pin falls in the box; the caller narrows by real distance. */
     @Query("SELECT r FROM PartnerRider r JOIN FETCH r.user WHERE r.status = com.wegotcha.backend.domain.PartnerRiderStatus.APPROVED "
             + "AND r.isAvailable = true AND r.lastLat BETWEEN :minLat AND :maxLat AND r.lastLng BETWEEN :minLng AND :maxLng")

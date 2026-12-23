@@ -118,6 +118,8 @@ class JobCompletionServiceTest {
             .thenReturn(Optional.of(Application.builder().applicant(gigster).build()));
         svc.complete(j, null);
         verify(ledger).debitUser(eq(gigster), eq(25), any(), anyString(), eq(j), eq("system"));
+        assertEquals(1, gigster.getCompletedGigs());
+        assertEquals(1, client.getCompletedGigs());
     }
 
     @Test

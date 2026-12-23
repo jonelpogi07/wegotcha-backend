@@ -68,6 +68,7 @@ public class AdminController {
     private final com.wegotcha.backend.repository.PartnerRiderRepository partnerRiderRepo;
     private final IdCheckRepository idCheckRepo;
     private final com.wegotcha.backend.repository.PhoneCodeRepository phoneCodeRepo;
+    private final GigcoinTopupRequestRepository topupRepo;
 
     @GetMapping("/settings")
     @PreAuthorize("hasRole('ADMIN')")
@@ -232,6 +233,8 @@ public class AdminController {
             .openReportsCount(reportRepo.countByStatus(ReportStatus.PENDING))
             .pendingAppealsCount(appealRepo.countByStatus(AppealStatus.PENDING))
             .pendingPhoneChecks(phoneCodeRepo.countToSend())
+            .pendingTopups(topupRepo.countByStatus(TopupStatus.PENDING))
+            .pendingRiders(partnerRiderRepo.countByStatus(PartnerRiderStatus.PENDING_ADMIN))
             .pendingIdChecks(idCheckRepo.countByStatus(IdCheckStatus.PENDING))
             .topBarangays(buildTopBarangays())
             .build();

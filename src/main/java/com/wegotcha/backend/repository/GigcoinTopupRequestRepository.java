@@ -26,4 +26,6 @@ public interface GigcoinTopupRequestRepository extends JpaRepository<GigcoinTopu
     @Query("SELECT COUNT(t) > 0 FROM GigcoinTopupRequest t WHERE LOWER(t.referenceNumber) = LOWER(:referenceNumber) AND t.status IN :statuses")
     boolean existsByReferenceNumberAndStatusIn(@Param("referenceNumber") String referenceNumber,
                                                @Param("statuses") List<TopupStatus> statuses);
+
+    long countByStatus(TopupStatus status);
 }
