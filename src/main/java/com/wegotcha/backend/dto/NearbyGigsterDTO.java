@@ -14,6 +14,8 @@ public class NearbyGigsterDTO {
     private Integer ratingCount;
     private Integer completedGigs;
     private Boolean phoneVerified;
+    /** True or false only; the ID itself is never sent. */
+    private Boolean idVerified;
     private java.util.List<String> skills;
     private java.util.List<String> availableDays;
     private com.wegotcha.backend.domain.GigsterRateType rateType;

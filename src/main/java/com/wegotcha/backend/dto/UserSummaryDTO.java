@@ -13,6 +13,8 @@ public class UserSummaryDTO {
     private String barangay;
     private String city;
     private Boolean phoneVerified;
+    /** True or false only; the ID itself is never sent. */
+    private Boolean idVerified;
     private Double ratingAverage;
     private Integer ratingCount;
     private Integer completedGigs;

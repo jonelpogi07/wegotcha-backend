@@ -313,6 +313,7 @@ public class ReviewController {
                 .barangay(reviewer.getBarangay())
                 .city(reviewer.getCity())
                 .phoneVerified(Boolean.TRUE.equals(reviewer.getPhoneVerified()))
+                .idVerified(reviewer.getIdVerifiedAt() != null)
                 .ratingAverage(0.0)
                 .ratingCount(0)
                 .completedGigs(0)

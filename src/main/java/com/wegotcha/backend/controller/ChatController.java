@@ -118,6 +118,7 @@ public class ChatController {
         ou.setBarangay(other.getBarangay());
         ou.setCity(other.getCity());
         ou.setPhoneVerified(Boolean.TRUE.equals(other.getPhoneVerified()));
+        ou.setIdVerified(other.getIdVerifiedAt() != null);
         ou.setRatingAverage(other.getRatingAverage() != null ? other.getRatingAverage() : 0.0);
         ou.setRatingCount(other.getRatingCount() != null ? other.getRatingCount() : 0);
         ou.setCompletedGigs(0);

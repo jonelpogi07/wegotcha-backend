@@ -777,6 +777,7 @@ public class JobController {
             .ratingCount(u.getRatingCount() != null ? u.getRatingCount() : 0)
             .completedGigs(u.getCompletedGigs() != null ? u.getCompletedGigs() : 0)
             .phoneVerified(Boolean.TRUE.equals(u.getPhoneVerified()))
+            .idVerified(u.getIdVerifiedAt() != null)
             .skills(skills)
             .availableDays(u.getAvailableDays() != null ? u.getAvailableDays() : List.of())
             .rateType(u.getRateType())
@@ -836,6 +837,7 @@ public class JobController {
             .fullName((first + " " + last).trim())
             .avatarUrl(j.getPoster().getProfileImage()).barangay(j.getPoster().getBarangay()).city(j.getPoster().getCity())
             .phoneVerified(Boolean.TRUE.equals(j.getPoster().getPhoneVerified()))
+            .idVerified(j.getPoster().getIdVerifiedAt() != null)
             .ratingAverage(j.getPoster().getRatingAverage() != null ? j.getPoster().getRatingAverage() : 0.0)
             .ratingCount(j.getPoster().getRatingCount() != null ? j.getPoster().getRatingCount() : 0)
             .completedGigs(0).build();

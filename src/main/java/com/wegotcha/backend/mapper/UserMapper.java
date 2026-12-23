@@ -31,6 +31,7 @@ public final class UserMapper {
         d.setRatingCount(u.getRatingCount() != null ? u.getRatingCount() : 0);
         d.setIsNegotiable(u.getIsNegotiable());
         d.setPhoneVerified(u.getPhoneVerified());
+        d.setIdVerified(u.getIdVerifiedAt() != null);
         d.setAcceptedTermsVersion(u.getAcceptedTermsVersion());
         return d;
     }
@@ -43,6 +44,7 @@ public final class UserMapper {
             .barangay(u.getBarangay())
             .city(u.getCity())
             .phoneVerified(Boolean.TRUE.equals(u.getPhoneVerified()))
+            .idVerified(u.getIdVerifiedAt() != null)
             .ratingAverage(u.getRatingAverage() != null ? u.getRatingAverage() : 0.0)
             .ratingCount(u.getRatingCount() != null ? u.getRatingCount() : 0)
             .completedGigs(u.getCompletedGigs() != null ? u.getCompletedGigs() : 0)

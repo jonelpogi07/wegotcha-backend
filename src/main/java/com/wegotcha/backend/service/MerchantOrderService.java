@@ -581,7 +581,7 @@ public class MerchantOrderService {
         PartnerRider r = o.getRider();
         if (r == null) return null;
         return new MerchantOrderDTO.RiderView(r.getId(), fullName(r.getUser()), r.getUser().getProfileImage(),
-                r.getVehicleType(), r.getPlateNumber());
+                r.getVehicleType(), r.getPlateNumber(), r.getUser().getIdVerifiedAt() != null);
     }
 
     /** The store's GCash goes to the order's own client, while the order waits for payment. */
