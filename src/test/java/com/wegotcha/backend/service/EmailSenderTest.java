@@ -41,4 +41,26 @@ class EmailSenderTest {
         EmailSender sender = new EmailSender(builder.build(), URL, "k", "app@example.test");
         return assertThrows(ResponseStatusException.class, () -> sender.sendCode("a@b.c", "123456")).getStatusCode().value();
     }
+
+    /** Uses the real web client: the default one drops the body of a 401, which hid why Brevo refused. */
+    @Test
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void logsTheProvidersReasonForA401(org.springframework.boot.test.system.CapturedOutput output) throws Exception {
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", x -> {
+            byte[] body = "{\"message\":\"Key not found\"}".getBytes();
+            x.getRequestBody().readAllBytes();
+            x.sendResponseHeaders(401, body.length);
+            x.getResponseBody().write(body);
+            x.close();
+        });
+        server.start();
+        try {
+            EmailSender sender = new EmailSender(RestClient.builder(), "http://127.0.0.1:" + server.getAddress().getPort() + "/", "k", "app@example.test");
+            assertThrows(ResponseStatusException.class, () -> sender.sendCode("a@b.c", "123456"));
+        } finally {
+            server.stop(0);
+        }
+        org.junit.jupiter.api.Assertions.assertTrue(output.getAll().contains("Key not found"), output.getAll());
+    }
 }
