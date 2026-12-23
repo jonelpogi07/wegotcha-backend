@@ -50,4 +50,6 @@ public class JobPostDTO {
     private Double distanceKm;
     /** The booked provider or gigster declined this direct booking. */
     private java.time.LocalDateTime declinedAt;
+    /** The hired gigster or provider entered the client's arrival code. */
+    private LocalDateTime arrivedAt;
 }

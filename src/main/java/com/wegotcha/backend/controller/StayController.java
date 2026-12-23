@@ -101,7 +101,13 @@ public class StayController {
 
     @PostMapping("/{id}/check-in")
     public StayBookingDTO checkIn(@PathVariable Long id) {
-        lifecycleService.checkIn(currentUser.requireNonAdmin(), id);
+        throw com.wegotcha.backend.service.ArrivalCodeService.codeRequired(); // older apps only: use /arrival-codes
+    }
+
+    /** The guest arrived and nobody from the property was there. */
+    @PostMapping("/{id}/host-no-show")
+    public StayBookingDTO hostNoShow(@PathVariable Long id) {
+        lifecycleService.hostNoShow(currentUser.requireNonAdmin(), id);
         return StayMapper.toDto(bookingRepo.findById(id).orElseThrow());
     }
 

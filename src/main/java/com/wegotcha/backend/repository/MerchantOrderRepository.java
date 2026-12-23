@@ -93,10 +93,6 @@ public interface MerchantOrderRepository extends JpaRepository<MerchantOrder, Lo
             + "AND o.ringWidenedAt IS NULL AND o.searchStartedAt <= :cutoff")
     List<MerchantOrder> findRingDueForUpdate(@Param("cutoff") LocalDateTime cutoff);
 
-    /** Handed over but never answered by the client. Row-locked so an answer at the same moment wins. */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    List<MerchantOrder> findByStatusAndRiderDeliveredAtBefore(MerchantOrderStatus status, LocalDateTime cutoff);
-
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE MerchantOrder o SET o.flaggedAt = :now, o.flagReason = :reason, o.updatedAt = :now "
             + "WHERE o.status = com.wegotcha.backend.domain.MerchantOrderStatus.PENDING_PAYMENT AND o.paymentSubmittedAt IS NOT NULL "
@@ -107,7 +103,8 @@ public interface MerchantOrderRepository extends JpaRepository<MerchantOrder, Lo
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE MerchantOrder o SET o.flaggedAt = :now, o.flagReason = :reason, o.updatedAt = :now "
             + "WHERE o.status IN (com.wegotcha.backend.domain.MerchantOrderStatus.PREPARING, com.wegotcha.backend.domain.MerchantOrderStatus.READY_FOR_PICKUP, com.wegotcha.backend.domain.MerchantOrderStatus.PICKED_UP) "
-            + "AND o.riderDeliveredAt IS NULL AND o.statusChangedAt <= :cutoff AND (o.flagReason IS NULL OR o.flagReason <> :reason)")
+            + "AND o.riderDeliveredAt IS NULL AND o.statusChangedAt <= :cutoff "
+            + "AND (o.flagReason IS NULL OR o.flagReason NOT IN (:reason, 'CLIENT_NOT_RECEIVED', 'CLIENT_NOT_THERE', 'STORE_NOT_THERE', 'RIDER_NOT_THERE'))")
     int flagStale(@Param("cutoff") LocalDateTime cutoff, @Param("now") LocalDateTime now, @Param("reason") String reason);
 
     List<MerchantOrder> findTop100ByFlaggedAtIsNotNullOrderByFlaggedAtDesc();

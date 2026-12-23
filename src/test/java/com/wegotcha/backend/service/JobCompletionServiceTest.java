@@ -29,7 +29,7 @@ class JobCompletionServiceTest {
         .completionGigCoinsDeduction(3).build();
 
     private JobPost gig() {
-        JobPost j = JobPost.builder().id(70L).poster(client).status(JobStatus.IN_PROGRESS)
+        JobPost j = JobPost.builder().id(70L).poster(client).status(JobStatus.IN_PROGRESS).arrivedAt(com.wegotcha.backend.common.ManilaTime.now())
             .sourceType(GigSourceType.MERCHANT).targetProviderId(7L).build();
         when(merchants.findByIdForUpdate(7L)).thenReturn(Optional.of(merchant));
         when(users.findByIdForUpdate(5L)).thenReturn(Optional.of(owner));
@@ -49,7 +49,7 @@ class JobCompletionServiceTest {
         when(providers.findByIdForUpdate(8L)).thenReturn(Optional.of(sp));
         when(users.findByIdForUpdate(5L)).thenReturn(Optional.of(owner));
         when(users.findByIdForUpdate(9L)).thenReturn(Optional.of(client));
-        return JobPost.builder().id(71L).poster(client).status(JobStatus.IN_PROGRESS)
+        return JobPost.builder().id(71L).poster(client).status(JobStatus.IN_PROGRESS).arrivedAt(com.wegotcha.backend.common.ManilaTime.now())
             .sourceType(GigSourceType.SERVICE).targetProviderId(8L).amount(amount).build();
     }
 
@@ -95,7 +95,7 @@ class JobCompletionServiceTest {
         when(settings.getOrCreate()).thenReturn(s);
         when(users.findByIdForUpdate(11L)).thenReturn(Optional.of(gigster));
         when(users.findByIdForUpdate(9L)).thenReturn(Optional.of(client));
-        return JobPost.builder().id(72L).poster(client).status(JobStatus.IN_PROGRESS)
+        return JobPost.builder().id(72L).poster(client).status(JobStatus.IN_PROGRESS).arrivedAt(com.wegotcha.backend.common.ManilaTime.now())
             .sourceType(GigSourceType.STANDARD).targetGigsterId(11L).amount(800.0).build();
     }
 
@@ -133,5 +133,14 @@ class JobCompletionServiceTest {
         svc.complete(j, null);
         svc.complete(j, null);
         verify(ledger, times(1)).debitUser(any(), anyInt(), any(), anyString(), any(), anyString());
+    }
+
+    @Test
+    void aGigCannotBeCompletedBeforeTheArrivalCodeIsUsed() {
+        JobPost j = booking(100);
+        j.setArrivedAt(null);
+        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> svc.complete(j, null));
+        org.junit.jupiter.api.Assertions.assertEquals(JobStatus.IN_PROGRESS, j.getStatus());
+        verifyNoInteractions(ledger);
     }
 }

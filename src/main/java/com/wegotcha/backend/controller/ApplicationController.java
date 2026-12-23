@@ -459,19 +459,14 @@ public class ApplicationController {
                 org.springframework.http.HttpStatus.CONFLICT, "A report already exists for this gig");
         }
         // The client can cancel after accepting; the gigster still needs to be able to report that.
-        JobStatus jobStatus = a.getJob().getStatus();
-        boolean withdrawnAfterAccept = jobStatus == JobStatus.CANCELLED && a.getJob().getAcceptedApplicationId() != null;
-        if (!withdrawnAfterAccept && jobStatus != JobStatus.IN_PROGRESS && jobStatus != JobStatus.COMPLETED) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.CONFLICT, "You can only report a no-show on a gig that is in progress or completed");
-        }
+        com.wegotcha.backend.service.ReportService.requireNoShowReportable(a.getJob());
         // Create report
         Report r = Report.builder()
             .reporter(u)
             .targetUser(a.getJob().getPoster())
             .job(a.getJob())
             .application(a)
-            .reason("No-show reported by gigster")
+            .reason(a.getJob().getArrivedAt() != null ? "Cancelled after arriving, reported by gigster" : "No-show reported by gigster")
             .status(ReportStatus.PENDING)
             .reportedAt(ManilaTime.now())
             .appealDeadline(ManilaTime.now().plusHours(24))

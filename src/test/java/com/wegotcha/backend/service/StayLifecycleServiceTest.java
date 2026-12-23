@@ -24,8 +24,9 @@ class StayLifecycleServiceTest {
     private final GigCoinLedgerService ledger = mock(GigCoinLedgerService.class);
     private final ChatNotificationService chat = mock(ChatNotificationService.class);
     private final jakarta.persistence.EntityManager em = mock(jakarta.persistence.EntityManager.class);
+    private final com.wegotcha.backend.repository.ReportRepository reports = mock(com.wegotcha.backend.repository.ReportRepository.class);
     private final StayAutoCompleteStep step = new StayAutoCompleteStep(bookingRepo, userRepo, ledger, chat, em);
-    private final StayLifecycleService service = new StayLifecycleService(bookingRepo, chat, step);
+    private final StayLifecycleService service = new StayLifecycleService(bookingRepo, chat, step, reports);
 
     private static final LocalDate TODAY = ManilaTime.today();
     private final User owner = User.builder().id(7L).firstName("Olive").build();
@@ -254,7 +255,7 @@ class StayLifecycleServiceTest {
     @Test
     void schedulerRunsOneStepPerIdAndNeverLoadsEntities() {
         StayAutoCompleteStep mockStep = mock(StayAutoCompleteStep.class);
-        StayLifecycleService scheduler = new StayLifecycleService(bookingRepo, chat, mockStep);
+        StayLifecycleService scheduler = new StayLifecycleService(bookingRepo, chat, mockStep, reports);
         when(bookingRepo.findDueForAutoCompleteIds(TODAY.minusDays(3))).thenReturn(List.of(1L, 2L, 3L));
         when(mockStep.autoComplete(anyLong(), anyInt())).thenReturn(true);
         when(mockStep.autoComplete(eq(2L), anyInt())).thenReturn(false); // already closed under the lock
@@ -271,7 +272,7 @@ class StayLifecycleServiceTest {
     @Test
     void oneFailingStayDoesNotStopTheBatch() {
         StayAutoCompleteStep mockStep = mock(StayAutoCompleteStep.class);
-        StayLifecycleService scheduler = new StayLifecycleService(bookingRepo, chat, mockStep);
+        StayLifecycleService scheduler = new StayLifecycleService(bookingRepo, chat, mockStep, reports);
         when(bookingRepo.findDueForAutoCompleteIds(TODAY.minusDays(3))).thenReturn(List.of(1L, 2L, 3L));
         when(mockStep.autoComplete(anyLong(), anyInt())).thenReturn(true);
         when(mockStep.autoComplete(eq(2L), anyInt())).thenThrow(new IllegalStateException("chat down"));
@@ -448,7 +449,7 @@ class StayLifecycleServiceTest {
     @Test
     void oneFailingExpiryDoesNotStopTheBatch() {
         StayAutoCompleteStep mockStep = mock(StayAutoCompleteStep.class);
-        StayLifecycleService scheduler = new StayLifecycleService(bookingRepo, chat, mockStep);
+        StayLifecycleService scheduler = new StayLifecycleService(bookingRepo, chat, mockStep, reports);
         when(bookingRepo.findExpiredPendingIds(any(), any())).thenReturn(List.of(12L, 13L));
         when(mockStep.expirePending(12L)).thenThrow(new IllegalStateException("chat down"));
         when(mockStep.expirePending(13L)).thenReturn(true);
@@ -641,5 +642,28 @@ class StayLifecycleServiceTest {
         service.counter(owner, 12L, 900.0, null, null);
         service.acceptCounter(guest, 12L, null);
         assertEquals(500.0, room.getPricePerNight());
+    }
+
+    @Test
+    void aStayNobodyCheckedInToClosesWithoutAFee() {
+        booking.setCheckOut(TODAY.minusDays(4));
+        balance(50);
+        assertTrue(step.autoComplete(12L, 3));
+        assertEquals(StayStatus.CANCELLED, booking.getStatus());
+        verify(ledger, never()).debitUser(any(), anyInt(), any(), any(), any(), any());
+    }
+
+    @Test
+    void theGuestReportsAMissingHostOnceTheDateArrives() {
+        assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L)); // two days early
+        booking.setCheckIn(TODAY);
+        assertStatus(HttpStatus.FORBIDDEN, () -> service.hostNoShow(owner, 12L));
+        service.hostNoShow(guest, 12L);
+        assertEquals(StayStatus.CANCELLED, booking.getStatus());
+        verify(reports).save(argThat(r -> r.getTargetUser() == owner && r.getReporter() == guest && r.getTargetId() == 3L));
+        assertStatus(HttpStatus.CONFLICT, () -> service.noShow(owner, 12L)); // the host cannot answer with a no-show
+
+        booking.setStatus(StayStatus.CHECKED_IN);
+        assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L));
     }
 }

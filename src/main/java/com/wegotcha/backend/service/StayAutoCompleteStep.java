@@ -36,6 +36,15 @@ public class StayAutoCompleteStep {
                 || (booking.getStatus() != StayStatus.CONFIRMED && booking.getStatus() != StayStatus.CHECKED_IN)) {
             return false;
         }
+        if (booking.getStatus() == StayStatus.CONFIRMED) { // the guest's code was never used, so there was no stay to charge for
+            booking.setStatus(StayStatus.CANCELLED);
+            booking.setCancelReason("Nobody checked in");
+            booking.setCancelledAt(ManilaTime.now());
+            booking.setUpdatedAt(ManilaTime.now());
+            bookingRepo.save(booking);
+            chatNotifications.postStayNotice(booking, "Stay closed because nobody checked in.", null);
+            return true;
+        }
         finish(booking);
         chatNotifications.postStayNotice(booking, "Stay completed automatically " + daysAfterCheckout
                 + " days after check-out.", null);

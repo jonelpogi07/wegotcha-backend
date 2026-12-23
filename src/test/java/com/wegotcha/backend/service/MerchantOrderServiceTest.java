@@ -446,12 +446,11 @@ class MerchantOrderServiceTest {
 
     // ---- delivered ----
 
-    /** The rider tapped Delivered; the client has not answered yet. */
-    private void handedOver() {
+    /** The rider is on the way; the client is the caller. */
+    private void onTheWay() {
         stored(MerchantOrderStatus.PICKED_UP);
         withRider(rider);
         when(userRepo.findByIdForUpdate(5L)).thenReturn(Optional.of(owner));
-        service.delivered(50L);
         when(currentUser.requireNonAdmin()).thenReturn(client);
         when(currentUser.get()).thenReturn(client);
     }
@@ -462,44 +461,62 @@ class MerchantOrderServiceTest {
     }
 
     @Test
-    void riderDeliveredWaitsForTheClientAndChargesNothing() {
+    void theClientsCodeDeliversTheOrderAndChargesTheStoreFeeOnce() {
         stored(MerchantOrderStatus.PICKED_UP);
         withRider(rider);
+        when(userRepo.findByIdForUpdate(5L)).thenReturn(Optional.of(owner));
         MerchantOrderDTO dto = service.delivered(50L);
-        assertEquals(MerchantOrderStatus.PICKED_UP, dto.getStatus());
-        var first = dto.getRiderDeliveredAt();
-        assertNotNull(first);
-        assertEquals(first, service.delivered(50L).getRiderDeliveredAt()); // a second tap changes nothing
-        verifyFeeCharged(0);
+        assertEquals(MerchantOrderStatus.DELIVERED, dto.getStatus());
+        assertNotNull(dto.getDeliveredAt());
+        assertEquals(409, assertThrows(ResponseStatusException.class, () -> service.delivered(50L)).getStatusCode().value());
+        verifyFeeCharged(1);
+        when(currentUser.get()).thenReturn(client); // too late to say it never came
+        assertEquals(409, assertThrows(ResponseStatusException.class, () -> service.reportNotDelivered(50L)).getStatusCode().value());
     }
 
     @Test
-    void clientConfirmingDeliveryChargesTheStoreFeeOnce() {
-        handedOver();
-        MerchantOrderDTO dto = service.confirmDelivered(50L);
-        assertEquals(MerchantOrderStatus.DELIVERED, dto.getStatus());
-        assertEquals(order.getRiderDeliveredAt(), dto.getDeliveredAt());
+    void onlyAdminDeliversWithoutACodeAndOnlyTheClientReports() {
+        onTheWay();
+        assertEquals(403, assertThrows(ResponseStatusException.class, () -> service.confirmDelivered(50L)).getStatusCode().value());
+        when(currentUser.get()).thenReturn(riderUser);
+        assertEquals(403, assertThrows(ResponseStatusException.class, () -> service.confirmDelivered(50L)).getStatusCode().value());
+        assertEquals(404, assertThrows(ResponseStatusException.class, () -> service.reportNotDelivered(50L)).getStatusCode().value());
+        when(currentUser.get()).thenReturn(User.builder().id(1L).role(Role.ADMIN).build());
         assertEquals(MerchantOrderStatus.DELIVERED, service.confirmDelivered(50L).getStatus());
         verifyFeeCharged(1);
     }
 
     @Test
-    void onlyTheClientOrAdminConfirmsAndOnlyAfterTheRider() {
-        stored(MerchantOrderStatus.PICKED_UP);
+    void riderAndStoreReportWhoIsNotThereAndPickingUpSettlesIt() {
+        stored(MerchantOrderStatus.READY_FOR_PICKUP);
         withRider(rider);
-        when(currentUser.get()).thenReturn(client);
-        assertEquals(409, assertThrows(ResponseStatusException.class, () -> service.confirmDelivered(50L)).getStatusCode().value());
-        order.setRiderDeliveredAt(com.wegotcha.backend.common.ManilaTime.now());
-        when(currentUser.get()).thenReturn(riderUser);
-        assertEquals(404, assertThrows(ResponseStatusException.class, () -> service.confirmDelivered(50L)).getStatusCode().value());
-        assertEquals(404, assertThrows(ResponseStatusException.class, () -> service.reportNotDelivered(50L)).getStatusCode().value());
-        when(currentUser.get()).thenReturn(User.builder().id(1L).role(Role.ADMIN).build());
-        assertEquals(MerchantOrderStatus.DELIVERED, service.confirmDelivered(50L).getStatus());
+        order.setRiderFeePaidAt(com.wegotcha.backend.common.ManilaTime.now());
+        assertEquals("STORE_NOT_THERE", service.reportNotThere(50L).getFlagReason());
+        when(currentUser.requireNonAdmin()).thenReturn(owner);
+        assertEquals("STORE_NOT_THERE", service.reportNotThere(50L).getFlagReason()); // the first report stands
+        when(currentUser.requireNonAdmin()).thenReturn(stranger);
+        assertEquals(404, assertThrows(ResponseStatusException.class, () -> service.reportNotThere(50L)).getStatusCode().value());
+        when(currentUser.requireNonAdmin()).thenReturn(riderUser);
+        assertNull(service.pickedUp(50L).getFlagReason());
+        assertEquals("CLIENT_NOT_THERE", service.reportNotThere(50L).getFlagReason());
     }
 
     @Test
-    void notReceivedGoesToAdminAndCanStillBeConfirmedLater() {
-        handedOver();
+    void closingBecauseTheClientWasNotThereNamesNoAmount() {
+        onTheWay();
+        order.setFlagReason("CLIENT_NOT_THERE");
+        when(currentUser.get()).thenReturn(User.builder().id(1L).role(Role.ADMIN).build());
+        assertEquals(MerchantOrderStatus.CANCELLED, service.closeUndelivered(50L).getStatus());
+        for (User to : List.of(client, owner, riderUser)) {
+            verify(notifications).notify(eq(to), any(), any(), eq("Order cancelled"),
+                eq("Admin closed order #50 because the client was not there. Admin will contact you about any payment."), anyString(), eq("order-cancelled:50"));
+        }
+        verifyFeeCharged(0);
+    }
+
+    @Test
+    void notReceivedGoesToAdminWhoCanStillMarkItDelivered() {
+        onTheWay();
         when(userRepo.findByRole(Role.ADMIN)).thenReturn(List.of(User.builder().id(1L).role(Role.ADMIN).build()));
         MerchantOrderDTO dto = service.reportNotDelivered(50L);
         assertEquals(MerchantOrderStatus.PICKED_UP, dto.getStatus());
@@ -508,6 +525,7 @@ class MerchantOrderServiceTest {
         verify(notifications).notify(argThat(u -> u != null && u.getId() == 1L), any(), any(), any(), any(), eq("/admin"), any());
         verifyFeeCharged(0);
 
+        when(currentUser.get()).thenReturn(User.builder().id(1L).role(Role.ADMIN).build());
         assertEquals(MerchantOrderStatus.DELIVERED, service.confirmDelivered(50L).getStatus());
         assertNull(order.getFlaggedAt());
         verifyFeeCharged(1);
@@ -515,7 +533,7 @@ class MerchantOrderServiceTest {
 
     @Test
     void adminClosesAnOrderThatNeverArrivedWithoutAFee() {
-        handedOver();
+        onTheWay();
         assertEquals(403, assertThrows(ResponseStatusException.class, () -> service.closeUndelivered(50L)).getStatusCode().value());
         when(currentUser.get()).thenReturn(User.builder().id(1L).role(Role.ADMIN).build());
         assertEquals(409, assertThrows(ResponseStatusException.class, () -> service.closeUndelivered(50L)).getStatusCode().value());
@@ -538,7 +556,7 @@ class MerchantOrderServiceTest {
     @Test
     void anUndeliveredCodOrderIsTheRidersLoss() {
         order.setServiceFee(46.0);
-        handedOver();
+        onTheWay();
         closedAsNeverArrived();
         verifyClosedAlert(client, "You don't need to pay.");
         verifyClosedAlert(owner, "Keep the ₱501.50 the rider paid you.");
@@ -551,7 +569,7 @@ class MerchantOrderServiceTest {
         order.setItemSubtotal(455.0);
         order.setPaymentMethod(RiderPaymentMethod.ONLINE_PAYMENT);
         order.setRiderFeePaidAt(com.wegotcha.backend.common.ManilaTime.now());
-        handedOver();
+        onTheWay();
         closedAsNeverArrived();
         verifyClosedAlert(client, "The store will return your ₱540.");
         verifyClosedAlert(owner, "Return ₱540 to the client. The rider must pay you ₱540.");
@@ -563,7 +581,7 @@ class MerchantOrderServiceTest {
         order.setServiceFee(46.0);
         order.setItemSubtotal(455.0);
         order.setPaymentMethod(RiderPaymentMethod.ONLINE_PAYMENT);
-        handedOver();
+        onTheWay();
         closedAsNeverArrived();
         verifyClosedAlert(owner, "Return ₱540 to the client. The rider must pay you ₱501.");
         verifyClosedAlert(riderUser, "Pay the store ₱501.");

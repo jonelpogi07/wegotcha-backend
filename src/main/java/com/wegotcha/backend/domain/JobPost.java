@@ -81,6 +81,9 @@ public class JobPost {
     private LocalDateTime appealDeadline;
     private Boolean gigCoinRefunded;
     private LocalDateTime refundedAt;
+    /** The hired gigster or provider entered the client's code: both were there, so no-show reports are closed. */
+    private LocalDateTime arrivedAt;
+
     /** The booked provider or gigster said no, which cancelled this direct booking. */
     private LocalDateTime declinedAt;
     @Builder.Default

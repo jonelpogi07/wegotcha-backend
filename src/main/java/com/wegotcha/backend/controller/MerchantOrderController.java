@@ -1,6 +1,7 @@
 package com.wegotcha.backend.controller;
 
 import com.wegotcha.backend.dto.*;
+import com.wegotcha.backend.service.ArrivalCodeService;
 import com.wegotcha.backend.service.MerchantOrderService;
 import com.wegotcha.backend.service.OrderRouteService;
 import jakarta.validation.Valid;
@@ -77,11 +78,12 @@ public class MerchantOrderController {
     @PostMapping("/{id}/ready")
     public MerchantOrderDTO ready(@PathVariable Long id) { return orderService.ready(id); }
 
+    /** Older apps only: pickup and delivery now go through /arrival-codes. */
     @PostMapping("/{id}/picked-up")
-    public MerchantOrderDTO pickedUp(@PathVariable Long id) { return orderService.pickedUp(id); }
+    public MerchantOrderDTO pickedUp(@PathVariable Long id) { throw ArrivalCodeService.codeRequired(); }
 
     @PostMapping("/{id}/delivered")
-    public MerchantOrderDTO delivered(@PathVariable Long id) { return orderService.delivered(id); }
+    public MerchantOrderDTO delivered(@PathVariable Long id) { throw ArrivalCodeService.codeRequired(); }
 
     @PostMapping("/{id}/confirm-delivered")
     public MerchantOrderDTO confirmDelivered(@PathVariable Long id) { return orderService.confirmDelivered(id); }
@@ -89,7 +91,11 @@ public class MerchantOrderController {
     @PostMapping("/{id}/not-delivered")
     public MerchantOrderDTO notDelivered(@PathVariable Long id) { return orderService.reportNotDelivered(id); }
 
-    /** Admin only: the client reported it and it really did not arrive. */
+    /** Rider or store: the other person is not there. Goes to the admin queue. */
+    @PostMapping("/{id}/not-there")
+    public MerchantOrderDTO notThere(@PathVariable Long id) { return orderService.reportNotThere(id); }
+
+    /** Admin only: ends an order someone reported. */
     @PostMapping("/{id}/close-undelivered")
     public MerchantOrderDTO closeUndelivered(@PathVariable Long id) { return orderService.closeUndelivered(id); }
 }

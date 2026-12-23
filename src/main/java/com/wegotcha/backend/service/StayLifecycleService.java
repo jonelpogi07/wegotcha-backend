@@ -26,6 +26,7 @@ public class StayLifecycleService {
     private final StayBookingRepository bookingRepo;
     private final ChatNotificationService chatNotifications;
     private final StayAutoCompleteStep completionStep;
+    private final com.wegotcha.backend.repository.ReportRepository reportRepo;
 
     /** One entry point for both sides: the guest cancels their booking, the owner cancels with a reason. */
     @Transactional
@@ -233,7 +234,28 @@ public class StayLifecycleService {
         chatNotifications.postStayNotice(booking, "The property marked this stay as a no-show.", booking.getGuest());
     }
 
-    /** Completes stays nobody closed 3 days after checkout, one transaction per stay. Returns how many it completed. */
+    /** The guest arrived and no host was there: the stay ends, the rooms free up and an admin gets the report. */
+    @Transactional
+    public void hostNoShow(User guest, Long bookingId) {
+        StayBooking booking = locked(bookingId);
+        if (!booking.getGuest().getId().equals(guest.getId())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (booking.getStatus() != StayStatus.CONFIRMED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "You can only report a missing host before check-in");
+        }
+        if (ManilaTime.today().isBefore(booking.getCheckIn())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The check-in date has not arrived");
+        }
+        cancelBooking(booking, guest, "The guest says the host was not there");
+        Property property = booking.getProperty();
+        reportRepo.save(Report.builder().reporter(guest).targetUser(property.getOwner())
+                .type(ReportType.LISTING_REPORT).targetKind("PROPERTY").targetId(property.getId())
+                .reason("OTHER").note("Guest says the host was not there for stay #" + booking.getId())
+                .status(ReportStatus.PENDING).reportedAt(ManilaTime.now()).build());
+        chatNotifications.postStayNotice(booking, "The guest reported that the host was not there. The stay is closed and admin was told.",
+                property.getOwner());
+    }
+
+    /** Closes stays nobody closed 3 days after checkout, one transaction per stay. Returns how many it completed. */
     @Scheduled(fixedDelay = 3_600_000)
     public int autoCompleteDue() {
         LocalDate cutoff = ManilaTime.today().minusDays(AUTO_COMPLETE_DAYS_AFTER_CHECKOUT);

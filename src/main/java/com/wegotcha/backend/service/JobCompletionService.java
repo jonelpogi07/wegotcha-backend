@@ -41,6 +41,9 @@ public class JobCompletionService {
         if (job.getStatus() != JobStatus.IN_PROGRESS) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a gig in progress can be completed");
         }
+        if (job.getArrivedAt() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Use the client's arrival code first, then complete the gig");
+        }
         job.setStatus(JobStatus.COMPLETED);
         job.setUpdatedAt(ManilaTime.now());
         jobRepo.save(job);

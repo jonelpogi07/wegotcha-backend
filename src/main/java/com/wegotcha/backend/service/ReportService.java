@@ -47,6 +47,17 @@ public class ReportService {
     private final ServiceProviderRepository serviceProviderRepo;
     private final PropertyRepository propertyRepo;
 
+    /** A no-show can be reported until the arrival code is used. Someone who cancels after accepting can always be reported. */
+    public static void requireNoShowReportable(JobPost job) {
+        if (job.getStatus() == JobStatus.CANCELLED && job.getAcceptedApplicationId() != null) return;
+        if (job.getArrivedAt() != null) {
+            throw new ResponseStatusException(CONFLICT, "The arrival code was used, so a no-show can't be reported");
+        }
+        if (job.getStatus() != JobStatus.IN_PROGRESS) {
+            throw new ResponseStatusException(CONFLICT, "You can only report a no-show on a gig that is in progress");
+        }
+    }
+
     @Transactional
     public ReportDTO createReport(User reporter, CreateReportRequest req) {
         JobPost job = jobRepo.findById(req.getJobId()).orElseThrow();
@@ -67,6 +78,7 @@ public class ReportService {
         if (job.getReportId() != null) {
             throw new ResponseStatusException(CONFLICT, "A report already exists for this gig");
         }
+        if (job.getArrivedAt() != null) requireNoShowReportable(job);
 
         Report r = Report.builder()
             .reporter(reporter)

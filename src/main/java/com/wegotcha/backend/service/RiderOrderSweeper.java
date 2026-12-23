@@ -19,7 +19,6 @@ public class RiderOrderSweeper {
         run("expireNoRider", rules::expireNoRider);
         run("widenRing", rules::widenRing);
         run("flagUnconfirmed", rules::flagUnconfirmed);
-        run("autoConfirmDelivered", rules::autoConfirmDelivered);
         run("flagStale", rules::flagStale);
         run("flagUnpaidRiderFees", rules::flagUnpaidRiderFees);
     }

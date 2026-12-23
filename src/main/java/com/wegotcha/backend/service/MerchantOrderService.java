@@ -293,6 +293,7 @@ public class MerchantOrderService {
             throw conflict("The store must hand you the delivery fee first");
         }
         move(o, PICKED_UP);
+        clearDispute(o);
         notifyClient(o, user, "Order on the way", "Your rider picked up your order from " + merchantName(o) + ".",
                 "order-picked-up:" + id);
         notifyMerchant(o, user, "Order picked up", "Order #" + id + " picked up. The rider is on the way to the client.",
@@ -304,23 +305,15 @@ public class MerchantOrderService {
     public MerchantOrderDTO delivered(Long id) {
         User user = currentUser.requireNonAdmin();
         MerchantOrder o = lockRiderOrder(id, user);
-        OrderTransitions.require(OrderTransitions.MERCHANT, o.getStatus(), DELIVERED);
-        if (o.getRiderDeliveredAt() == null) {
-            o.setRiderDeliveredAt(ManilaTime.now());
-            notifyClient(o, user, "Did you get your order?",
-                    "Your rider says your order from " + merchantName(o) + " was delivered. Open it to confirm.",
-                    "order-handed-over:" + id);
-        }
+        finishDelivery(o, user);
         return toDto(orderRepo.save(o), user);
     }
 
     private void finishDelivery(MerchantOrder o, User actor) {
         move(o, DELIVERED);
+        o.setRiderDeliveredAt(ManilaTime.now());
         o.setDeliveredAt(o.getRiderDeliveredAt());
-        if (CLIENT_NOT_RECEIVED.equals(o.getFlagReason())) {
-            o.setFlaggedAt(null);
-            o.setFlagReason(null);
-        }
+        clearDispute(o);
         chargeMerchantFee(o);
         String key = "order-delivered:" + o.getId();
         notifyClient(o, actor, "Order delivered", "Your order from " + merchantName(o) + " was delivered.", key);
@@ -328,23 +321,12 @@ public class MerchantOrderService {
         notifyRider(o, actor, "Delivery confirmed", "Order #" + o.getId() + " is complete.", key);
     }
 
-    /** The rider says it was handed over. Only the order's client or an admin may answer; anyone else sees no order. */
-    private MerchantOrder lockHandedOver(Long id, User caller) {
-        MerchantOrder o = lock(id);
-        if (caller.getRole() != Role.ADMIN && !o.getClient().getId().equals(caller.getId())) throw notFound();
-        return o;
-    }
-
-    private static void requireHandedOver(MerchantOrder o) {
-        if (o.getStatus() != PICKED_UP || o.getRiderDeliveredAt() == null) throw conflict("The rider has not delivered this order yet");
-    }
-
+    /** Admin settling a report: it did arrive. Everyone else needs the client's code. */
     @Transactional
     public MerchantOrderDTO confirmDelivered(Long id) {
-        User caller = currentUser.get();
-        MerchantOrder o = lockHandedOver(id, caller);
+        User caller = requireAdmin();
+        MerchantOrder o = lock(id);
         if (o.getStatus() == DELIVERED) return toDto(o, caller);
-        requireHandedOver(o);
         finishDelivery(o, caller);
         return toDto(orderRepo.save(o), caller);
     }
@@ -352,8 +334,9 @@ public class MerchantOrderService {
     @Transactional
     public MerchantOrderDTO reportNotDelivered(Long id) {
         User caller = currentUser.get();
-        MerchantOrder o = lockHandedOver(id, caller);
-        requireHandedOver(o);
+        MerchantOrder o = lock(id);
+        if (!o.getClient().getId().equals(caller.getId())) throw notFound();
+        if (o.getStatus() != PICKED_UP) throw conflict("You can only report an order that is on the way");
         if (!CLIENT_NOT_RECEIVED.equals(o.getFlagReason())) {
             o.setFlaggedAt(ManilaTime.now());
             o.setFlagReason(CLIENT_NOT_RECEIVED);
@@ -367,17 +350,50 @@ public class MerchantOrderService {
         return toDto(orderRepo.save(o), caller);
     }
 
+    /** The rider or the store says the other person is not there, or will not show their code. */
+    @Transactional
+    public MerchantOrderDTO reportNotThere(Long id) {
+        User caller = currentUser.requireNonAdmin();
+        MerchantOrder o = lock(id);
+        boolean isRider = o.getRider() != null && o.getRider().getUser().getId().equals(caller.getId());
+        if (!isRider && !owner(o).getId().equals(caller.getId())) throw notFound();
+        String reason;
+        if (o.getStatus() == READY_FOR_PICKUP) reason = isRider ? STORE_NOT_THERE : RIDER_NOT_THERE;
+        else if (o.getStatus() == PICKED_UP && isRider) reason = CLIENT_NOT_THERE;
+        else throw conflict("You can't report this right now");
+        if (!disputed(o)) { // the first report stands until it is settled
+            o.setFlaggedAt(ManilaTime.now());
+            o.setFlagReason(reason);
+            String key = "order-not-there:" + id + ":" + reason;
+            String body = "Order #" + id + ": the " + absent(reason) + " was reported as not there. Admin was told.";
+            notifyClient(o, caller, "Order problem", body, key);
+            notifyMerchant(o, caller, "Order problem", body, key);
+            notifyRider(o, caller, "Order problem", body, key);
+            notifyAdmins(NotificationType.ORDER, "Order problem", body, key);
+        }
+        return toDto(orderRepo.save(o), caller);
+    }
+
     @Transactional
     public MerchantOrderDTO closeUndelivered(Long id) {
-        User admin = currentUser.get();
-        if (admin.getRole() != Role.ADMIN) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only admin can do this");
+        User admin = requireAdmin();
         MerchantOrder o = lock(id);
-        requireHandedOver(o);
-        if (!CLIENT_NOT_RECEIVED.equals(o.getFlagReason())) throw conflict("The client has not reported this order");
+        if ((o.getStatus() != PICKED_UP && o.getStatus() != READY_FOR_PICKUP) || !disputed(o)) {
+            throw conflict("Nobody has reported this order");
+        }
+        String reason = o.getFlagReason();
         // Not in OrderTransitions: only an admin settling a dispute may cancel an order that was picked up.
         o.setStatus(CANCELLED);
         o.setStatusChangedAt(ManilaTime.now());
         String key = "order-cancelled:" + id;
+        if (!CLIENT_NOT_RECEIVED.equals(reason)) {
+            // Who pays when somebody is not there is the admin's call, so these alerts name no amount.
+            String closed = "Admin closed order #" + id + " because the " + absent(reason) + " was not there. Admin will contact you about any payment.";
+            notifyClient(o, admin, "Order cancelled", closed, key);
+            notifyMerchant(o, admin, "Order cancelled", closed, key);
+            notifyRider(o, admin, "Order cancelled", closed, key);
+            return toDto(orderRepo.save(o), admin);
+        }
         String body = "Admin closed order #" + id + " because it did not arrive. ";
         // The rider had the order last, so the rider takes the loss. The app holds no cash: it can only say who pays whom.
         double toStore = (o.getItemSubtotal() == null ? 0 : o.getItemSubtotal()) + (o.getServiceFee() == null ? 0 : o.getServiceFee());
@@ -394,12 +410,6 @@ public class MerchantOrderService {
             notifyRider(o, admin, "Order cancelled", body + "Pay the store " + repay + ".", key);
         }
         return toDto(orderRepo.save(o), admin);
-    }
-
-    /** A client who never answers must not hold the order open: called by the sweep, inside its transaction. */
-    void autoConfirm(MerchantOrder o) {
-        finishDelivery(o, null);
-        orderRepo.save(o);
     }
 
     private void chargeMerchantFee(MerchantOrder o) {
@@ -580,6 +590,29 @@ public class MerchantOrderService {
     // ---- helpers ----
 
     static final String CLIENT_NOT_RECEIVED = "CLIENT_NOT_RECEIVED";
+    static final String CLIENT_NOT_THERE = "CLIENT_NOT_THERE";
+    static final String STORE_NOT_THERE = "STORE_NOT_THERE";
+    static final String RIDER_NOT_THERE = "RIDER_NOT_THERE";
+    /** Reports a person made and an admin must settle. The stale sweep must not overwrite them. */
+    static final Set<String> DISPUTES = Set.of(CLIENT_NOT_RECEIVED, CLIENT_NOT_THERE, STORE_NOT_THERE, RIDER_NOT_THERE);
+
+    static boolean disputed(MerchantOrder o) { return o.getFlagReason() != null && DISPUTES.contains(o.getFlagReason()); }
+
+    private static String absent(String reason) {
+        return switch (reason) { case CLIENT_NOT_THERE -> "client"; case STORE_NOT_THERE -> "store"; default -> "rider"; };
+    }
+
+    private static void clearDispute(MerchantOrder o) {
+        if (!disputed(o)) return;
+        o.setFlaggedAt(null);
+        o.setFlagReason(null);
+    }
+
+    private User requireAdmin() {
+        User caller = currentUser.get();
+        if (caller.getRole() != Role.ADMIN) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only admin can do this");
+        return caller;
+    }
 
     static final Set<MerchantOrderStatus> ACTIVE_WITH_RIDER = EnumSet.of(PENDING_PAYMENT, PREPARING, READY_FOR_PICKUP, PICKED_UP);
 

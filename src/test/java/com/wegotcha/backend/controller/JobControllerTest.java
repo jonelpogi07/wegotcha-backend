@@ -933,6 +933,7 @@ class JobControllerTest {
     void completeInProgressGigWorks() {
         User poster = User.builder().id(21L).build();
         JobPost job = gigWithStatus(poster, JobStatus.IN_PROGRESS);
+        job.setArrivedAt(com.wegotcha.backend.common.ManilaTime.now());
         stateController(job, poster).complete(9L);
         assertEquals(JobStatus.COMPLETED, job.getStatus());
     }
@@ -942,6 +943,7 @@ class JobControllerTest {
         // respond-invitation accept hires the provider, which leaves a direct booking IN_PROGRESS.
         User poster = User.builder().id(21L).build();
         JobPost job = gigWithStatus(poster, JobStatus.IN_PROGRESS);
+        job.setArrivedAt(com.wegotcha.backend.common.ManilaTime.now());
         job.setSourceType(com.wegotcha.backend.domain.GigSourceType.SERVICE);
         job.setVisibility(com.wegotcha.backend.domain.GigVisibility.DIRECT);
         job.setTargetProviderId(12L);

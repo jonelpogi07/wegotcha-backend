@@ -88,7 +88,7 @@ class RiderOrderTimeoutServiceTest {
         for (Class<?> repo : List.of(MerchantOrderRepository.class)) {
             String q = repo.getMethod("flagStale", LocalDateTime.class, LocalDateTime.class, String.class)
                 .getAnnotation(org.springframework.data.jpa.repository.Query.class).value();
-            assertTrue(q.contains("(o.flagReason IS NULL OR o.flagReason <> :reason)"), q);
+            assertTrue(q.contains("(o.flagReason IS NULL OR o.flagReason NOT IN (:reason,"), q);
             assertFalse(q.contains("flaggedAt IS NULL"), q);
         }
     }
@@ -168,20 +168,5 @@ class RiderOrderTimeoutServiceTest {
         verify(merchantRepo, never()).save(any());
         verifyNoInteractions(dispatch, notifications);
         verify(merchantRepo, times(2)).flagStale(any(), any(), eq("RIDER_STALE"));
-    }
-
-    @Test
-    void unansweredDeliveriesAreConfirmedAfterADayButDisputedOnesAreLeftForAdmin() {
-        MerchantOrder quiet = MerchantOrder.builder().id(60L).build();
-        MerchantOrder disputed = MerchantOrder.builder().id(61L).flagReason("CLIENT_NOT_RECEIVED").build();
-        org.mockito.ArgumentCaptor<LocalDateTime> cutoff = org.mockito.ArgumentCaptor.forClass(LocalDateTime.class);
-        when(merchantRepo.findByStatusAndRiderDeliveredAtBefore(eq(MerchantOrderStatus.PICKED_UP), cutoff.capture()))
-            .thenReturn(List.of(quiet, disputed));
-
-        assertEquals(1, service.autoConfirmDelivered());
-
-        assertNear(ManilaTime.now().minusHours(24), cutoff.getValue());
-        verify(merchantOrders).autoConfirm(quiet);
-        verify(merchantOrders, never()).autoConfirm(disputed);
     }
 }

@@ -618,11 +618,7 @@ public class JobController {
         }
         // A gigster who withdraws after being accepted cancels the job; that is exactly the case
         // the client must be able to report, so allow CANCELLED once someone was accepted.
-        boolean withdrawnAfterAccept = j.getStatus() == JobStatus.CANCELLED && j.getAcceptedApplicationId() != null;
-        if (!withdrawnAfterAccept && j.getStatus() != JobStatus.IN_PROGRESS && j.getStatus() != JobStatus.COMPLETED) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.CONFLICT, "You can only report a no-show on a gig that is in progress or completed");
-        }
+        com.wegotcha.backend.service.ReportService.requireNoShowReportable(j);
         if (j.getReportId() != null) {
             throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.CONFLICT, "A report already exists for this gig");
@@ -637,7 +633,7 @@ public class JobController {
             .application(j.getAcceptedApplicationId() != null 
                 ? applicationRepo.findById(j.getAcceptedApplicationId()).orElse(null)
                 : null)
-            .reason("No-show reported by client")
+            .reason(j.getArrivedAt() != null ? "Cancelled after arriving, reported by client" : "No-show reported by client")
             .status(ReportStatus.PENDING)
             .reportedAt(ManilaTime.now())
             .appealDeadline(ManilaTime.now().plusHours(24))
@@ -859,7 +855,7 @@ public class JobController {
             .visibility(j.getVisibility() != null ? j.getVisibility() : GigVisibility.PUBLIC)
             .targetProviderId(j.getTargetProviderId())
             .targetGigsterId(j.getTargetGigsterId())
-            .declinedAt(j.getDeclinedAt())
+            .declinedAt(j.getDeclinedAt()).arrivedAt(j.getArrivedAt())
             .orderItems(j.getOrderItems() != null ? j.getOrderItems() : List.of())
             .itemSubtotal(j.getItemSubtotal() != null ? j.getItemSubtotal() : 0.0)
             .serviceFee(j.getServiceFee() != null ? j.getServiceFee() : 0.0)
