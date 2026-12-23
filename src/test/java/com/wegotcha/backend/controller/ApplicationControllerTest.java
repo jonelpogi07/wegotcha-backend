@@ -191,7 +191,7 @@ class ApplicationControllerTest {
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
             () -> f.controller.respondInvitation(45L, Map.of("response", "accept")));
 
-        assertEquals("A 25 GigCoin system fee is charged when this gig is completed. You have 17, which is not enough to pay it. Top up, then accept.", e.getReason());
+        assertEquals("A 25 GigCoin system fee is charged when this gig is completed. You have 17, which is not enough to pay it.", e.getReason());
         assertEquals(ApplicationStatus.OFFERED, f.application.getStatus());
         assertEquals(JobStatus.OPEN, f.job.getStatus());
     }
@@ -205,7 +205,7 @@ class ApplicationControllerTest {
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
             () -> f.controller.respondInvitation(45L, Map.of("response", "accept")));
 
-        assertEquals("A 25 GigCoin system fee is charged when each gig is completed. With your other open gigs you need 50, and you have 49. Top up, then accept.", e.getReason());
+        assertEquals("A 25 GigCoin system fee is charged when each gig is completed. With your other open gigs you need 50, and you have 49.", e.getReason());
         gigster.setGigCoins(50);
         f.controller.respondInvitation(45L, Map.of("response", "accept"));
         assertEquals(JobStatus.IN_PROGRESS, f.job.getStatus());

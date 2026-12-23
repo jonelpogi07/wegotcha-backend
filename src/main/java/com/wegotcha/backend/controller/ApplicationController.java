@@ -283,9 +283,9 @@ public class ApplicationController {
         }
         throw conflict(required == fee
                 ? "A " + fee + " GigCoin system fee is charged when this gig is completed. You have " + balance
-                        + ", which is not enough to pay it. Top up, then accept."
+                        + ", which is not enough to pay it."
                 : "A " + fee + " GigCoin system fee is charged when each gig is completed. With your other open gigs you need "
-                        + required + ", and you have " + balance + ". Top up, then accept.");
+                        + required + ", and you have " + balance + ".");
     }
 
     /**
