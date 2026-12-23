@@ -7,6 +7,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @Entity
+@EntityListeners(com.wegotcha.backend.service.AdminAlerts.class)
 @Table(name = "appeals", indexes = {
         @Index(name = "idx_appeal_report", columnList = "report_id"),
         @Index(name = "idx_appeal_appellant", columnList = "appellant_id"),

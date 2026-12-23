@@ -6,6 +6,7 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 @Entity
+@EntityListeners(com.wegotcha.backend.service.AdminAlerts.class)
 @Table(name = "reports", indexes = {
         @Index(name = "idx_report_reporter", columnList = "reporter_id"),
         @Index(name = "idx_report_target", columnList = "target_user_id"),

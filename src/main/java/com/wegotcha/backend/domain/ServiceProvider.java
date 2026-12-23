@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
+@EntityListeners(com.wegotcha.backend.service.AdminAlerts.class)
 @Table(name = "service_providers", indexes = {
         @Index(name = "idx_sp_owner", columnList = "owner_id"),
         @Index(name = "idx_sp_barangay_city", columnList = "barangay,city"),

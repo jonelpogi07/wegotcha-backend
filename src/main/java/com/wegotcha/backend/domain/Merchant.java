@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 @Entity
+@EntityListeners(com.wegotcha.backend.service.AdminAlerts.class)
 @Table(name = "merchants", indexes = {
         @Index(name = "idx_merchant_owner", columnList = "owner_id"),
         @Index(name = "idx_merchant_barangay_city", columnList = "barangay,city"),

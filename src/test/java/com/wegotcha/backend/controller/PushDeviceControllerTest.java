@@ -159,6 +159,21 @@ class PushDeviceControllerTest {
     }
 
     @Test
+    void adminCanTurnOnWebsiteAlerts() {
+        User admin = User.builder().id(7L).role(Role.ADMIN).build();
+        when(currentUser.get()).thenReturn(admin);
+        when(currentUser.requireNonAdmin()).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "no"));
+
+        when(pushService.getPublicKey()).thenReturn("key");
+        assertEquals("key", assertDoesNotThrow(controller::publicKey).get("publicKey"));
+        // Past the sign-in check, a made-up address is refused as such.
+        ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> controller.subscribe(
+                new PushController.SubscribeRequest("https://example.test/x", new PushController.Keys("a", "b"))));
+        assertEquals(HttpStatus.BAD_REQUEST, e.getStatusCode());
+        assertEquals(204, controller.unsubscribe(new PushController.UnsubscribeRequest("https://example.test/x")).getStatusCode().value());
+    }
+
+    @Test
     void twoRegistrationsAtOnceBothSucceed() {
         DevicePushToken winner = DevicePushToken.builder().id(1L).user(User.builder().id(1L).build()).token(VALID_TOKEN).build();
         when(tokens.findByToken(VALID_TOKEN)).thenReturn(Optional.empty(), Optional.of(winner));

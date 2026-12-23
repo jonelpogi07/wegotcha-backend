@@ -46,13 +46,13 @@ public class PushController {
 
     @GetMapping("/public-key")
     public Map<String, String> publicKey() {
-        currentUser.requireNonAdmin();
+        currentUser.get();
         return Map.of("publicKey", pushService.getPublicKey());
     }
 
     @PostMapping("/subscribe")
     public ResponseEntity<Void> subscribe(@Valid @RequestBody SubscribeRequest req) {
-        User user = currentUser.requireNonAdmin();
+        User user = currentUser.get();
         if (!PushEndpointValidator.isValid(req.endpoint())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported push endpoint");
         }
@@ -67,7 +67,7 @@ public class PushController {
 
     @DeleteMapping("/subscribe")
     public ResponseEntity<Void> unsubscribe(@Valid @RequestBody UnsubscribeRequest req) {
-        User user = currentUser.requireNonAdmin();
+        User user = currentUser.get();
         repository.findByEndpoint(req.endpoint())
                 .filter(s -> s.getUser().getId().equals(user.getId()))
                 .ifPresent(repository::delete);

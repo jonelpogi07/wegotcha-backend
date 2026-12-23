@@ -7,6 +7,7 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 @Entity
+@EntityListeners(com.wegotcha.backend.service.AdminAlerts.class)
 @Table(name = "partner_riders", indexes = {
         @Index(name = "idx_partner_rider_status", columnList = "status")
 }, uniqueConstraints = @UniqueConstraint(name = "uk_partner_rider_user", columnNames = "user_id"))

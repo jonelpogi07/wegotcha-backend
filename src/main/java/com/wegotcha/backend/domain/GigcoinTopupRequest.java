@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @Entity
+@EntityListeners(com.wegotcha.backend.service.AdminAlerts.class)
 @Table(name = "gigcoin_topup_requests", indexes = {
     @Index(name = "idx_topup_requests_user", columnList = "user_id, created_at DESC"),
     @Index(name = "idx_topup_requests_status", columnList = "status"),
