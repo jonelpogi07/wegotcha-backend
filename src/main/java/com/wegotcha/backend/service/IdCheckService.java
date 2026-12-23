@@ -129,6 +129,8 @@ public class IdCheckService {
         IdCheck c = pending(id);
         User user = users.findByIdForUpdate(c.getUser().getId()).orElseThrow();
         if (Boolean.FALSE.equals(user.getEnabled())) throw conflict("This account is suspended or deleted");
+        if (!Boolean.TRUE.equals(user.getPhoneVerified()))
+            throw conflict("Their phone number is not verified yet. Send their code in the Phones tab first.");
         if (!personCode(user, c.getBirthDate()).equals(c.getPersonCode()))
             throw conflict("They changed their name after sending this. Reject it and ask them to send it again.");
         if (checks.usedOnAnotherAccount(c.getIdCode(), user.getId()))

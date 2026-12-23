@@ -835,7 +835,7 @@ public class JobController {
         UserSummaryDTO poster = UserSummaryDTO.builder().id(j.getPoster().getId())
             .fullName((first + " " + last).trim())
             .avatarUrl(j.getPoster().getProfileImage()).barangay(j.getPoster().getBarangay()).city(j.getPoster().getCity())
-            .phoneVerified(false)
+            .phoneVerified(Boolean.TRUE.equals(j.getPoster().getPhoneVerified()))
             .ratingAverage(j.getPoster().getRatingAverage() != null ? j.getPoster().getRatingAverage() : 0.0)
             .ratingCount(j.getPoster().getRatingCount() != null ? j.getPoster().getRatingCount() : 0)
             .completedGigs(0).build();

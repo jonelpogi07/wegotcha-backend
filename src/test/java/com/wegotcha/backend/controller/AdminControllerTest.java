@@ -256,7 +256,7 @@ class AdminControllerTest {
             notifications,
             mock(com.wegotcha.backend.repository.PartnerRiderRepository.class)
         ,
-            mock(com.wegotcha.backend.repository.IdCheckRepository.class));
+            mock(com.wegotcha.backend.repository.IdCheckRepository.class), mock(com.wegotcha.backend.repository.PhoneCodeRepository.class));
     }
 
     @Test

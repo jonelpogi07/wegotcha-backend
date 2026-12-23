@@ -67,6 +67,7 @@ public class AdminController {
     private final com.wegotcha.backend.service.NotificationService notifications;
     private final com.wegotcha.backend.repository.PartnerRiderRepository partnerRiderRepo;
     private final IdCheckRepository idCheckRepo;
+    private final com.wegotcha.backend.repository.PhoneCodeRepository phoneCodeRepo;
 
     @GetMapping("/settings")
     @PreAuthorize("hasRole('ADMIN')")
@@ -230,6 +231,7 @@ public class AdminController {
             .totalCompletedGigValuePhp(completedValue != null ? completedValue : 0.0)
             .openReportsCount(reportRepo.countByStatus(ReportStatus.PENDING))
             .pendingAppealsCount(appealRepo.countByStatus(AppealStatus.PENDING))
+            .pendingPhoneChecks(phoneCodeRepo.countToSend())
             .pendingIdChecks(idCheckRepo.countByStatus(IdCheckStatus.PENDING))
             .topBarangays(buildTopBarangays())
             .build();

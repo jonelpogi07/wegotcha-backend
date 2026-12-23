@@ -55,6 +55,7 @@ public class AdminOverviewDTO {
     private Long openReportsCount;
     private Long pendingAppealsCount;
     private Long pendingIdChecks;
+    private Long pendingPhoneChecks;
 
     // Geography
     private List<BarangayStatsDTO> topBarangays;

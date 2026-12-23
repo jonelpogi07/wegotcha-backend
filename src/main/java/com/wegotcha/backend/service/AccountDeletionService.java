@@ -96,6 +96,7 @@ public class AccountDeletionService {
         u.setFirstName(DELETED_DISPLAY_FIRST);
         u.setLastName(DELETED_DISPLAY_LAST);
         u.setPhone(null);
+        u.setPhoneVerified(false);
         u.setBarangay(null);
         u.setCity(null);
         u.setHomeLat(null);

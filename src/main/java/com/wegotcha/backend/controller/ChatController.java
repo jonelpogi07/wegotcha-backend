@@ -117,7 +117,7 @@ public class ChatController {
         ou.setAvatarUrl(other.getProfileImage());
         ou.setBarangay(other.getBarangay());
         ou.setCity(other.getCity());
-        ou.setPhoneVerified(false);
+        ou.setPhoneVerified(Boolean.TRUE.equals(other.getPhoneVerified()));
         ou.setRatingAverage(other.getRatingAverage() != null ? other.getRatingAverage() : 0.0);
         ou.setRatingCount(other.getRatingCount() != null ? other.getRatingCount() : 0);
         ou.setCompletedGigs(0);

@@ -31,7 +31,7 @@ class IdCheckServiceTest {
     private final IdCheckService service = service("test-key");
     private final MockMultipartFile idPhoto = new MockMultipartFile("idPhoto", new byte[]{1});
     private final MockMultipartFile selfie = new MockMultipartFile("selfie", new byte[]{2});
-    private final User juan = User.builder().id(1L).firstName("Juan").lastName("Dela Peña").build();
+    private final User juan = User.builder().id(1L).firstName("Juan").lastName("Dela Peña").phoneVerified(true).build();
     private final User admin = User.builder().id(99L).role(Role.ADMIN).build();
 
     private IdCheckService service(String key) {
@@ -206,5 +206,13 @@ class IdCheckServiceTest {
         assertNull(waiting.getIdNumber());
         assertNull(waiting.getPersonCode());
         assertEquals("x", waiting.getIdPhoto()); // still needed by the sweep
+    }
+
+    @Test
+    void anIdIsNotApprovedBeforeThePhoneNumberIsVerified() {
+        IdCheck c = submitted(juan, "N01-12-345678", ADULT);
+        juan.setPhoneVerified(null);
+        refused(409, "phone number is not verified", () -> service.approve(7L));
+        assertEquals(IdCheckStatus.PENDING, c.getStatus());
     }
 }

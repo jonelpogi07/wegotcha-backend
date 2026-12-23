@@ -312,7 +312,7 @@ public class ReviewController {
                 .avatarUrl(reviewer.getProfileImage())
                 .barangay(reviewer.getBarangay())
                 .city(reviewer.getCity())
-                .phoneVerified(false)
+                .phoneVerified(Boolean.TRUE.equals(reviewer.getPhoneVerified()))
                 .ratingAverage(0.0)
                 .ratingCount(0)
                 .completedGigs(0)
