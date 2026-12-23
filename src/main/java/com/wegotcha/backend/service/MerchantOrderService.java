@@ -294,7 +294,8 @@ public class MerchantOrderService {
         }
         move(o, PICKED_UP);
         clearDispute(o);
-        notifyClient(o, user, "Order on the way", "Your rider picked up your order from " + merchantName(o) + ".",
+        notifyClient(o, user, "Order on the way", "Your rider picked up your order from " + merchantName(o)
+                        + ". When you get it, open the order and tap Show delivery code.",
                 "order-picked-up:" + id);
         notifyMerchant(o, user, "Order picked up", "Order #" + id + " picked up. The rider is on the way to the client.",
                 "order-picked-up:" + id);

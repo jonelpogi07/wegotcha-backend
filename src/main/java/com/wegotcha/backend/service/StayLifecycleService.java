@@ -80,7 +80,7 @@ public class StayLifecycleService {
         booking.setStatus(StayStatus.CONFIRMED);
         booking.setUpdatedAt(ManilaTime.now());
         bookingRepo.save(booking);
-        chatNotifications.postStayNotice(booking, "The property confirmed your stay.", booking.getGuest());
+        chatNotifications.postStayNotice(booking, "The property confirmed your stay. On check-in day, open My stays and show your check-in code.", booking.getGuest());
     }
 
     /**
@@ -104,7 +104,7 @@ public class StayLifecycleService {
         booking.setUpdatedAt(ManilaTime.now());
         bookingRepo.save(booking);
         StayBooking b = booking;
-        chatNotifications.postStayNotice(b, "The price of " + b.getTotalPrice() + " was agreed and the stay is confirmed.",
+        chatNotifications.postStayNotice(b, "The price of " + b.getTotalPrice() + " was agreed and the stay is confirmed. On check-in day, the guest shows a check-in code from My stays.",
                 role == StayCounterParty.OWNER ? b.getGuest() : b.getProperty().getOwner());
     }
 

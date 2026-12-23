@@ -116,6 +116,21 @@ class ArrivalCodeServiceTest {
     }
 
     @Test
+    void aCodeNobodyOpenedYetSaysWhoOpensItAndCountsNoTry() {
+        order.setStatus(MerchantOrderStatus.PICKED_UP);
+        when(codes.findForUpdate(any(), any())).thenReturn(Optional.empty());
+        as(worker);
+        refused(409, "Ask the client to open this gig and tap Show arrival code", () -> service.check(GIG, 70L, "0427"));
+        refused(409, "not the store's pickup PIN", () -> service.check(DELIVERY, 50L, "0427"));
+        refused(409, "Show delivery code", () -> service.check(DELIVERY, 50L, "0427"));
+        order.setStatus(MerchantOrderStatus.READY_FOR_PICKUP);
+        refused(409, "Ask the store to open this order and tap Show pickup code", () -> service.check(PICKUP, 50L, "0427"));
+        as(store);
+        refused(409, "Ask the guest to open this stay and tap Show check-in code", () -> service.check(STAY, 12L, "0427"));
+        verify(codes, never()).save(any());
+    }
+
+    @Test
     void aWrongPinIsSavedEvenThoughItIsRefused() throws Exception {
         Transactional tx = ArrivalCodeService.class.getMethod("check", ArrivalCode.Kind.class, Long.class, String.class)
             .getAnnotation(Transactional.class);

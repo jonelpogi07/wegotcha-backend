@@ -81,7 +81,7 @@ public class ArrivalCodeService {
         if (!same(caller, m.enters())) throw notFound(); // before counting, so a stranger cannot lock the code
         if (!m.open()) throw conflict("This code was already used or is not ready yet");
         ArrivalCode code = codes.findForUpdate(kind, id)
-                .orElseThrow(() -> conflict("Ask the other person to open their code first"));
+                .orElseThrow(() -> conflict(notOpenedYet(kind)));
         var now = ManilaTime.now();
         if (code.getLockedUntil() != null && now.isBefore(code.getLockedUntil())) {
             throw conflict("Too many wrong PINs. Try again in " + (ChronoUnit.MINUTES.between(now, code.getLockedUntil()) + 1) + " min.");
@@ -114,6 +114,15 @@ public class ArrivalCodeService {
         notifications.notify(j.getPoster(), hired(j), NotificationType.GIG, "Arrival confirmed",
                 "Your code for \"" + j.getTitle() + "\" was used. Mark the gig as completed when the work is done.",
                 "/jobs/" + jobId, "arrived:" + jobId);
+    }
+
+    private static String notOpenedYet(ArrivalCode.Kind kind) {
+        return switch (kind) {
+            case GIG -> "Ask the client to open this gig and tap Show arrival code.";
+            case PICKUP -> "Ask the store to open this order and tap Show pickup code.";
+            case DELIVERY -> "Ask the client to open this order and tap Show delivery code. It is a new PIN, not the store's pickup PIN.";
+            case STAY -> "Ask the guest to open this stay and tap Show check-in code.";
+        };
     }
 
     private static boolean same(User a, User b) { return b != null && a.getId().equals(b.getId()); }

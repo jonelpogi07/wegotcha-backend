@@ -344,7 +344,7 @@ class StayLifecycleServiceTest {
         service.confirm(owner, 12L);
 
         assertEquals(StayStatus.CONFIRMED, booking.getStatus());
-        verify(chat).postStayNotice(eq(booking), contains("confirmed"), eq(guest));
+        verify(chat).postStayNotice(eq(booking), contains("check-in code"), eq(guest));
     }
 
     @Test

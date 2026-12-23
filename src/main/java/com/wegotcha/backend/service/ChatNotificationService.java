@@ -24,6 +24,9 @@ import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 @Service
 @RequiredArgsConstructor
 public class ChatNotificationService {
+    /** Said to the client when somebody is hired; an accepted invitation is not a hire yet. */
+    private static final String SHOW_CODE = " When they arrive, open the gig and show your arrival code.";
+
     /** Gig-level system threads for the poster use ids at or below -GIG_THREAD_BASE; report threads use -reportId. */
     public static final long GIG_THREAD_BASE = 1_000_000_000L;
     /** Stay threads sit below the gig range; report threads stay above it. */
@@ -237,7 +240,7 @@ public class ChatNotificationService {
         data.put("gigsterName", gigsterName);
         saveMarker(threadId, "Accepted", data);
         notifications.notify(poster(job), gigster, NotificationType.OFFER, what.substring(0, 1).toUpperCase() + what.substring(1) + " accepted",
-            gigsterName + " accepted your " + what + " for \"" + jobTitle(job) + "\".", "/messages/" + threadId, eventKey);
+            gigsterName + " accepted your " + what + " for \"" + jobTitle(job) + "\"." + ("invitation".equals(what) ? "" : SHOW_CODE), "/messages/" + threadId, eventKey);
     }
 
     /** A new price is on the table: tells the other side it is their turn. */
@@ -287,7 +290,7 @@ public class ChatNotificationService {
         saveMarker(threadId, priced("Accepted at ", application.getQuoteAmount(), "Accepted"), data);
         notifications.notify(poster(job), application.getApplicant(), NotificationType.OFFER, "Counteroffer accepted",
             fullName(application.getApplicant()) + " accepted your counteroffer of " + peso(application.getQuoteAmount())
-                + " for \"" + jobTitle(job) + "\". The gig is now in progress.",
+                + " for \"" + jobTitle(job) + "\"." + SHOW_CODE,
             "/messages/" + threadId, eventKey);
     }
 

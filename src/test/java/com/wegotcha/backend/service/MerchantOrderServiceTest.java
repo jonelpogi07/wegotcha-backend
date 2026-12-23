@@ -498,6 +498,7 @@ class MerchantOrderServiceTest {
         assertEquals(404, assertThrows(ResponseStatusException.class, () -> service.reportNotThere(50L)).getStatusCode().value());
         when(currentUser.requireNonAdmin()).thenReturn(riderUser);
         assertNull(service.pickedUp(50L).getFlagReason());
+        verify(notifications).notify(eq(order.getClient()), any(), any(), eq("Order on the way"), contains("Show delivery code"), eq("/orders/50"), any());
         assertEquals("CLIENT_NOT_THERE", service.reportNotThere(50L).getFlagReason());
     }
 

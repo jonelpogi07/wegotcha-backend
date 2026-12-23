@@ -117,7 +117,7 @@ class ChatNotificationServiceTest {
         verify(repository).save(saved.capture());
         assertEquals("Accepted", saved.getValue().getBody());
         verify(notifications, times(2)).notify(eq(poster), eq(gigster), eq(NotificationType.OFFER), anyString(),
-            eq("Kai Santos accepted your offer for \"Garden cleanup\"."), eq("/messages/45"), eq("offer-accepted:45"));
+            eq("Kai Santos accepted your offer for \"Garden cleanup\". When they arrive, open the gig and show your arrival code."), eq("/messages/45"), eq("offer-accepted:45"));
     }
 
     @Test
@@ -197,7 +197,7 @@ class ChatNotificationServiceTest {
         service.postBookingAcceptedNotice(application);
         service.postBookingDeclinedNotice(application, 25);
         verify(notifications).notify(eq(poster), eq(gigster), eq(NotificationType.OFFER), eq("Booking accepted"),
-            eq("Kai Santos accepted your booking for \"Garden cleanup\"."), eq("/messages/45"), eq("booking-accepted:45"));
+            eq("Kai Santos accepted your booking for \"Garden cleanup\". When they arrive, open the gig and show your arrival code."), eq("/messages/45"), eq("booking-accepted:45"));
         verify(notifications).notify(eq(poster), eq(gigster), eq(NotificationType.OFFER), eq("Booking declined"),
             eq("Kai Santos declined your booking for \"Garden cleanup\". Your 25 GigCoins are back in your balance."), eq("/explore?tab=services&pill=mine"), eq("booking-declined:45"));
     }
