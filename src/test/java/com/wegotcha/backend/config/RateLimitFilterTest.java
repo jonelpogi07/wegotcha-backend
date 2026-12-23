@@ -52,4 +52,19 @@ class RateLimitFilterTest {
         filter.doFilter(req, res, new MockFilterChain());
         return res.getStatus();
     }
+
+    @Test
+    void savingAPhoneNumberIsLimitedButReadingItIsNot() throws Exception {
+        for (int i = 0; i < 20; i++) assertEquals(200, phoneCheck("PUT"));
+        assertEquals(429, phoneCheck("PUT"));
+        assertEquals(200, phoneCheck("GET"));
+    }
+
+    private int phoneCheck(String method) throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest(method, "/api/v1/phone-check");
+        req.addHeader("CF-Connecting-IP", "203.0.113.7");
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        filter.doFilter(req, res, new MockFilterChain());
+        return res.getStatus();
+    }
 }
