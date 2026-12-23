@@ -524,6 +524,51 @@ class MerchantOrderServiceTest {
         verifyFeeCharged(0);
     }
 
+    private void closedAsNeverArrived() {
+        order.setFlagReason("CLIENT_NOT_RECEIVED");
+        when(currentUser.get()).thenReturn(User.builder().id(1L).role(Role.ADMIN).build());
+        service.closeUndelivered(50L);
+    }
+
+    private void verifyClosedAlert(User to, String money) {
+        verify(notifications).notify(eq(to), any(), any(), eq("Order cancelled"),
+            eq("Admin closed order #50 because it did not arrive. " + money), anyString(), eq("order-cancelled:50"));
+    }
+
+    @Test
+    void anUndeliveredCodOrderIsTheRidersLoss() {
+        order.setServiceFee(46.0);
+        handedOver();
+        closedAsNeverArrived();
+        verifyClosedAlert(client, "You don't need to pay.");
+        verifyClosedAlert(owner, "Keep the ₱501.50 the rider paid you.");
+        verifyClosedAlert(riderUser, "The ₱501.50 you paid the store will not be returned.");
+    }
+
+    @Test
+    void anUndeliveredGcashOrderIsRepaidByTheRiderThroughTheStore() {
+        order.setServiceFee(46.0);
+        order.setItemSubtotal(455.0);
+        order.setPaymentMethod(RiderPaymentMethod.ONLINE_PAYMENT);
+        order.setRiderFeePaidAt(com.wegotcha.backend.common.ManilaTime.now());
+        handedOver();
+        closedAsNeverArrived();
+        verifyClosedAlert(client, "The store will return your ₱540.");
+        verifyClosedAlert(owner, "Return ₱540 to the client. The rider must pay you ₱540.");
+        verifyClosedAlert(riderUser, "Pay the store ₱540.");
+    }
+
+    @Test
+    void aRiderWhoNeverGotTheDeliveryFeeDoesNotRepayIt() {
+        order.setServiceFee(46.0);
+        order.setItemSubtotal(455.0);
+        order.setPaymentMethod(RiderPaymentMethod.ONLINE_PAYMENT);
+        handedOver();
+        closedAsNeverArrived();
+        verifyClosedAlert(owner, "Return ₱540 to the client. The rider must pay you ₱501.");
+        verifyClosedAlert(riderUser, "Pay the store ₱501.");
+    }
+
     @Test
     void riderLocationStopsOnceHandedOver() {
         rider.setLastLat(14.5);

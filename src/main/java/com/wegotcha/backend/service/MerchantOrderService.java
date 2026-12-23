@@ -378,10 +378,21 @@ public class MerchantOrderService {
         o.setStatus(CANCELLED);
         o.setStatusChangedAt(ManilaTime.now());
         String key = "order-cancelled:" + id;
-        String body = "Admin closed order #" + id + " because it did not arrive.";
-        notifyClient(o, admin, "Order cancelled", body, key);
-        notifyMerchant(o, admin, "Order cancelled", body, key);
-        notifyRider(o, admin, "Order cancelled", body, key);
+        String body = "Admin closed order #" + id + " because it did not arrive. ";
+        // The rider had the order last, so the rider takes the loss. The app holds no cash: it can only say who pays whom.
+        double toStore = (o.getItemSubtotal() == null ? 0 : o.getItemSubtotal()) + (o.getServiceFee() == null ? 0 : o.getServiceFee());
+        double deliveryFee = o.getDeliveryFee() == null ? 0 : o.getDeliveryFee();
+        if (o.getPaymentMethod() == RiderPaymentMethod.COD) {
+            notifyClient(o, admin, "Order cancelled", body + "You don't need to pay.", key);
+            notifyMerchant(o, admin, "Order cancelled", body + "Keep the " + peso(toStore) + " the rider paid you.", key);
+            notifyRider(o, admin, "Order cancelled", body + "The " + peso(toStore) + " you paid the store will not be returned.", key);
+        } else {
+            String refund = peso(toStore + deliveryFee);
+            String repay = peso(o.getRiderFeePaidAt() == null ? toStore : toStore + deliveryFee);
+            notifyClient(o, admin, "Order cancelled", body + "The store will return your " + refund + ".", key);
+            notifyMerchant(o, admin, "Order cancelled", body + "Return " + refund + " to the client. The rider must pay you " + repay + ".", key);
+            notifyRider(o, admin, "Order cancelled", body + "Pay the store " + repay + ".", key);
+        }
         return toDto(orderRepo.save(o), admin);
     }
 
@@ -639,6 +650,10 @@ public class MerchantOrderService {
     private void notifyRider(MerchantOrder o, User actor, String title, String body, String key) {
         if (o.getRider() == null) return;
         notifications.notify(o.getRider().getUser(), actor, NotificationType.ORDER, title, body, "/rider", key);
+    }
+
+    private static String peso(double amount) {
+        return "₱" + String.format(amount == Math.rint(amount) ? "%,.0f" : "%,.2f", amount);
     }
 
     private static User owner(MerchantOrder o) { return o.getMerchant().getOwner(); }

@@ -334,7 +334,7 @@ public class JobController {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "You already have an open booking for this service with " + gigsterName);
         }
-        long gigsterRequired = (long) systemSettingsService.getOrCreate().getGigsterBookingFee() * (1 + jobRepo.countOpenGigsterBookings(gigster.getId()));
+        long gigsterRequired = (long) systemSettingsService.getOrCreate().getGigsterBookingFee() * (1 + jobRepo.countOpenGigsWithFee(gigster.getId(), 0L));
         if (gigsterRequired > (gigster.getGigCoins() == null ? 0 : gigster.getGigCoins())) {
             lowBalance.refused(gigster, "bookings", "A customer tried to book you");
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This gigster can't take bookings right now");

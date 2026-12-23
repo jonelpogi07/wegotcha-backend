@@ -31,8 +31,8 @@ public class LowBalanceNotifier {
 
     /** @param kind what the partner is missing out on: "orders" or "bookings". */
     public void refused(User partner, String kind, String what) {
-        String title = "Top up to accept " + kind;
-        String body = what + " but your GigCoin balance is too low to cover the fee. Top up to keep receiving " + kind + ".";
+        String title = "Low GigCoin balance";
+        String body = what + " but your GigCoins are not enough to pay the system fee charged on completion. Top up to keep receiving " + kind + ".";
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void afterCompletion(int status) { send(partner, title, body); }

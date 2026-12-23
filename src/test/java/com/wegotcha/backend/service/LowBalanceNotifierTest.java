@@ -34,8 +34,8 @@ class LowBalanceNotifierTest {
     @Test
     void sendsOneWalletNotificationLinkingToTopUp() {
         notifier.refused(partner, "orders", "A customer tried to order from Ana Store");
-        verify(notifications).notify(eq(partner), isNull(), eq(NotificationType.WALLET), eq("Top up to accept orders"),
-            eq("A customer tried to order from Ana Store but your GigCoin balance is too low to cover the fee. Top up to keep receiving orders."),
+        verify(notifications).notify(eq(partner), isNull(), eq(NotificationType.WALLET), eq("Low GigCoin balance"),
+            eq("A customer tried to order from Ana Store but your GigCoins are not enough to pay the system fee charged on completion. Top up to keep receiving orders."),
             eq("/top-up"), startsWith("low-balance:"));
     }
 
@@ -55,7 +55,7 @@ class LowBalanceNotifierTest {
         for (TransactionSynchronization s : TransactionSynchronizationManager.getSynchronizations()) {
             s.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
         }
-        verify(notifications).notify(eq(partner), isNull(), eq(NotificationType.WALLET), eq("Top up to accept bookings"),
+        verify(notifications).notify(eq(partner), isNull(), eq(NotificationType.WALLET), eq("Low GigCoin balance"),
             any(), eq("/top-up"), any());
         verify(tm).getTransaction(argThat(d -> d.getPropagationBehavior()
             == org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW));

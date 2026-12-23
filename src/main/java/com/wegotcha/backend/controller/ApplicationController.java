@@ -265,8 +265,9 @@ public class ApplicationController {
     }
 
     /**
-     * The gigster pays a flat fee when the gig is completed (JobCompletionService.chargeGigsterFee), so they need it to be hired.
-     * shortcut: checks the balance only, not other gigs in progress; reserve the fee if people take many gigs at once.
+     * The gigster pays a flat fee when the gig is completed (JobCompletionService.chargeGigsterFee), so their balance must cover it
+     * for this gig and every other open one.
+     * shortcut: the worker is not locked, so two hires in the same instant can both pass; lock the user row if that happens.
      */
     private void requireWorkerCanPayFee(Application a, JobPost job) {
         if (job.getSourceType() == GigSourceType.SERVICE || job.getSourceType() == GigSourceType.MERCHANT) return;
@@ -274,12 +275,17 @@ public class ApplicationController {
         int fee = settings.getOrCreate().getGigsterBookingFee();
         User worker = a.getApplicant();
         int balance = worker.getGigCoins() == null ? 0 : worker.getGigCoins();
-        if (balance >= fee) return;
+        long required = (long) fee * (1 + jobRepo.countOpenGigsWithFee(worker.getId(), job.getId()));
+        if (balance >= required) return;
         if (accessService.isPoster(a)) {
             lowBalance.refused(worker, "gigs", "A client tried to hire you");
             throw conflict("This gigster can't take gigs right now");
         }
-        throw conflict("You need " + fee + " GigCoins to take this gig, but you have " + balance + ". Top up first.");
+        throw conflict(required == fee
+                ? "A " + fee + " GigCoin system fee is charged when this gig is completed. You have " + balance
+                        + ", which is not enough to pay it. Top up, then accept."
+                : "A " + fee + " GigCoin system fee is charged when each gig is completed. With your other open gigs you need "
+                        + required + ", and you have " + balance + ". Top up, then accept.");
     }
 
     /**

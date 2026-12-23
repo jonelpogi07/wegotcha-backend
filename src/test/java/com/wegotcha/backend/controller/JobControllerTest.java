@@ -1241,7 +1241,7 @@ class JobControllerTest {
         when(currentUser.requireNonAdmin()).thenReturn(poster);
         when(currentUser.getOrNull()).thenReturn(poster);
         when(userRepository.findByIdForUpdate(30L)).thenReturn(Optional.of(gigster));
-        when(jobRepository.countOpenGigsterBookings(30L)).thenReturn(open);
+        when(jobRepository.countOpenGigsWithFee(30L, 0L)).thenReturn(open);
         when(services.findByOwnerIdOrderBySortOrderAscIdAsc(30L)).thenReturn(java.util.List.of(
             GigsterService.builder().id(5L).owner(gigster).name("Linis").skill(JobCategory.CLEANING).rate(300.0).build()));
         JobController controller = new JobController(
@@ -1268,7 +1268,7 @@ class JobControllerTest {
     }
 
     @Test
-    void gigsterBookingCountsTheirOtherOpenBookings() {
+    void gigsterBookingCountsTheirOtherOpenWork() {
         assertEquals(409, bookGigster(49, 1)); // 25 x 2 = 50
         assertEquals(200, bookGigster(50, 1));
         verify(lowBalance, times(1)).refused(any(User.class), eq("bookings"), any());
