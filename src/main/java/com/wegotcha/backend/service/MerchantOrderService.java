@@ -194,6 +194,7 @@ public class MerchantOrderService {
     public MerchantOrderDTO accept(Long id) {
         User user = currentUser.requireNonAdmin();
         PartnerRider rider = riders.requireActiveRider(user);
+        CurrentUser.requireIdVerified(user);
         MerchantOrder o = orderRepo.findById(id).orElseThrow(this::notFound);
         if (o.getClient().getId().equals(user.getId()) || o.getMerchant().getOwner().getId().equals(user.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can't take your own order");

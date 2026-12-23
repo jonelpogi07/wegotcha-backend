@@ -44,7 +44,7 @@ class MerchantOrderServiceTest {
     private final Merchant merchant = Merchant.builder().id(1L).owner(owner).name("Ana Store")
         .gcashAccountName("Ana Store").gcashNumber("0918").gcashQrUrl("https://res.cloudinary.com/c/qr.jpg")
         .openTime(java.time.LocalTime.MIDNIGHT).closeTime(java.time.LocalTime.of(23, 59)).build();
-    private final User riderUser = User.builder().id(31L).role(Role.USER).firstName("Rey").build();
+    private final User riderUser = User.builder().id(31L).role(Role.USER).firstName("Rey").idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now()).build();
     private final PartnerRider rider = PartnerRider.builder().id(3L).user(riderUser).vehicleType(RiderVehicleType.MOTORCYCLE)
         .plateNumber("ABC123").gcashAccountName("Rey R").gcashNumber("0917").gcashQrUrl("qr").build();
     private final PartnerRider otherRider = PartnerRider.builder().id(4L).user(User.builder().id(32L).build()).build();
@@ -244,6 +244,15 @@ class MerchantOrderServiceTest {
     }
 
     // ---- accept ----
+
+    @Test
+    void acceptingADeliveryNeedsAVerifiedId() {
+        riderUser.setIdVerifiedAt(null);
+        stored(MerchantOrderStatus.SEARCHING_RIDER);
+        withRider(null);
+        assertEquals(403, assertThrows(ResponseStatusException.class, () -> service.accept(50L)).getStatusCode().value());
+        verify(orderRepo, never()).claim(any(), any(), any(), any(), any());
+    }
 
     @Test
     void acceptThatLosesTheClaimIs409AnotherRiderTookThis() {

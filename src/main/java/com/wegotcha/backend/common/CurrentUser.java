@@ -30,6 +30,13 @@ public class CurrentUser {
         return u;
     }
 
+    /** Earning (gigs, deliveries, listings) needs an ID approved by an admin. */
+    public static void requireIdVerified(User user) {
+        if (user.getIdVerifiedAt() == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verify your ID to start earning. Open Profile, then Verify your ID.");
+        }
+    }
+
     public User requireNonAdmin() {
         User user = get();
         if (user.getRole() == Role.ADMIN) {

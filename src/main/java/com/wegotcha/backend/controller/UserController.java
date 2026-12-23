@@ -56,6 +56,9 @@ public class UserController {
     @PutMapping("/me")
     public UserDTO update(@RequestBody UpdateUserRequest req) {
         User u = currentUser.get();
+        if (u.getIdVerifiedAt() != null && (nameChanged(req.getFirstName(), u.getFirstName()) || nameChanged(req.getLastName(), u.getLastName()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Your name was checked against your ID. Contact support to change it.");
+        }
         if (req.getFirstName() != null) {
             String trimmed = req.getFirstName().trim();
             if (trimmed.isEmpty()) {
@@ -83,6 +86,12 @@ public class UserController {
         userRepository.save(u);
         return toMeDto(u);
     }
+
+    /** Accents, spaces and capital letters may still be fixed. */
+    private static boolean nameChanged(String next, String current) {
+        return next != null && !com.wegotcha.backend.service.IdCheckService.letters(next).equals(com.wegotcha.backend.service.IdCheckService.letters(current));
+    }
+
     /** Records the user's acceptance of the current Terms and Privacy version. */
     @PostMapping("/me/accept-terms")
     public UserDTO acceptTerms(@RequestBody AcceptTermsRequest req) {
@@ -123,6 +132,7 @@ public class UserController {
     @Transactional
     public GigsterServiceDTO addGigsterService(@Valid @RequestBody GigsterServiceRequest req) {
         User owner = currentUser.requireNonAdmin();
+        CurrentUser.requireIdVerified(owner);
         if (req.getSkill() == com.wegotcha.backend.domain.JobCategory.ERRANDS_DELIVERY) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, JobController.ERRANDS_MSG);
         }

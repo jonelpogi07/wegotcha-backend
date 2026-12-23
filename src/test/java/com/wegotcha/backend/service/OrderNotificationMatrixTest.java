@@ -34,7 +34,7 @@ class OrderNotificationMatrixTest {
 
     private final User owner = User.builder().id(5L).role(Role.USER).build();
     private final User client = User.builder().id(9L).role(Role.USER).build();
-    private final User riderUser = User.builder().id(31L).role(Role.USER).build();
+    private final User riderUser = User.builder().id(31L).role(Role.USER).idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now()).build();
     private final Merchant merchant = Merchant.builder().id(1L).owner(owner).name("Ana Store").build();
     private final PartnerRider rider = PartnerRider.builder().id(3L).user(riderUser).build();
     private final MerchantOrder order = MerchantOrder.builder().id(50L).merchant(merchant).client(client)

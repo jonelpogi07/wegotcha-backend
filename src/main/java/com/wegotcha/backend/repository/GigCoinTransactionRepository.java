@@ -12,6 +12,7 @@ import java.util.List;
 
 public interface GigCoinTransactionRepository extends JpaRepository<GigCoinTransaction, Long> {
     List<GigCoinTransaction> findByUserIdOrderByCreatedAtAsc(Long userId);
+    boolean existsByUserIdAndTypeAndAmountGreaterThan(Long userId, TransactionType type, Integer amount);
     Page<GigCoinTransaction> findByUserId(Long userId, Pageable pageable);
 
     /** Total Gig Coins taken by one kind of deduction, as a positive number. */

@@ -35,7 +35,7 @@ class MerchantControllerTest {
     private final CurrentUser currentUser = mock(CurrentUser.class);
     private final MerchantController controller = new MerchantController(
         repo, mock(MerchantProductRepository.class), currentUser, mock(SystemSettingsService.class), mock(com.wegotcha.backend.service.BlockService.class));
-    private final User owner = User.builder().id(5L).build();
+    private final User owner = User.builder().id(5L).idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now()).build();
 
     MerchantControllerTest() {
         com.wegotcha.backend.common.UploadUrl.configure("cloudinary://k:s@demo");
@@ -76,6 +76,12 @@ class MerchantControllerTest {
         ResponseStatusException e = assertThrows(ResponseStatusException.class, call);
         assertEquals(status, e.getStatusCode().value());
         if (reason != null) assertEquals(reason, e.getReason());
+    }
+
+    @Test
+    void openingAStoreNeedsAVerifiedId() {
+        owner.setIdVerifiedAt(null);
+        assertStatus(403, null, () -> controller.create(new CreateMerchantRequest()));
     }
 
     @Test

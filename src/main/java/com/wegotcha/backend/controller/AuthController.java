@@ -5,9 +5,6 @@ import com.wegotcha.backend.dto.*;
 import com.wegotcha.backend.mapper.UserMapper;
 import com.wegotcha.backend.repository.UserRepository;
 import com.wegotcha.backend.security.JwtService;
-import com.wegotcha.backend.service.GigCoinLedgerService;
-import com.wegotcha.backend.service.SystemSettingsService;
-import com.wegotcha.backend.domain.TransactionType;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -22,8 +19,6 @@ public class AuthController {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
-    private final SystemSettingsService systemSettingsService;
-    private final GigCoinLedgerService gigCoinLedgerService;
     private final com.wegotcha.backend.common.LoginThrottle loginThrottle;
 
     @PostMapping("/login")
@@ -44,8 +39,11 @@ public class AuthController {
 
     @PostMapping("/register")
     public AuthResponse register(@Valid @RequestBody RegisterRequest req) {
-        if (userRepository.existsByEmail(req.getEmail())) throw new ResponseStatusException(HttpStatus.CONFLICT, "email exists");
-        if (req.getPhone() != null && !req.getPhone().isBlank() && userRepository.existsByPhone(req.getPhone().trim())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Phone number is already registered");
+        if (userRepository.existsByEmailIgnoreCase(req.getEmail())) throw new ResponseStatusException(HttpStatus.CONFLICT, "email exists");
+        if (req.getPhone() == null || req.getPhone().isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone number is required");
+        // 0917... and +63917... are the same number, so they are stored one way.
+        String phone = req.getPhone().trim().replaceFirst("^\\+63", "0");
+        if (userRepository.existsByPhone(phone)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Phone number is already registered");
         if (!com.wegotcha.backend.common.LegalConstants.CURRENT_LEGAL_VERSION.equals(req.getAcceptedTermsVersion())
                 && !com.wegotcha.backend.common.LegalConstants.PREVIOUS_LEGAL_VERSION.equals(req.getAcceptedTermsVersion())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -57,16 +55,13 @@ public class AuthController {
         if (req.getBirthDate().isAfter(com.wegotcha.backend.common.ManilaTime.today().minusYears(18))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You must be 18 or older to use wegotcha.");
         }
-        int freeCoins = systemSettingsService.getNewAccountFreeGigCoins();
         User u = User.builder().email(req.getEmail()).password(passwordEncoder.encode(req.getPassword()))
-            .firstName(req.getFirstName()).lastName(req.getLastName()).phone(req.getPhone())
+            .firstName(req.getFirstName()).lastName(req.getLastName()).phone(phone)
             .barangay(req.getBarangay()).city(req.getCity())
             .acceptedTermsVersion(req.getAcceptedTermsVersion())
             .acceptedTermsAt(com.wegotcha.backend.common.ManilaTime.now())
-            .gigCoins(freeCoins).build();
+            .gigCoins(0).build(); // free GigCoins come with the approved ID
         userRepository.save(u);
-        gigCoinLedgerService.creditUser(u, freeCoins, TransactionType.SIGNUP_BONUS,
-            "Welcome bonus: " + freeCoins + " free GigCoins", null, "system");
         return build(u);
     }
 

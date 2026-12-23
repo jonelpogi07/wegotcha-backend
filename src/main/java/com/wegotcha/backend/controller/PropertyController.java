@@ -107,6 +107,7 @@ public class PropertyController {
     @Transactional
     public PropertyDTO create(@Valid @RequestBody CreatePropertyRequest request) {
         User owner = currentUser.requireNonAdmin();
+        CurrentUser.requireIdVerified(owner);
         validate(request);
         Property property = Property.builder().owner(owner).build();
         apply(property, request);

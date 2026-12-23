@@ -26,7 +26,8 @@ public class PartnerRider {
     @Column(nullable = false, length = 16)
     @Builder.Default
     private PartnerRiderStatus status = PartnerRiderStatus.PENDING_ADMIN;
-    @Column(nullable = false, length = 1000)
+    /** Only on riders from before the shared ID check. */
+    @Column(length = 1000)
     private String validIdUrl;
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)

@@ -66,7 +66,7 @@ class UserControllerTest {
     void merchantCreatePersistsPin() {
         MerchantRepository repo = mock(MerchantRepository.class);
         CurrentUser cu = mock(CurrentUser.class);
-        User owner = User.builder().id(2L).build();
+        User owner = User.builder().id(2L).idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now()).build();
         when(cu.requireNonAdmin()).thenReturn(owner);
         when(repo.findByOwnerId(2L)).thenReturn(Optional.empty());
         MerchantController mc = new MerchantController(repo, mock(MerchantProductRepository.class), cu,
@@ -117,8 +117,28 @@ class UserControllerTest {
     }
 
     @Test
-    void gigsterServiceWithErrandsSkillRejected() {
+    void aVerifiedNameCanOnlyBeRespelled() {
+        User u = User.builder().id(1L).firstName("Jose").lastName("Peña").idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now()).build();
+        when(currentUser.get()).thenReturn(u);
+        UpdateUserRequest req = new UpdateUserRequest();
+        req.setFirstName("Pedro");
+        assertEquals(409, assertThrows(ResponseStatusException.class, () -> controller.update(req)).getStatusCode().value());
+        req.setFirstName("José");
+        req.setLastName("Pena");
+        controller.update(req);
+        assertEquals("José", u.getFirstName());
+    }
+
+    @Test
+    void offeringAGigsterServiceNeedsAVerifiedId() {
         when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(1L).build());
+        assertEquals(403, assertThrows(ResponseStatusException.class,
+            () -> controller.addGigsterService(new GigsterServiceRequest())).getStatusCode().value());
+    }
+
+    @Test
+    void gigsterServiceWithErrandsSkillRejected() {
+        when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(1L).idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now()).build());
         GigsterServiceRequest req = new GigsterServiceRequest();
         req.setName("Runner"); req.setSkill(com.wegotcha.backend.domain.JobCategory.ERRANDS_DELIVERY); req.setRate(10.0);
         ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> controller.addGigsterService(req));

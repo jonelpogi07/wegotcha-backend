@@ -50,6 +50,7 @@ public class AccountDeletionService {
     private final ServiceProviderRepository serviceProviderRepo;
     private final PropertyRepository propertyRepo;
     private final GigsterServiceRepository gigsterServiceRepo;
+    private final IdCheckService idChecks;
 
     @Transactional
     public void delete(User u, String password, boolean forfeitGigCoins) {
@@ -88,6 +89,7 @@ public class AccountDeletionService {
                 "Forfeited on account deletion", null, "account-deletion");
         }
         deactivateListings(userId);
+        idChecks.accountDeleted(u);
         // Each user gets its own placeholder address so the unique email column never collides.
         u.setEmail("deleted-" + userId + "@deleted.invalid");
         u.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));

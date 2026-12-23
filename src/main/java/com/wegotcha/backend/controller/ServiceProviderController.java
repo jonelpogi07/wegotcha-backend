@@ -77,6 +77,7 @@ public class ServiceProviderController {
     @Transactional
     public ServiceProviderDTO create(@Valid @RequestBody CreateServiceProviderRequest request) {
         User owner = currentUser.requireNonAdmin();
+        CurrentUser.requireIdVerified(owner);
         if (providerRepo.findByOwnerId(owner.getId()).isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have a service provider profile");
         }

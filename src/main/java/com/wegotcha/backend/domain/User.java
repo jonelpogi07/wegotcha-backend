@@ -57,6 +57,8 @@ public class User {
     private Integer completedGigs = 0;
     private Boolean isNegotiable;
     private Boolean phoneVerified;
+    /** When an admin approved their ID; null means they cannot earn yet. */
+    private LocalDateTime idVerifiedAt;
 
     @Builder.Default
     private Double ratingAverage = 0.0;

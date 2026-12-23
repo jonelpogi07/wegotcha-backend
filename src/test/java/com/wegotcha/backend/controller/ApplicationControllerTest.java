@@ -13,6 +13,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 class ApplicationControllerTest {
@@ -46,6 +47,7 @@ class ApplicationControllerTest {
             when(settings.getOrCreate()).thenReturn(SystemSettings.builder().gigsterBookingFee(25).build());
             when(jobs.findByIdForUpdate(8L)).thenReturn(java.util.Optional.of(job));
             gigster.setGigCoins(100);
+            gigster.setIdVerifiedAt(com.wegotcha.backend.common.ManilaTime.now());
             when(jobs.findStatusById(8L)).thenAnswer(i -> job.getStatus());
         }
 
@@ -193,6 +195,19 @@ class ApplicationControllerTest {
 
         assertEquals("A 25 GigCoin system fee is charged when this gig is completed. You have 17, which is not enough to pay it.", e.getReason());
         assertEquals(ApplicationStatus.OFFERED, f.application.getStatus());
+        assertEquals(JobStatus.OPEN, f.job.getStatus());
+    }
+
+    @Test
+    void aWorkerWithoutAVerifiedIdCannotBeHired() {
+        Fixture f = new Fixture(ApplicationStatus.OFFERED).quotedOffer();
+        gigster.setIdVerifiedAt(null);
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class,
+            () -> f.controller.respondInvitation(45L, Map.of("response", "accept")));
+
+        assertEquals(403, e.getStatusCode().value());
+        assertTrue(e.getReason().startsWith("Verify your ID"));
         assertEquals(JobStatus.OPEN, f.job.getStatus());
     }
 

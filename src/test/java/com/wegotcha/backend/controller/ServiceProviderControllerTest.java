@@ -40,6 +40,8 @@ class ServiceProviderControllerTest {
                         + "\"barangay\":\"B\",\"city\":\"C\",\"gigPostCost\":100}",
                 CreateServiceProviderRequest.class);
 
+        assertEquals(403, org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> controller.create(request)).getStatusCode().value());
+        owner.setIdVerifiedAt(com.wegotcha.backend.common.ManilaTime.now());
         controller.create(request);
 
         ArgumentCaptor<ServiceProvider> saved = ArgumentCaptor.forClass(ServiceProvider.class);

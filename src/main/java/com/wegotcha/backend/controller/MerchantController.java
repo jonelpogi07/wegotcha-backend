@@ -86,6 +86,7 @@ public class MerchantController {
     @Transactional
     public MerchantDTO create(@Valid @RequestBody CreateMerchantRequest request) {
         User owner = currentUser.requireNonAdmin();
+        CurrentUser.requireIdVerified(owner);
         if (merchantRepo.findByOwnerId(owner.getId()).isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have a merchant profile");
         }

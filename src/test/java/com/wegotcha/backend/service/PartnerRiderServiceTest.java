@@ -39,7 +39,7 @@ class PartnerRiderServiceTest {
     private final CurrentUser currentUser = mock(CurrentUser.class);
     private final PartnerRiderService svc = new PartnerRiderService(repo, settings, notifications, releaser, currentUser);
 
-    private final User user = User.builder().id(1L).build();
+    private final User user = User.builder().id(1L).idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now()).build();
     private final User admin = User.builder().id(99L).build();
     private final SystemSettings cfg = new SystemSettings();
 
@@ -53,7 +53,6 @@ class PartnerRiderServiceTest {
 
     private PartnerRiderRequest req(Consumer<PartnerRiderRequest> tweak) {
         PartnerRiderRequest r = new PartnerRiderRequest();
-        r.setValidIdUrl("https://res.cloudinary.com/c/id.jpg");
         r.setVehicleType(RiderVehicleType.MOTORCYCLE);
         r.setPlateNumber("ab 1234");
         r.setGcashAccountName("Juan Dela Cruz");
@@ -68,6 +67,15 @@ class PartnerRiderServiceTest {
         when(repo.findById(5L)).thenReturn(Optional.of(p));
         when(repo.findByUserId(1L)).thenReturn(Optional.of(p));
         return p;
+    }
+
+    @Test
+    void ridersNeedAVerifiedIdToApplyOrGoOnline() {
+        user.setIdVerifiedAt(null);
+        assertEquals(403, assertThrows(ResponseStatusException.class, () -> svc.apply(req(r -> {}))).getStatusCode().value());
+        rider(PartnerRiderStatus.APPROVED);
+        assertEquals(403, assertThrows(ResponseStatusException.class, () -> svc.setAvailable(true)).getStatusCode().value());
+        svc.setAvailable(false); // going offline always works
     }
 
     private RiderModerationRequest mod(RiderModerationRequest.Action a, String note) {

@@ -255,7 +255,8 @@ class AdminControllerTest {
             mock(GigCoinTransactionRepository.class),
             notifications,
             mock(com.wegotcha.backend.repository.PartnerRiderRepository.class)
-        );
+        ,
+            mock(com.wegotcha.backend.repository.IdCheckRepository.class));
     }
 
     @Test

@@ -33,27 +33,36 @@ public class LowBalanceNotifier {
     public void refused(User partner, String kind, String what) {
         String title = "Low GigCoin balance";
         String body = what + " but your GigCoins are not enough to pay the system fee charged on completion. Top up to keep receiving " + kind + ".";
+        later(partner, NotificationType.WALLET, title, body, "/top-up", KEY_PREFIX);
+    }
+
+    /** Same moment and throttle, for a worker who has no approved ID yet. */
+    public void idNeeded(User worker, String what) {
+        later(worker, NotificationType.ACCOUNT, "Verify your ID to start earning", what + ". Verify your ID to take work.", "/verify-id", "id-needed:");
+    }
+
+    private void later(User partner, NotificationType type, String title, String body, String link, String keyPrefix) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override public void afterCompletion(int status) { send(partner, title, body); }
+                @Override public void afterCompletion(int status) { send(partner, type, title, body, link, keyPrefix); }
             });
         } else {
-            send(partner, title, body);
+            send(partner, type, title, body, link, keyPrefix);
         }
     }
 
-    void send(User partner, String title, String body) {
+    private void send(User partner, NotificationType type, String title, String body, String link, String keyPrefix) {
         try {
             TransactionTemplate tx = new TransactionTemplate(txManager);
             tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
             tx.executeWithoutResult(s -> {
                 if (notificationRepo.existsByUserIdAndEventKeyStartingWithAndCreatedAtAfter(
-                        partner.getId(), KEY_PREFIX, ManilaTime.now().minusMinutes(THROTTLE_MINUTES))) return;
-                notifications.notify(partner, null, NotificationType.WALLET, title, body, "/top-up",
-                        KEY_PREFIX + System.currentTimeMillis());
+                        partner.getId(), keyPrefix, ManilaTime.now().minusMinutes(THROTTLE_MINUTES))) return;
+                notifications.notify(partner, null, type, title, body, link,
+                        keyPrefix + System.currentTimeMillis());
             });
         } catch (RuntimeException e) {
-            log.warn("Couldn't send low-balance notification to user {}", partner.getId(), e); // never turn a 409 into a 500
+            log.warn("Couldn't send refused-work notification to user {}", partner.getId(), e); // never turn a 409 into a 500
         }
     }
 }

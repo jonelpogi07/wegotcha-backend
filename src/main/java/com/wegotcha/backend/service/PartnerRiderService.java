@@ -39,7 +39,6 @@ public class PartnerRiderService {
     private static String trim(String s) { return s == null ? "" : s.trim(); }
 
     private void validate(PartnerRiderRequest r) {
-        UploadUrl.requireUploadUrl(r.getValidIdUrl(), true);
         if (r.getVehicleType() == null) throw bad("Vehicle type is required");
         if (r.getVehicleType() == RiderVehicleType.MOTORCYCLE && trim(r.getPlateNumber()).isEmpty())
             throw bad("Plate number is required for motorcycles");
@@ -50,7 +49,6 @@ public class PartnerRiderService {
 
     private void apply(PartnerRider p, PartnerRiderRequest r) {
         String plate = trim(r.getPlateNumber()).toUpperCase(java.util.Locale.ROOT);
-        p.setValidIdUrl(r.getValidIdUrl());
         p.setVehicleType(r.getVehicleType());
         p.setPlateNumber(plate.isEmpty() ? null : plate);
         p.setGcashAccountName(trim(r.getGcashAccountName()));
@@ -64,6 +62,7 @@ public class PartnerRiderService {
         User user = currentUser.requireNonAdmin();
         if (!Boolean.TRUE.equals(settings.getOrCreate().getRidersEnabled()))
             throw forbidden("Partner Riders are not available right now");
+        CurrentUser.requireIdVerified(user);
         validate(req);
         if (riders.findByUserId(user.getId()).isPresent()) throw conflict("You already have a rider application");
         PartnerRider p = PartnerRider.builder().user(user).build();
@@ -81,6 +80,7 @@ public class PartnerRiderService {
         PartnerRider p = riders.findByUserId(user.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No rider application found"));
         if (p.getStatus() != PartnerRiderStatus.REJECTED) throw conflict("This application can't be changed now");
+        CurrentUser.requireIdVerified(user);
         validate(req);
         apply(p, req);
         p.setStatus(PartnerRiderStatus.PENDING_ADMIN);
@@ -102,6 +102,7 @@ public class PartnerRiderService {
     @Transactional
     public PartnerRiderDTO setAvailable(boolean available) {
         PartnerRider p = requireActiveRider(currentUser.requireNonAdmin());
+        if (available) CurrentUser.requireIdVerified(p.getUser());
         p.setIsAvailable(available);
         p.setUpdatedAt(ManilaTime.now());
         return PartnerRiderDTO.from(riders.save(p));
@@ -133,6 +134,7 @@ public class PartnerRiderService {
         switch (req.getAction()) {
             case APPROVE -> {
                 requireState(s == PartnerRiderStatus.PENDING_ADMIN);
+                if (p.getUser().getIdVerifiedAt() == null) throw conflict("Approve their ID first");
                 p.setStatus(PartnerRiderStatus.APPROVED);
                 p.setAdminNote(null);
                 title = "You're now an approved Partner Rider";

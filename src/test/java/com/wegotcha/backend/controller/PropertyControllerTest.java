@@ -34,7 +34,7 @@ class PropertyControllerTest {
             propertyRepo, roomRepo, blockRepo, bookingRepo, availability, currentUser,
             mock(com.wegotcha.backend.service.SystemSettingsService.class), mock(com.wegotcha.backend.service.BlockService.class));
 
-    private final User owner = User.builder().id(7L).build();
+    private final User owner = User.builder().id(7L).idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now()).build();
     private final Property property = Property.builder().id(3L).owner(owner).build();
     private final RoomType room = RoomType.builder().id(5L).property(property).unitCount(3).build();
     private final LocalDate today = ManilaTime.today();
@@ -76,6 +76,13 @@ class PropertyControllerTest {
         UpdatePropertyRequest req = mapper.readValue("{\"name\":\"X\",\"type\":\"" + PropertyType.values()[0]
                 + "\",\"barangay\":\"B\",\"city\":\"C\"}", UpdatePropertyRequest.class);
         assertStatus(HttpStatus.FORBIDDEN, () -> controller.update(3L, req));
+    }
+
+    @Test
+    void listingAPropertyNeedsAVerifiedId() throws Exception {
+        when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(7L).build());
+        CreatePropertyRequest req = createReq();
+        assertStatus(HttpStatus.FORBIDDEN, () -> controller.create(req));
     }
 
     @Test

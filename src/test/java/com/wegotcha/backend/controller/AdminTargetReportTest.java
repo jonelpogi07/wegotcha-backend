@@ -44,7 +44,8 @@ class AdminTargetReportTest {
             mock(StayBookingRepository.class),
             mock(GigCoinTransactionRepository.class),
             mock(com.wegotcha.backend.service.NotificationService.class),
-            mock(com.wegotcha.backend.repository.PartnerRiderRepository.class));
+            mock(com.wegotcha.backend.repository.PartnerRiderRepository.class),
+            mock(com.wegotcha.backend.repository.IdCheckRepository.class));
     }
 
     private Report userReport() {

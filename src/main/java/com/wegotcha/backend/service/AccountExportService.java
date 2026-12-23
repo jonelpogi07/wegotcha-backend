@@ -45,6 +45,7 @@ public class AccountExportService {
         profile.put("createdAt", u.getCreatedAt());
         profile.put("acceptedTermsVersion", u.getAcceptedTermsVersion());
         profile.put("acceptedTermsAt", u.getAcceptedTermsAt());
+        profile.put("idVerifiedAt", u.getIdVerifiedAt());
         out.put("profile", profile);
 
         out.put("postedGigs", jobRepo.findByPosterId(u.getId(), org.springframework.data.domain.Pageable.ofSize(500))

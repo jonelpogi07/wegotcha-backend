@@ -250,6 +250,7 @@ public class ApplicationController {
 
     /** Hires the gigster: one accepted application per gig, enforced by the caller holding the gig lock. */
     private void hire(Application a, JobPost job, Double agreedPrice) {
+        requireWorkerIdVerified(a, job);
         requireWorkerCanPayFee(a, job);
         a.setStatus(ApplicationStatus.ACCEPTED);
         if (agreedPrice != null) {
@@ -262,6 +263,17 @@ public class ApplicationController {
         job.setStatus(JobStatus.IN_PROGRESS);
         job.setUpdatedAt(ManilaTime.now());
         jobRepo.save(job);
+    }
+
+    /** Stores and service providers are checked when they create their profile, so ones from before the ID check keep working. */
+    private void requireWorkerIdVerified(Application a, JobPost job) {
+        if (job.getSourceType() == GigSourceType.SERVICE || job.getSourceType() == GigSourceType.MERCHANT) return;
+        User worker = a.getApplicant();
+        if (worker.getIdVerifiedAt() == null && accessService.isPoster(a)) {
+            lowBalance.idNeeded(worker, "A client tried to hire you");
+            throw conflict("This gigster can't take gigs right now");
+        }
+        com.wegotcha.backend.common.CurrentUser.requireIdVerified(worker);
     }
 
     /**
@@ -418,6 +430,7 @@ public class ApplicationController {
             hire(a, job, null);
             chatNotificationService.postBookingAcceptedNotice(a);
         } else if ("accept".equalsIgnoreCase(response) && !isOffer) {
+            requireWorkerIdVerified(a, gig);
             a.setStatus(ApplicationStatus.PENDING);
             appRepo.save(a);
             chatNotificationService.postInvitationAcceptedNotice(a);

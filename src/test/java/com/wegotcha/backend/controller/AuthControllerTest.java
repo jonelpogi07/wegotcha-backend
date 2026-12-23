@@ -1,12 +1,9 @@
 package com.wegotcha.backend.controller;
 
-import com.wegotcha.backend.domain.TransactionType;
 import com.wegotcha.backend.domain.User;
 import com.wegotcha.backend.dto.RegisterRequest;
 import com.wegotcha.backend.repository.UserRepository;
 import com.wegotcha.backend.security.JwtService;
-import com.wegotcha.backend.service.GigCoinLedgerService;
-import com.wegotcha.backend.service.SystemSettingsService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -16,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -30,12 +26,9 @@ class AuthControllerTest {
     void registerWorksWithoutPin() {
         UserRepository users = mock(UserRepository.class);
         PasswordEncoder encoder = mock(PasswordEncoder.class);
-        SystemSettingsService settings = mock(SystemSettingsService.class);
-        GigCoinLedgerService ledger = mock(GigCoinLedgerService.class);
-        AuthController controller = controller(users, encoder, settings, ledger);
+        AuthController controller = controller(users, encoder);
         when(users.existsByEmail(anyString())).thenReturn(false);
         when(encoder.encode(anyString())).thenReturn("hash");
-        when(settings.getNewAccountFreeGigCoins()).thenReturn(0);
 
         controller.register(registerRequest());
 
@@ -44,14 +37,14 @@ class AuthControllerTest {
         assertEquals(null, saved.getValue().getHomeLat());
         assertEquals(null, saved.getValue().getHomeLng());
         assertEquals("Anupul", saved.getValue().getBarangay());
-        verify(ledger).creditUser(any(), eq(0), eq(TransactionType.SIGNUP_BONUS), anyString(), eq(null), eq("system"));
+        assertEquals(0, saved.getValue().getGigCoins()); // the free coins come with the approved ID
     }
 
     @Test
     void tenWrongPasswordsLockTheAccountButOtherAccountsStillLogIn() {
         UserRepository users = mock(UserRepository.class);
         PasswordEncoder encoder = mock(PasswordEncoder.class);
-        AuthController controller = controller(users, encoder, mock(SystemSettingsService.class), mock(GigCoinLedgerService.class));
+        AuthController controller = controller(users, encoder);
         User victim = User.builder().id(1L).email("a@example.com").password("hash").build();
         when(users.findByEmail("a@example.com")).thenReturn(java.util.Optional.of(victim));
         when(encoder.matches(anyString(), eq("hash"))).thenReturn(false);
@@ -75,7 +68,7 @@ class AuthControllerTest {
     void successfulLoginResetsTheFailureCount() {
         UserRepository users = mock(UserRepository.class);
         PasswordEncoder encoder = mock(PasswordEncoder.class);
-        AuthController controller = controller(users, encoder, mock(SystemSettingsService.class), mock(GigCoinLedgerService.class));
+        AuthController controller = controller(users, encoder);
         User u = User.builder().id(1L).email("a@example.com").password("hash").build();
         when(users.findByEmail("a@example.com")).thenReturn(java.util.Optional.of(u));
         com.wegotcha.backend.dto.LoginRequest req = new com.wegotcha.backend.dto.LoginRequest();
@@ -92,17 +85,33 @@ class AuthControllerTest {
         assertEquals(401, e.getStatusCode().value());
     }
 
-    private static AuthController controller(UserRepository users, PasswordEncoder encoder,
-                                            SystemSettingsService settings, GigCoinLedgerService ledger) {
+    @Test
+    void oneNumberIsOneAccountHoweverItIsTyped() {
+        UserRepository users = mock(UserRepository.class);
+        AuthController controller = controller(users, mock(PasswordEncoder.class));
+        controller.register(registerRequest());
+        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+        verify(users).save(saved.capture());
+        assertEquals("09171234567", saved.getValue().getPhone());
+
+        when(users.existsByPhone("09171234567")).thenReturn(true);
+        assertEquals(409, assertThrows(ResponseStatusException.class, () -> controller.register(registerRequest())).getStatusCode().value());
+        RegisterRequest noPhone = registerRequest();
+        noPhone.setPhone(null);
+        assertEquals(400, assertThrows(ResponseStatusException.class, () -> controller.register(noPhone)).getStatusCode().value());
+    }
+
+    private static AuthController controller(UserRepository users, PasswordEncoder encoder) {
         JwtService jwt = mock(JwtService.class);
         when(jwt.issue(any())).thenReturn("token");
         when(jwt.getExpiryMs()).thenReturn(1000L);
-        return new AuthController(users, encoder, jwt, settings, ledger, new com.wegotcha.backend.common.LoginThrottle());
+        return new AuthController(users, encoder, jwt, new com.wegotcha.backend.common.LoginThrottle());
     }
 
     private static RegisterRequest registerRequest() {
         RegisterRequest req = new RegisterRequest();
         req.setEmail("new@example.com");
+        req.setPhone("+639171234567");
         req.setPassword("password123");
         req.setFirstName("New");
         req.setLastName("User");
@@ -117,8 +126,7 @@ class AuthControllerTest {
     void anAppWithThePreviousTermsCanStillSignUpAndIsAskedAgainLater() {
         UserRepository users = mock(UserRepository.class);
         PasswordEncoder encoder = mock(PasswordEncoder.class);
-        AuthController controller = controller(users, encoder, mock(SystemSettingsService.class),
-            mock(GigCoinLedgerService.class));
+        AuthController controller = controller(users, encoder);
         when(encoder.encode(anyString())).thenReturn("hash");
         RegisterRequest req = registerRequest();
         req.setAcceptedTermsVersion("2026-12-12");
@@ -133,8 +141,7 @@ class AuthControllerTest {
     @Test
     void onlyAdultsCanSignUp() {
         UserRepository users = mock(UserRepository.class);
-        AuthController controller = controller(users, mock(PasswordEncoder.class), mock(SystemSettingsService.class),
-            mock(GigCoinLedgerService.class));
+        AuthController controller = controller(users, mock(PasswordEncoder.class));
         java.time.LocalDate today = com.wegotcha.backend.common.ManilaTime.today();
         RegisterRequest req = registerRequest();
         for (java.time.LocalDate tooYoung : new java.time.LocalDate[]{today.minusYears(18).plusDays(1), today.plusYears(1)}) {
@@ -153,8 +160,7 @@ class AuthControllerTest {
     void registerMissingTermsVersionReturns400() {
         UserRepository users = mock(UserRepository.class);
         PasswordEncoder encoder = mock(PasswordEncoder.class);
-        AuthController controller = controller(users, encoder, mock(SystemSettingsService.class),
-            mock(GigCoinLedgerService.class));
+        AuthController controller = controller(users, encoder);
         when(users.existsByEmail(anyString())).thenReturn(false);
         RegisterRequest req = registerRequest();
         req.setAcceptedTermsVersion(null);
@@ -169,8 +175,7 @@ class AuthControllerTest {
     void registerStaleTermsVersionReturns400() {
         UserRepository users = mock(UserRepository.class);
         PasswordEncoder encoder = mock(PasswordEncoder.class);
-        AuthController controller = controller(users, encoder, mock(SystemSettingsService.class),
-            mock(GigCoinLedgerService.class));
+        AuthController controller = controller(users, encoder);
         when(users.existsByEmail(anyString())).thenReturn(false);
         RegisterRequest req = registerRequest();
         req.setAcceptedTermsVersion("2020-01-01");
@@ -185,8 +190,7 @@ class AuthControllerTest {
     void registerCurrentVersionStoresVersionAndTimestamp() {
         UserRepository users = mock(UserRepository.class);
         PasswordEncoder encoder = mock(PasswordEncoder.class);
-        AuthController controller = controller(users, encoder, mock(SystemSettingsService.class),
-            mock(GigCoinLedgerService.class));
+        AuthController controller = controller(users, encoder);
         when(users.existsByEmail(anyString())).thenReturn(false);
         when(encoder.encode(anyString())).thenReturn("hash");
 
@@ -203,8 +207,7 @@ class AuthControllerTest {
     void loginDeletedUserRejected() {
         UserRepository users = mock(UserRepository.class);
         PasswordEncoder encoder = mock(PasswordEncoder.class);
-        AuthController controller = controller(users, encoder, mock(SystemSettingsService.class),
-            mock(GigCoinLedgerService.class));
+        AuthController controller = controller(users, encoder);
         User deleted = User.builder().id(1L).email("deleted-1@deleted.invalid").password("hash")
             .enabled(false).build();
         when(users.findByEmail("deleted-1@deleted.invalid")).thenReturn(java.util.Optional.of(deleted));

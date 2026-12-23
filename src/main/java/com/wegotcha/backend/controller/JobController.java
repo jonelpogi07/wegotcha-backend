@@ -297,6 +297,10 @@ public class JobController {
         // Lock the gigster row so two fast taps cannot both pass the duplicate check below.
         User gigster = userRepo.findByIdForUpdate(req.getGigsterId()).orElseThrow();
         requireNotBlocked(poster.getId(), gigster.getId());
+        if (gigster.getIdVerifiedAt() == null) {
+            lowBalance.idNeeded(gigster, "A customer tried to book you");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This gigster can't take bookings right now");
+        }
         Map<Long, GigsterService> servicesById = gigsterServiceRepo
             .findByOwnerIdOrderBySortOrderAscIdAsc(gigster.getId()).stream()
             .collect(Collectors.toMap(GigsterService::getId, item -> item));
@@ -531,6 +535,7 @@ public class JobController {
     if (existing != null) {
         return toApplicationDto(existing);
     }
+        CurrentUser.requireIdVerified(u);
         Application a = Application.builder().job(j).applicant(u)
             .pitch(body != null ? body.getOrDefault("pitch","") : "")
             .build();

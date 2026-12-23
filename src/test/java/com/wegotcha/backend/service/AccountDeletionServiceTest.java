@@ -31,9 +31,10 @@ class AccountDeletionServiceTest {
     private final ServiceProviderRepository providers = mock(ServiceProviderRepository.class);
     private final PropertyRepository properties = mock(PropertyRepository.class);
     private final GigsterServiceRepository gigsterServices = mock(GigsterServiceRepository.class);
+    private final IdCheckService idChecks = mock(IdCheckService.class);
     private final AccountDeletionService service = new AccountDeletionService(users, jobs, applications, orders,
         stays, reports, appeals, pushes, deviceTokens, mutes, encoder, audit, ledger, merchants, providers,
-        properties, gigsterServices);
+        properties, gigsterServices, idChecks);
 
     private User user(Long id) {
         return User.builder().id(id).email("u" + id + "@example.com").password("hash")
