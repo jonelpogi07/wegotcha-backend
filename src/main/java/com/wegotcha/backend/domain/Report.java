@@ -37,6 +37,7 @@ public class Report {
     @Column(columnDefinition = "text")
     private String chatSnapshot;
     private String reason;
+    @Column(length = 500)
     private String note;
     private String adminNote;
     @Enumerated(EnumType.STRING)
