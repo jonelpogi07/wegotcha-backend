@@ -113,6 +113,23 @@ class AuthControllerTest {
     }
 
     @Test
+    void anAppWithThePreviousTermsCanStillSignUpAndIsAskedAgainLater() {
+        UserRepository users = mock(UserRepository.class);
+        PasswordEncoder encoder = mock(PasswordEncoder.class);
+        AuthController controller = controller(users, encoder, mock(SystemSettingsService.class),
+            mock(GigCoinLedgerService.class));
+        when(encoder.encode(anyString())).thenReturn("hash");
+        RegisterRequest req = registerRequest();
+        req.setAcceptedTermsVersion("2026-12-12");
+
+        controller.register(req);
+
+        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+        verify(users).save(saved.capture());
+        assertEquals("2026-12-12", saved.getValue().getAcceptedTermsVersion());
+    }
+
+    @Test
     void registerMissingTermsVersionReturns400() {
         UserRepository users = mock(UserRepository.class);
         PasswordEncoder encoder = mock(PasswordEncoder.class);

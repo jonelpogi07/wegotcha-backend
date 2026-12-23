@@ -46,7 +46,8 @@ public class AuthController {
     public AuthResponse register(@Valid @RequestBody RegisterRequest req) {
         if (userRepository.existsByEmail(req.getEmail())) throw new ResponseStatusException(HttpStatus.CONFLICT, "email exists");
         if (req.getPhone() != null && !req.getPhone().isBlank() && userRepository.existsByPhone(req.getPhone().trim())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Phone number is already registered");
-        if (!com.wegotcha.backend.common.LegalConstants.CURRENT_LEGAL_VERSION.equals(req.getAcceptedTermsVersion())) {
+        if (!com.wegotcha.backend.common.LegalConstants.CURRENT_LEGAL_VERSION.equals(req.getAcceptedTermsVersion())
+                && !com.wegotcha.backend.common.LegalConstants.PREVIOUS_LEGAL_VERSION.equals(req.getAcceptedTermsVersion())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "You must accept the current Terms and Privacy Policy");
         }
@@ -54,7 +55,7 @@ public class AuthController {
         User u = User.builder().email(req.getEmail()).password(passwordEncoder.encode(req.getPassword()))
             .firstName(req.getFirstName()).lastName(req.getLastName()).phone(req.getPhone())
             .barangay(req.getBarangay()).city(req.getCity())
-            .acceptedTermsVersion(com.wegotcha.backend.common.LegalConstants.CURRENT_LEGAL_VERSION)
+            .acceptedTermsVersion(req.getAcceptedTermsVersion())
             .acceptedTermsAt(com.wegotcha.backend.common.ManilaTime.now())
             .gigCoins(freeCoins).build();
         userRepository.save(u);

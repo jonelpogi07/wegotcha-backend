@@ -247,11 +247,6 @@ class JobControllerTest {
         when(settings.isServicesEnabled()).thenReturn(true);
         when(settings.getStandardGigPostCost()).thenReturn(1);
         GigCoinLedgerService ledger = mock(GigCoinLedgerService.class);
-        when(ledger.debitUser(eq(poster), eq(1), any(), any(), isNull(), any()))
-            .thenAnswer(invocation -> {
-                poster.setGigCoins(poster.getGigCoins() - 1);
-                return poster.getGigCoins();
-            });
         JobController controller = new JobController(
             jobRepository, userRepository, applicationRepository, mock(ReportRepository.class),
             mock(ReviewRepository.class), currentUser, notifications, mock(MerchantRepository.class),
@@ -274,7 +269,8 @@ class JobControllerTest {
         assertEquals(GigVisibility.DIRECT, job.getVisibility());
         assertEquals(12L, job.getTargetProviderId());
         assertEquals(450.0, job.getAmount());
-        assertEquals(1, poster.getGigCoins());
+        assertEquals(0, job.getGigPostCost());
+        org.mockito.Mockito.verifyNoInteractions(ledger); // booking is free for the client
         org.mockito.ArgumentCaptor<Application> savedApplication = org.mockito.ArgumentCaptor.forClass(Application.class);
         verify(applicationRepository).save(savedApplication.capture());
         assertEquals(providerOwner, savedApplication.getValue().getApplicant());

@@ -38,7 +38,6 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import com.wegotcha.backend.exception.InsufficientGigCoinsException;
 import com.wegotcha.backend.service.GigCoinLedgerService;
 import com.wegotcha.backend.service.SystemSettingsService;
 
@@ -203,7 +202,6 @@ public class JobController {
         if (!Boolean.TRUE.equals(provider.getIsAvailable())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This service provider is currently unavailable");
         }
-        int postCost = resolveGigPostCost(provider.getGigPostCost());
         if (provider.getOwner().getId().equals(currentUser.requireNonAdmin().getId())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You cannot book your own service profile");
         }
@@ -239,7 +237,7 @@ public class JobController {
             lowBalance.refused(provider.getOwner(), "bookings", "A customer tried to book " + provider.getName());
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This service provider can't take bookings right now");
         }
-        User poster = lockPosterForGig(TransactionType.SERVICE_GIG_POST, "Service gig post", postCost); // after availability checks so a broke user sees the real error
+        User poster = currentUser.requireNonAdmin();
         JobCategory category = provider.getCategory() == ServiceCategory.CLEANING
             ? JobCategory.CLEANING : JobCategory.HOME_REPAIR;
         String packageNames = selectedPackages.stream().map(OrderItem::getProductName).collect(Collectors.joining(", "));
@@ -266,7 +264,7 @@ public class JobController {
             .locationLat(venue == null ? null : venue.getLat())
             .locationLng(venue == null ? null : venue.getLng())
             .targetProviderId(provider.getId())
-            .gigPostCost(postCost)
+            .gigPostCost(0) // free for the client: the provider pays the service fee on completion
             .isScreened(true)
             .screeningFeePaid(0)
             .screeningUnlockedAt(ManilaTime.now())
@@ -799,25 +797,6 @@ public class JobController {
     }
 
     
-
-    private User lockPosterForGig(TransactionType type, String descriptionPrefix, int cost) {
-        User authenticated = currentUser.requireNonAdmin();
-        User poster = userRepo.findByIdForUpdate(authenticated.getId()).orElseThrow();
-        try {
-            gigCoinLedgerService.debitUser(poster, cost, type,
-                descriptionPrefix + ": " + cost + " GigCoin" + (cost == 1 ? "" : "s"),
-                null, poster.getEmail());
-        } catch (InsufficientGigCoinsException e) {
-            throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN, "Insufficient GigCoins to post a gig (" + cost + " GigCoin" + (cost == 1 ? "" : "s") + " required)");
-        }
-        return userRepo.save(poster);
-    }
-
-    /** Resolve the effective gig post cost: a per-partner override when set, otherwise the standard cost. */
-    private int resolveGigPostCost(Integer perPartnerCost) {
-        return perPartnerCost != null ? perPartnerCost : systemSettingsService.getStandardGigPostCost();
-    }
 
     private ScreeningUnlockResponse screeningUnlockResponse(JobPost job, User poster, int fee) {
         return ScreeningUnlockResponse.builder()
