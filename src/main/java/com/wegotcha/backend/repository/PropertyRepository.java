@@ -13,7 +13,7 @@ public interface PropertyRepository extends JpaRepository<Property, Long> {
 
     long countByIsActiveTrue();
 
-    long countByIsVerifiedFalse();
+    long countByIsVerifiedFalseAndIsActiveTrue();
 
     @Query("SELECT p FROM Property p JOIN p.owner o WHERE " +
             "(:q = '' OR LOWER(p.name) LIKE LOWER(CONCAT('%', :q, '%')) " +

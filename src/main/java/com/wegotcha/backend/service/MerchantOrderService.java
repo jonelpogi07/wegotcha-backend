@@ -388,6 +388,7 @@ public class MerchantOrderService {
         // Not in OrderTransitions: only an admin settling a dispute may cancel an order that was picked up.
         o.setStatus(CANCELLED);
         o.setStatusChangedAt(ManilaTime.now());
+        o.setFlaggedAt(null); // settled; the reason stays on record
         String key = "order-cancelled:" + id;
         if (!CLIENT_NOT_RECEIVED.equals(reason)) {
             // Who pays when somebody is not there is the admin's call, so these alerts name no amount.
@@ -445,6 +446,7 @@ public class MerchantOrderService {
         if (o.getStatus() != READY_FOR_PICKUP) throw conflict("Hand the fee over when the rider collects the order");
         if (o.getRiderFeePaidAt() == null) {
             o.setRiderFeePaidAt(ManilaTime.now());
+            clearFeeFlag(o);
             notifyRider(o, owner(o), "Delivery fee handed over",
                     "The store handed you the delivery fee for order #" + o.getId() + ".", "order-fee-paid:" + o.getId());
         }
@@ -485,18 +487,18 @@ public class MerchantOrderService {
         }
         MerchantOrder o = lock(id);
         if (o.getRiderFeePaidAt() == null) o.setRiderFeePaidAt(ManilaTime.now());
+        clearFeeFlag(o);
         return toDto(orderRepo.save(o), admin);
     }
 
-    /** Admin has looked at a flagged order that is already over, so it leaves the queue. The reason stays on record. */
+    /** Admin has looked at a flagged order, so it leaves the queue. An open one that somebody reported must be settled instead. The reason stays on record. */
     @Transactional
     public MerchantOrderDTO markChecked(Long id) {
         User admin = requireAdmin();
         MerchantOrder o = lock(id);
-        if (o.getStatus() != DELIVERED && o.getStatus() != CANCELLED && o.getStatus() != EXPIRED
-                && o.getStatus() != REJECTED_BY_MERCHANT) {
-            throw conflict("This order is still open");
-        }
+        boolean open = o.getStatus() != DELIVERED && o.getStatus() != CANCELLED && o.getStatus() != EXPIRED
+                && o.getStatus() != REJECTED_BY_MERCHANT;
+        if (open && disputed(o)) throw conflict("Someone reported this order. Settle it first");
         o.setFlaggedAt(null);
         return toDto(orderRepo.save(o), admin);
     }
@@ -630,6 +632,10 @@ public class MerchantOrderService {
 
     private static String absent(String reason) {
         return switch (reason) { case CLIENT_NOT_THERE -> "client"; case STORE_NOT_THERE -> "store"; default -> "rider"; };
+    }
+
+    private static void clearFeeFlag(MerchantOrder o) {
+        if (RiderOrderTimeoutService.RIDER_FEE_UNPAID.equals(o.getFlagReason())) o.setFlaggedAt(null);
     }
 
     private static void clearDispute(MerchantOrder o) {

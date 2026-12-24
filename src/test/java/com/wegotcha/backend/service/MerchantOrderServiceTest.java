@@ -121,9 +121,47 @@ class MerchantOrderServiceTest {
     }
 
     @Test
-    void anOpenOrderCannotBeMarkedChecked() {
+    void aStuckOpenOrderCanBeMarkedCheckedSoToDoCanEmpty() {
+        for (String reason : List.of("RIDER_STALE", "RIDER_NOT_CONFIRMING", "RIDER_FEE_UNPAID")) {
+            actAsAdmin();
+            order.setStatus(MerchantOrderStatus.PREPARING);
+            order.setFlaggedAt(com.wegotcha.backend.common.ManilaTime.now());
+            order.setFlagReason(reason);
+            assertNull(service.markChecked(50L).getFlaggedAt());
+            assertEquals(MerchantOrderStatus.PREPARING, order.getStatus());
+        }
+    }
+
+    @Test
+    void payingTheDeliveryFeeClearsItsFlag() {
+        for (boolean byAdmin : new boolean[] {true, false}) {
+            stored(MerchantOrderStatus.READY_FOR_PICKUP);
+            order.setPaymentMethod(RiderPaymentMethod.ONLINE_PAYMENT);
+            order.setRider(rider);
+            order.setRiderFeePaidAt(null);
+            order.setFlaggedAt(com.wegotcha.backend.common.ManilaTime.now());
+            order.setFlagReason("RIDER_FEE_UNPAID");
+            if (byAdmin) actAsAdmin(); else as(owner);
+            assertNull((byAdmin ? service.markRiderFeePaid(50L) : service.riderFeePaid(50L)).getFlaggedAt());
+        }
+    }
+
+    @Test
+    void payingTheDeliveryFeeKeepsAnotherProblemOpen() {
+        stored(MerchantOrderStatus.READY_FOR_PICKUP);
+        order.setPaymentMethod(RiderPaymentMethod.ONLINE_PAYMENT);
+        order.setRider(rider);
+        order.setFlaggedAt(com.wegotcha.backend.common.ManilaTime.now());
+        order.setFlagReason("STORE_NOT_THERE");
+        actAsAdmin();
+        assertNotNull(service.markRiderFeePaid(50L).getFlaggedAt());
+    }
+
+    @Test
+    void anOpenOrderSomeoneReportedCannotBeMarkedChecked() {
         actAsAdmin();
         order.setStatus(MerchantOrderStatus.PICKED_UP);
+        order.setFlagReason("CLIENT_NOT_RECEIVED");
         order.setFlaggedAt(com.wegotcha.backend.common.ManilaTime.now());
         var e = assertThrows(ResponseStatusException.class, () -> service.markChecked(50L));
         assertEquals(409, e.getStatusCode().value());
@@ -584,7 +622,9 @@ class MerchantOrderServiceTest {
         when(currentUser.get()).thenReturn(User.builder().id(1L).role(Role.ADMIN).build());
         assertEquals(409, assertThrows(ResponseStatusException.class, () -> service.closeUndelivered(50L)).getStatusCode().value());
         order.setFlagReason("CLIENT_NOT_RECEIVED");
+        order.setFlaggedAt(com.wegotcha.backend.common.ManilaTime.now());
         assertEquals(MerchantOrderStatus.CANCELLED, service.closeUndelivered(50L).getStatus());
+        assertNull(order.getFlaggedAt());
         verifyFeeCharged(0);
     }
 

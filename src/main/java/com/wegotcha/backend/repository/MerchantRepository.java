@@ -26,7 +26,7 @@ public interface MerchantRepository extends JpaRepository<Merchant, Long> {
 
     long countByIsOpenTrue();
     long countByIsActiveTrue();
-    long countByIsVerifiedFalse();
+    long countByIsVerifiedFalseAndIsActiveTrue();
 
     @EntityGraph(attributePaths = "owner")
     @Query(value = "SELECT m FROM Merchant m JOIN m.owner o WHERE " +

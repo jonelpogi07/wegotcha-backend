@@ -20,6 +20,7 @@ class AdminOrdersTest extends LocalDbTest {
 
     @Autowired MerchantOrderRepository orders;
     @Autowired ReportRepository reports;
+    @Autowired com.wegotcha.backend.repository.MerchantRepository merchants;
     @Autowired TestEntityManager db;
     private int emails;
 
@@ -104,6 +105,14 @@ class AdminOrdersTest extends LocalDbTest {
         report(ReportType.LISTING_REPORT, ReportStatus.RESOLVED);
         assertEquals(2, reports.countWaitingDisputes());
         assertEquals(2, reports.countWaitingComplaints());
+    }
+
+    @Test
+    void aSuspendedListingIsNotWaitingForReview() {
+        db.persist(Merchant.builder().name("New").barangay("").city("").owner(user("A", "B")).isVerified(false).isActive(true).build());
+        db.persist(Merchant.builder().name("Fake").barangay("").city("").owner(user("C", "D")).isVerified(false).isActive(false).build());
+        db.flush();
+        assertEquals(1, merchants.countByIsVerifiedFalseAndIsActiveTrue());
     }
 
     private List<MerchantOrder> found(String q) {

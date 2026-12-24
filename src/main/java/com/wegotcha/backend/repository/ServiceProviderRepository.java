@@ -26,7 +26,7 @@ public interface ServiceProviderRepository extends JpaRepository<ServiceProvider
 
     long countByIsActiveTrue();
     long countByIsVerifiedTrue();
-    long countByIsVerifiedFalse();
+    long countByIsVerifiedFalseAndIsActiveTrue();
 
     @EntityGraph(attributePaths = "owner")
     @Query(value = "SELECT p FROM ServiceProvider p JOIN p.owner o WHERE " +
