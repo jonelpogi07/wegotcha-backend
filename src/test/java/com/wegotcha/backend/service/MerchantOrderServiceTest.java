@@ -100,6 +100,42 @@ class MerchantOrderServiceTest {
         assertEquals("proof", forOwner.getProofUrl());
     }
 
+    private void actAsAdmin() {
+        when(currentUser.get()).thenReturn(User.builder().id(1L).role(Role.ADMIN).build());
+        when(orderRepo.findByIdForUpdate(50L)).thenReturn(Optional.of(order));
+        when(orderRepo.save(any())).thenAnswer(call -> call.getArgument(0));
+    }
+
+    @Test
+    void checkingAFinishedOrderClearsTheFlagAndKeepsTheReason() {
+        actAsAdmin();
+        for (MerchantOrderStatus done : List.of(MerchantOrderStatus.DELIVERED, MerchantOrderStatus.CANCELLED,
+                MerchantOrderStatus.EXPIRED, MerchantOrderStatus.REJECTED_BY_MERCHANT)) {
+            order.setStatus(done);
+            order.setFlaggedAt(com.wegotcha.backend.common.ManilaTime.now());
+            order.setFlagReason("PAYMENT_DISPUTE");
+            MerchantOrderDTO dto = service.markChecked(50L);
+            assertNull(dto.getFlaggedAt());
+            assertEquals("PAYMENT_DISPUTE", dto.getFlagReason());
+        }
+    }
+
+    @Test
+    void anOpenOrderCannotBeMarkedChecked() {
+        actAsAdmin();
+        order.setStatus(MerchantOrderStatus.PICKED_UP);
+        order.setFlaggedAt(com.wegotcha.backend.common.ManilaTime.now());
+        var e = assertThrows(ResponseStatusException.class, () -> service.markChecked(50L));
+        assertEquals(409, e.getStatusCode().value());
+        assertNotNull(order.getFlaggedAt());
+    }
+
+    @Test
+    void onlyAnAdminCanMarkAnOrderChecked() {
+        when(currentUser.get()).thenReturn(owner);
+        assertEquals(403, assertThrows(ResponseStatusException.class, () -> service.markChecked(50L)).getStatusCode().value());
+    }
+
     @Test
     void mineListsTheClientsOrders() {
         when(currentUser.requireNonAdmin()).thenReturn(client);

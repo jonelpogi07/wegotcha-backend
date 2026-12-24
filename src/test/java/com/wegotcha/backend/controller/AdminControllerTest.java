@@ -32,6 +32,20 @@ class AdminControllerTest {
     private final ChatNotificationService chat = mock(ChatNotificationService.class);
     private final GigcoinTopupRequestRepository topups = mock(GigcoinTopupRequestRepository.class);
     private final PartnerRiderRepository riders = mock(PartnerRiderRepository.class);
+    private final ReportRepository reports = mock(ReportRepository.class);
+    private final com.wegotcha.backend.repository.MerchantOrderRepository orders = mock(com.wegotcha.backend.repository.MerchantOrderRepository.class);
+
+    @Test
+    void overviewCountsProblemsAndOrdersThatWait() {
+        when(reports.countWaitingDisputes()).thenReturn(4L);
+        when(reports.countWaitingComplaints()).thenReturn(5L);
+        when(orders.countToCheck()).thenReturn(6L);
+        var overview = controller(mock(MerchantRepository.class), mock(MerchantProductRepository.class),
+            mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class)).overview();
+        assertEquals(4L, overview.getPendingDisputes());
+        assertEquals(5L, overview.getPendingComplaints());
+        assertEquals(6L, overview.getOrdersToCheck());
+    }
 
     @Test
     void overviewCountsTheTopUpsAndRidersThatWait() {
@@ -276,7 +290,7 @@ class AdminControllerTest {
             mock(UserRepository.class),
             jobs,
             applications,
-            mock(ReportRepository.class),
+            reports,
             mock(AppealRepository.class),
             chat,
             merchants,
@@ -294,7 +308,7 @@ class AdminControllerTest {
             mock(GigCoinTransactionRepository.class),
             notifications,
             riders,
-            mock(com.wegotcha.backend.repository.IdCheckRepository.class), mock(com.wegotcha.backend.repository.PhoneCodeRepository.class), topups);
+            mock(com.wegotcha.backend.repository.IdCheckRepository.class), mock(com.wegotcha.backend.repository.PhoneCodeRepository.class), topups, orders);
     }
 
     @Test

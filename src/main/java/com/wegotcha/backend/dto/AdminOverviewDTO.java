@@ -54,6 +54,10 @@ public class AdminOverviewDTO {
     // Disputes
     private Long openReportsCount;
     private Long pendingAppealsCount;
+    /** What waits for an admin: gig and chat disputes, complaints about people or listings, and store orders. */
+    private Long pendingDisputes;
+    private Long pendingComplaints;
+    private Long ordersToCheck;
     private Long pendingIdChecks;
     private Long pendingPhoneChecks;
     private Long pendingTopups;

@@ -122,6 +122,39 @@ public interface MerchantOrderRepository extends JpaRepository<MerchantOrder, Lo
             + "ORDER BY CASE WHEN o.riderFeeReportedAt IS NULL THEN 1 ELSE 0 END, o.statusChangedAt ASC")
     List<MerchantOrder> findUnpaidRiderFees();
 
+    /** Orders an admin must look at: flagged, or a rider's delivery fee that is reported or late. Each order once. */
+    @Query("SELECT COUNT(o) FROM MerchantOrder o WHERE o.flaggedAt IS NOT NULL OR ("
+            + "o.paymentMethod = com.wegotcha.backend.domain.RiderPaymentMethod.ONLINE_PAYMENT "
+            + "AND o.riderFeePaidAt IS NULL "
+            + "AND (o.riderFeeReportedAt IS NOT NULL OR o.riderFeeUnpaidFlaggedAt IS NOT NULL) "
+            + "AND o.status IN (com.wegotcha.backend.domain.MerchantOrderStatus.READY_FOR_PICKUP, "
+            + "com.wegotcha.backend.domain.MerchantOrderStatus.PICKED_UP, "
+            + "com.wegotcha.backend.domain.MerchantOrderStatus.DELIVERED))")
+    long countToCheck();
+
+    String ADMIN_WHERE = "WHERE o.status IN :statuses AND o.createdAt >= :from AND o.createdAt < :toExclusive "
+            + "AND (:q = '%%' OR o.id = :id OR LOWER(m.name) LIKE :q ESCAPE '!' "
+            + "OR LOWER(CONCAT(COALESCE(c.firstName, ''), ' ', COALESCE(c.lastName, ''))) LIKE :q ESCAPE '!')";
+
+    @Query(value = "SELECT o FROM MerchantOrder o JOIN FETCH o.merchant m JOIN FETCH o.client c " + ADMIN_WHERE
+            + " ORDER BY o.createdAt DESC, o.id DESC",
+            countQuery = "SELECT COUNT(o) FROM MerchantOrder o JOIN o.merchant m JOIN o.client c " + ADMIN_WHERE)
+    Page<MerchantOrder> findForAdmin(@Param("statuses") Collection<MerchantOrderStatus> statuses,
+                                     @Param("from") LocalDateTime from, @Param("toExclusive") LocalDateTime toExclusive,
+                                     @Param("q") String q, @Param("id") Long id, Pageable p);
+
+    /** Every filter is optional. {@code search} is an order number, or part of a store or customer name. */
+    default Page<MerchantOrder> adminSearch(String search, MerchantOrderStatus status, LocalDateTime from,
+                                            LocalDateTime toExclusive, Pageable p) {
+        String q = search == null ? "" : search.trim().toLowerCase(java.util.Locale.ROOT);
+        String number = q.startsWith("#") ? q.substring(1) : q;
+        return findForAdmin(status == null ? java.util.EnumSet.allOf(MerchantOrderStatus.class) : List.of(status),
+                from == null ? LocalDateTime.of(2000, 1, 1, 0, 0) : from,
+                toExclusive == null ? LocalDateTime.of(2999, 1, 1, 0, 0) : toExclusive,
+                "%" + q.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%",
+                number.matches("\\d{1,18}") ? Long.valueOf(number) : -1L, p);
+    }
+
     /** READY_FOR_PICKUP for too long with the fee unpaid and not yet queued. Row-locked, so a store tap wins. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT o FROM MerchantOrder o WHERE o.status = com.wegotcha.backend.domain.MerchantOrderStatus.READY_FOR_PICKUP "

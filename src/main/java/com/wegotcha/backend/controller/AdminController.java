@@ -69,6 +69,7 @@ public class AdminController {
     private final IdCheckRepository idCheckRepo;
     private final com.wegotcha.backend.repository.PhoneCodeRepository phoneCodeRepo;
     private final GigcoinTopupRequestRepository topupRepo;
+    private final com.wegotcha.backend.repository.MerchantOrderRepository orderRepo;
 
     @GetMapping("/settings")
     @PreAuthorize("hasRole('ADMIN')")
@@ -233,6 +234,9 @@ public class AdminController {
             .totalCompletedGigValuePhp(completedValue != null ? completedValue : 0.0)
             .openReportsCount(reportRepo.countByStatus(ReportStatus.PENDING))
             .pendingAppealsCount(appealRepo.countByStatus(AppealStatus.PENDING))
+            .pendingDisputes(reportRepo.countWaitingDisputes())
+            .pendingComplaints(reportRepo.countWaitingComplaints())
+            .ordersToCheck(orderRepo.countToCheck())
             .pendingPhoneChecks(phoneCodeRepo.countToSend())
             .pendingTopups(topupRepo.countByStatus(TopupStatus.PENDING))
             .pendingRiders(partnerRiderRepo.countByStatus(PartnerRiderStatus.PENDING_ADMIN))
@@ -1173,7 +1177,7 @@ public class AdminController {
         }
     }
 
-    private static LocalDateTime parseDate(String s) {
+    static LocalDateTime parseDate(String s) {
         if (s == null || s.isBlank()) return null;
         try {
             return LocalDateTime.parse(s);
@@ -1190,7 +1194,7 @@ public class AdminController {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid date/time filter");
     }
 
-    private static void validateDateRange(LocalDateTime start, LocalDateTime end) {
+    static void validateDateRange(LocalDateTime start, LocalDateTime end) {
         if (start != null && end != null && !start.isBefore(end)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Start date must be before end date");
         }

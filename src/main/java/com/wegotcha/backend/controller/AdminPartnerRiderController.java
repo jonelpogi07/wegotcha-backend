@@ -1,5 +1,6 @@
 package com.wegotcha.backend.controller;
 
+import com.wegotcha.backend.domain.MerchantOrderStatus;
 import com.wegotcha.backend.domain.PartnerRiderStatus;
 import com.wegotcha.backend.dto.FlaggedRiderOrdersDTO;
 import com.wegotcha.backend.dto.MerchantOrderDTO;
@@ -15,6 +16,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @RestController
@@ -42,6 +44,26 @@ public class AdminPartnerRiderController {
     public MerchantOrderDTO markRiderFeePaid(@PathVariable Long id) {
         MerchantOrderDTO d = merchantOrders.markRiderFeePaid(id);
         audit.record("RIDER_FEE_PAID", "MERCHANT_ORDER", id, "marked paid by admin");
+        return d;
+    }
+
+    @GetMapping("/orders")
+    public Page<MerchantOrderDTO> orders(@RequestParam(required = false) String q,
+                                         @RequestParam(required = false) MerchantOrderStatus status,
+                                         @RequestParam(required = false) String startDate,
+                                         @RequestParam(required = false) String endDate,
+                                         @RequestParam(defaultValue = "0") int page,
+                                         @RequestParam(defaultValue = "20") int size) {
+        LocalDateTime start = AdminController.parseDate(startDate);
+        LocalDateTime end = AdminController.parseDate(endDate);
+        AdminController.validateDateRange(start, end);
+        return merchantOrders.adminList(q, status, start, end, page, size);
+    }
+
+    @PostMapping("/orders/{id}/checked")
+    public MerchantOrderDTO markChecked(@PathVariable Long id) {
+        MerchantOrderDTO d = merchantOrders.markChecked(id);
+        audit.record("ORDER_CHECKED", "MERCHANT_ORDER", id, "reason=" + d.getFlagReason());
         return d;
     }
 

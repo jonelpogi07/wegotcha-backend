@@ -30,6 +30,18 @@ public interface ReportRepository extends JpaRepository<Report, Long>, JpaSpecif
 
     long countByStatus(ReportStatus status);
 
+    String WAITING = "(r.status = com.wegotcha.backend.domain.ReportStatus.PENDING "
+            + "OR (r.status = com.wegotcha.backend.domain.ReportStatus.APPEALED AND EXISTS (SELECT a.id FROM Appeal a "
+            + "WHERE a.report = r AND a.status = com.wegotcha.backend.domain.AppealStatus.PENDING)))";
+    String COMPLAINT = "(com.wegotcha.backend.domain.ReportType.USER_REPORT, com.wegotcha.backend.domain.ReportType.LISTING_REPORT)";
+
+    /** Gig and chat reports nobody has decided yet, with their open appeals. Old rows can have no type. */
+    @Query("SELECT COUNT(r) FROM Report r WHERE " + WAITING + " AND (r.type IS NULL OR r.type NOT IN " + COMPLAINT + ")")
+    long countWaitingDisputes();
+
+    @Query("SELECT COUNT(r) FROM Report r WHERE " + WAITING + " AND r.type IN " + COMPLAINT)
+    long countWaitingComplaints();
+
     boolean existsByTypeAndReporterIdAndTargetUserIdAndStatusIn(
             ReportType type, Long reporterId, Long targetUserId, Collection<ReportStatus> statuses);
 

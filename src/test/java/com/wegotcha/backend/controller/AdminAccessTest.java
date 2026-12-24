@@ -52,12 +52,17 @@ class AdminAccessTest {
     @Test
     void everyAdminAddressIsAdminOnly() throws Exception {
         var scanner = new ClassPathScanningCandidateComponentProvider(false);
-        scanner.addIncludeFilter(new RegexPatternTypeFilter(Pattern.compile(".*\\.Admin\\w*Controller")));
+        scanner.addIncludeFilter(new RegexPatternTypeFilter(Pattern.compile(".*Controller")));
         List<String> open = new ArrayList<>();
         int checked = 0;
         for (var bean : scanner.findCandidateComponents("com.wegotcha.backend.controller")) {
             for (Method m : Class.forName(bean.getBeanClassName()).getDeclaredMethods()) {
-                if (!AnnotatedElementUtils.hasAnnotation(m, RequestMapping.class)) continue;
+                var route = AnnotatedElementUtils.findMergedAnnotation(m, RequestMapping.class);
+                if (route == null) continue;
+                var base = m.getDeclaringClass().getAnnotation(RequestMapping.class);
+                String path = (base == null ? "" : String.join("", base.path().length > 0 ? base.path() : base.value()))
+                    + String.join("", route.path());
+                if (!path.contains("/admin")) continue;
                 checked++;
                 PreAuthorize rule = m.getAnnotation(PreAuthorize.class);
                 if (rule == null) rule = m.getDeclaringClass().getAnnotation(PreAuthorize.class);

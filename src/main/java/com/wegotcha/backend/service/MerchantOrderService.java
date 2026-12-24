@@ -488,6 +488,27 @@ public class MerchantOrderService {
         return toDto(orderRepo.save(o), admin);
     }
 
+    /** Admin has looked at a flagged order that is already over, so it leaves the queue. The reason stays on record. */
+    @Transactional
+    public MerchantOrderDTO markChecked(Long id) {
+        User admin = requireAdmin();
+        MerchantOrder o = lock(id);
+        if (o.getStatus() != DELIVERED && o.getStatus() != CANCELLED && o.getStatus() != EXPIRED
+                && o.getStatus() != REJECTED_BY_MERCHANT) {
+            throw conflict("This order is still open");
+        }
+        o.setFlaggedAt(null);
+        return toDto(orderRepo.save(o), admin);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<MerchantOrderDTO> adminList(String q, MerchantOrderStatus status, LocalDateTime from,
+                                            LocalDateTime toExclusive, int page, int size) {
+        User admin = requireAdmin();
+        return orderRepo.adminSearch(q, status, from, toExclusive, PageRequest.of(page, Math.min(size, 100)))
+                .map(o -> toDto(o, admin));
+    }
+
     private void notifyAdmins(NotificationType type, String title, String body, String key) {
         for (User admin : userRepo.findByRole(Role.ADMIN)) {
             notifications.notify(admin, null, type, title, body, "/admin", key + ":" + admin.getId());
