@@ -98,6 +98,19 @@ public class JobPost {
     @Column(name = "screening_fee_paid")
     private Integer screeningFeePaid;
 
+    /** Set when the gig ends. Empty on gigs that ended before these were saved. */
+    private LocalDateTime completedAt;
+    private LocalDateTime cancelledAt;
+
+    /** Every way a gig ends goes through here, so its end time is saved once. */
+    public void setStatus(JobStatus next) {
+        if (next != status) {
+            if (next == JobStatus.COMPLETED) completedAt = ManilaTime.now();
+            if (next == JobStatus.CANCELLED) cancelledAt = ManilaTime.now();
+        }
+        status = next;
+    }
+
     @PostLoad
     @PrePersist
     @PreUpdate

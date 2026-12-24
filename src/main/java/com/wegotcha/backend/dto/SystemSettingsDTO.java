@@ -36,6 +36,7 @@ public class SystemSettingsDTO {
     String displayQrUrl;
     String gcashAccountName;
     String gcashMobileNumber;
+    java.time.LocalDate countFrom;
     LocalDateTime updatedAt;
     String updatedBy;
 }

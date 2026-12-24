@@ -111,6 +111,7 @@ public class AdminController {
             if (request.getDisplayQrUrl() != null) settings.setDisplayQrUrl(request.getDisplayQrUrl());
             if (request.getGcashAccountName() != null) settings.setGcashAccountName(request.getGcashAccountName());
             if (request.getGcashMobileNumber() != null) settings.setGcashMobileNumber(request.getGcashMobileNumber());
+            if (request.getCountFrom() != null) settings.setCountFrom(parseDay(request.getCountFrom()));
             return settings;
         });
         updated.setUpdatedBy(currentUser.get().getEmail());
@@ -348,6 +349,7 @@ public class AdminController {
             .displayQrUrl(settings.getDisplayQrUrl())
             .gcashAccountName(settings.getGcashAccountName())
             .gcashMobileNumber(settings.getGcashMobileNumber())
+            .countFrom(settings.getCountFrom())
             .updatedAt(settings.getUpdatedAt())
             .updatedBy(settings.getUpdatedBy())
             .build();
@@ -1159,6 +1161,15 @@ public class AdminController {
             return ApplicationStatus.valueOf(normalized);
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid application status");
+        }
+    }
+
+    private static java.time.LocalDate parseDay(String s) {
+        if (s.isBlank()) return null;
+        try {
+            return java.time.LocalDate.parse(s);
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a date like 2027-01-31");
         }
     }
 

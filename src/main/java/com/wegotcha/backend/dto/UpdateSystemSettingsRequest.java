@@ -59,4 +59,6 @@ public class UpdateSystemSettingsRequest {
     private String gcashAccountName;
     @jakarta.validation.constraints.Size(max = 30)
     private String gcashMobileNumber;
+    /** YYYY-MM-DD. Empty clears it; null leaves it alone. */
+    private String countFrom;
 }

@@ -43,6 +43,33 @@ class AdminControllerTest {
         assertEquals(3L, overview.getPendingRiders());
     }
 
+    private java.time.LocalDate saveCountFrom(com.wegotcha.backend.domain.SystemSettings saved, String value) {
+        SystemSettingsService settings = mock(SystemSettingsService.class);
+        when(settings.update(any())).thenAnswer(call -> call
+            .<java.util.function.UnaryOperator<com.wegotcha.backend.domain.SystemSettings>>getArgument(0).apply(saved));
+        var request = new com.wegotcha.backend.dto.UpdateSystemSettingsRequest();
+        request.setCountFrom(value);
+        return controller(mock(MerchantRepository.class), mock(MerchantProductRepository.class),
+            mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class), settings)
+            .updateSettings(request).getCountFrom();
+    }
+
+    @Test
+    void countFromIsSetClearedAndLeftAlone() {
+        var saved = com.wegotcha.backend.domain.SystemSettings.builder().build();
+        assertEquals(java.time.LocalDate.of(2027, 1, 10), saveCountFrom(saved, "2027-01-10"));
+        assertEquals(java.time.LocalDate.of(2027, 1, 10), saveCountFrom(saved, null));
+        org.junit.jupiter.api.Assertions.assertNull(saveCountFrom(saved, ""));
+    }
+
+    @Test
+    void countFromRejectsABadDate() {
+        var saved = com.wegotcha.backend.domain.SystemSettings.builder().build();
+        var error = org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,
+            () -> saveCountFrom(saved, "10/01/2027"));
+        assertEquals(400, error.getStatusCode().value());
+    }
+
     private Application cancelGigFrom(JobStatus status) {
         JobPost job = JobPost.builder().id(9L).title("Fix the tap").status(status)
             .poster(User.builder().id(21L).firstName("Ana").lastName("Reyes").build()).build();

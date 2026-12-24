@@ -97,6 +97,8 @@ public class SystemSettings {
     private String gcashAccountName;
     @Column(length = 30)
     private String gcashMobileNumber;
+    /** Admin numbers leave out work before this date. Null counts everything. */
+    private java.time.LocalDate countFrom;
 
     @Builder.Default
     private LocalDateTime createdAt = ManilaTime.now();
