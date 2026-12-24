@@ -50,7 +50,7 @@ public class AdminNumbersService {
     private static final String TOTALS = """
         SELECT
           (SELECT COUNT(*) FROM users u WHERE %1$s AND u.created_at >= :floor AND u.created_at < :end),
-          (SELECT COUNT(*) FROM users u WHERE %1$s AND u.id IN (
+          (SELECT COUNT(*) FROM users u WHERE %1$s AND u.created_at >= :floor AND u.id IN (
               SELECT poster_id FROM job_posts WHERE created_at >= :from AND created_at < :end
               UNION SELECT applicant_id FROM applications WHERE created_at >= :from AND created_at < :end
               UNION SELECT client_id FROM merchant_orders WHERE created_at >= :from AND created_at < :end

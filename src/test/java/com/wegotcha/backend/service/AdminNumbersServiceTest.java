@@ -164,6 +164,16 @@ class AdminNumbersServiceTest extends LocalDbTest {
     }
 
     @Test
+    void peopleWhoUsedItIsNeverMoreThanTotalUsers() {
+        for (User poster : List.of(user(LONG_AGO), user(at(12, 8, 0)))) {
+            db.persist(JobPost.builder().title("t").poster(poster).amount(1.0).createdAt(at(13, 8, 0)).build());
+        }
+        countFrom(LocalDate.of(2027, 1, 10));
+        assertEquals(1, january().totalUsers());
+        assertEquals(1, january().peopleWhoUsedIt());
+    }
+
+    @Test
     void aLaunchDateInTheFutureGivesZerosNotAnError() {
         gig(GigSourceType.STANDARD, 800, at(5, 9, 0));
         countFrom(LocalDate.of(2027, 6, 1));
