@@ -46,6 +46,14 @@ class AdminAlertsTest {
     }
 
     @Test
+    void complaintsOpenTheComplaintsPage() {
+        for (ReportType type : List.of(ReportType.USER_REPORT, ReportType.LISTING_REPORT)) {
+            assertEquals("/admin?tab=reports", linkOfNew(Report.builder().id(1L).reporter(ana).type(type).build()));
+        }
+        assertEquals("/admin?tab=disputes", linkOfNew(Report.builder().id(1L).reporter(ana).type(ReportType.CHAT_REPORT).build()));
+    }
+
+    @Test
     void theRecordsAreConnected() {
         for (Class<?> c : List.of(GigcoinTopupRequest.class, PartnerRider.class, Merchant.class, ServiceProvider.class,
                 Property.class, Report.class, Appeal.class)) {

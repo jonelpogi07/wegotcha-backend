@@ -430,7 +430,10 @@ class MerchantOrderServiceTest {
         as(owner);
         order.setPaymentSubmittedAt(com.wegotcha.backend.common.ManilaTime.now());
         order.setReferenceNumber("111");
+        User admin = User.builder().id(1L).role(Role.ADMIN).build();
+        when(userRepo.findByRole(Role.ADMIN)).thenReturn(List.of(admin));
         MerchantOrderDTO first = service.notReceived(50L);
+        verify(notifications, never()).notify(eq(admin), any(), any(), any(), any(), any(), any());
         assertEquals(MerchantOrderStatus.PENDING_PAYMENT, first.getStatus());
         assertNull(first.getPaymentSubmittedAt());
         assertNotNull(first.getPaymentDeadline());
@@ -441,6 +444,7 @@ class MerchantOrderServiceTest {
         assertEquals(MerchantOrderStatus.CANCELLED, second.getStatus());
         assertEquals("PAYMENT_DISPUTE", second.getFlagReason());
         assertNotNull(second.getFlaggedAt());
+        verify(notifications).notify(eq(admin), any(), any(), eq("Payment problem"), contains("#50"), any(), any());
     }
 
     @Test

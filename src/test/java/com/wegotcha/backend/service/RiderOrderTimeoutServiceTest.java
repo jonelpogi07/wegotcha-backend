@@ -14,6 +14,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -112,6 +113,28 @@ class RiderOrderTimeoutServiceTest {
         ArgumentCaptor<LocalDateTime> now = ArgumentCaptor.forClass(LocalDateTime.class);
         verify(merchantRepo).flagUnconfirmed(cutoff.capture(), now.capture(), eq("RIDER_NOT_CONFIRMING"));
         assertEquals(now.getValue().minusMinutes(15), cutoff.getValue());
+    }
+
+    @Test
+    void adminsAreToldAboutOrdersThatWereJustFlagged() {
+        User admin = User.builder().id(1L).role(Role.ADMIN).build();
+        when(userRepo.findByRole(Role.ADMIN)).thenReturn(List.of(admin));
+        for (String reason : List.of("RIDER_NOT_CONFIRMING", "RIDER_STALE")) {
+            when(merchantRepo.findByFlagReasonAndFlaggedAt(eq(reason), any())).thenReturn(List.of(MerchantOrder.builder().id(50L).build()));
+        }
+        when(merchantRepo.flagUnconfirmed(any(), any(), any())).thenReturn(1);
+        when(merchantRepo.flagStale(any(), any(), any())).thenReturn(1);
+        assertEquals(1, service.flagUnconfirmed());
+        assertEquals(1, service.flagStale());
+        verify(notifications).notify(eq(admin), any(), eq(NotificationType.ORDER), eq("Payment not confirmed"), contains("#50"), eq("/admin?tab=orders&show=check"), eq("order-unconfirmed:50:1"));
+        verify(notifications).notify(eq(admin), any(), eq(NotificationType.ORDER), eq("Order is stuck"), contains("#50"), eq("/admin?tab=orders&show=check"), eq("order-stale:50:1"));
+    }
+
+    @Test
+    void nothingFlaggedTellsNobody() {
+        service.flagUnconfirmed();
+        service.flagStale();
+        verifyNoInteractions(notifications);
     }
 
     @Test

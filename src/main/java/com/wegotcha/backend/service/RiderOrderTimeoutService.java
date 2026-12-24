@@ -107,17 +107,36 @@ public class RiderOrderTimeoutService {
     /** Client says they paid, the rider hasn't confirmed or reported "not received": flag for admin. Never auto-confirms. */
     @Transactional
     public int flagUnconfirmed() {
-        var now = ManilaTime.now();
+        var now = sweepTime();
         var cutoff = now.minusMinutes(settings.getOrCreate().getRiderConfirmMinutes());
-        return merchantRepo.flagUnconfirmed(cutoff, now, RIDER_NOT_CONFIRMING);
+        int n = merchantRepo.flagUnconfirmed(cutoff, now, RIDER_NOT_CONFIRMING);
+        if (n > 0) tellAdmins(RIDER_NOT_CONFIRMING, now, "Payment not confirmed", "the client says they paid, but the store has not confirmed it.", "order-unconfirmed:");
+        return n;
     }
 
     /** Paid (or COD) and in flight with no status change for too long. */
     @Transactional
     public int flagStale() {
-        var now = ManilaTime.now();
+        var now = sweepTime();
         var cutoff = now.minusHours(settings.getOrCreate().getRiderStaleHours());
-        return merchantRepo.flagStale(cutoff, now, RIDER_STALE);
+        int n = merchantRepo.flagStale(cutoff, now, RIDER_STALE);
+        if (n > 0) tellAdmins(RIDER_STALE, now, "Order is stuck", "nothing has happened for a long time.", "order-stale:");
+        return n;
+    }
+
+    /** The database keeps microseconds, so the flagged rows can be found again by this exact time. */
+    private static java.time.LocalDateTime sweepTime() {
+        return ManilaTime.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+    }
+
+    private void tellAdmins(String reason, java.time.LocalDateTime flaggedAt, String title, String what, String key) {
+        var admins = userRepo.findByRole(Role.ADMIN);
+        for (MerchantOrder o : merchantRepo.findByFlagReasonAndFlaggedAt(reason, flaggedAt)) {
+            for (User admin : admins) {
+                notifications.notify(admin, null, NotificationType.ORDER, title, "Order #" + o.getId() + ": " + what,
+                        "/admin?tab=orders&show=check", key + o.getId() + ":" + admin.getId());
+            }
+        }
     }
 
     /**

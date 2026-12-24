@@ -107,6 +107,9 @@ public interface MerchantOrderRepository extends JpaRepository<MerchantOrder, Lo
             + "AND (o.flagReason IS NULL OR o.flagReason NOT IN (:reason, 'CLIENT_NOT_RECEIVED', 'CLIENT_NOT_THERE', 'STORE_NOT_THERE', 'RIDER_NOT_THERE'))")
     int flagStale(@Param("cutoff") LocalDateTime cutoff, @Param("now") LocalDateTime now, @Param("reason") String reason);
 
+    /** Orders one sweep has just flagged, so admins can be told. */
+    List<MerchantOrder> findByFlagReasonAndFlaggedAt(String flagReason, LocalDateTime flaggedAt);
+
     List<MerchantOrder> findTop100ByFlaggedAtIsNotNullOrderByFlaggedAtDesc();
 
     /**

@@ -25,7 +25,7 @@ public class AdminAlerts {
         else if (o instanceof Merchant m) send(m.getOwner(), "New store to review", "wants to open a store.", "merchants", "store-new:" + m.getId());
         else if (o instanceof ServiceProvider p) send(p.getOwner(), "New service to review", "wants to offer a service.", "services", "service-new:" + p.getId());
         else if (o instanceof Property p) property(p);
-        else if (o instanceof Report r) send(r.getReporter(), "New report", "sent a report.", "disputes", "report-new:" + r.getId());
+        else if (o instanceof Report r) send(r.getReporter(), "New report", "sent a report.", complaint(r) ? "reports" : "disputes", "report-new:" + r.getId());
         else if (o instanceof Appeal a) send(a.getAppellant(), "New appeal", "answered a report.", "disputes", "appeal-new:" + a.getId());
     }
 
@@ -34,6 +34,11 @@ public class AdminAlerts {
     void changed(Object o) {
         if (o instanceof PartnerRider r && r.getStatus() == PartnerRiderStatus.PENDING_ADMIN) rider(r);
         else if (o instanceof Property p && !Boolean.TRUE.equals(p.getIsVerified()) && Boolean.TRUE.equals(p.getIsActive())) property(p);
+    }
+
+    /** Reports about a person or a listing have their own page; gig and chat reports are disputes. */
+    private static boolean complaint(Report r) {
+        return r.getType() == ReportType.USER_REPORT || r.getType() == ReportType.LISTING_REPORT;
     }
 
     private void rider(PartnerRider r) {

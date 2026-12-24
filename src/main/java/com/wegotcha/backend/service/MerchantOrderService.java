@@ -281,6 +281,9 @@ public class MerchantOrderService {
                     "order-cancelled:" + id);
             notifyMerchant(o, user, "Order cancelled", "Order #" + id + " was cancelled: the payment couldn't be verified.",
                     "order-cancelled:" + id);
+            notifyAdmins(NotificationType.ORDER, "Payment problem",
+                    "Order #" + id + " was cancelled. The client says they paid, but " + merchantName(o) + " did not receive it.",
+                    "order-payment-dispute:" + id);
         }
         return toDto(orderRepo.save(o), user);
     }

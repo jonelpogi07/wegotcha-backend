@@ -108,6 +108,23 @@ class AdminOrdersTest extends LocalDbTest {
     }
 
     @Test
+    void justFlaggedOrdersAreFoundForTheAlert() {
+        MerchantOrder unconfirmed = order("A", "X", "Y");
+        unconfirmed.setStatus(MerchantOrderStatus.PENDING_PAYMENT);
+        unconfirmed.setPaymentSubmittedAt(DAY);
+        MerchantOrder stuck = order("B", "X", "Y");
+        stuck.setStatus(MerchantOrderStatus.PREPARING);
+        stuck.setStatusChangedAt(DAY);
+        db.flush();
+        LocalDateTime now = LocalDateTime.of(2027, 1, 6, 9, 0, 0, 123_456_000);
+        assertEquals(1, orders.flagUnconfirmed(now, now, "RIDER_NOT_CONFIRMING"));
+        assertEquals(1, orders.flagStale(now, now, "RIDER_STALE"));
+        assertEquals(List.of(unconfirmed.getId()), orders.findByFlagReasonAndFlaggedAt("RIDER_NOT_CONFIRMING", now).stream().map(MerchantOrder::getId).toList());
+        assertEquals(List.of(stuck.getId()), orders.findByFlagReasonAndFlaggedAt("RIDER_STALE", now).stream().map(MerchantOrder::getId).toList());
+        assertEquals(0, orders.flagStale(now, now.plusMinutes(1), "RIDER_STALE"));
+    }
+
+    @Test
     void aSuspendedListingIsNotWaitingForReview() {
         db.persist(Merchant.builder().name("New").barangay("").city("").owner(user("A", "B")).isVerified(false).isActive(true).build());
         db.persist(Merchant.builder().name("Fake").barangay("").city("").owner(user("C", "D")).isVerified(false).isActive(false).build());
