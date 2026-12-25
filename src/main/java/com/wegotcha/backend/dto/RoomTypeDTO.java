@@ -3,6 +3,7 @@ package com.wegotcha.backend.dto;
 import lombok.Builder;
 import lombok.Getter;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @Getter
@@ -18,4 +19,6 @@ public class RoomTypeDTO {
     private Boolean isActive;
     /** Null unless the caller supplied dates. */
     private Integer freeUnits;
+    /** Nights with no unit left; only on the detail page, null elsewhere. */
+    private List<LocalDate> bookedNights;
 }

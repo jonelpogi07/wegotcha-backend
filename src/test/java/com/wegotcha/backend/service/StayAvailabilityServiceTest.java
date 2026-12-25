@@ -78,6 +78,18 @@ class StayAvailabilityServiceTest {
     }
 
     @Test
+    void bookedNightsAreOnlyTheFullOnes() {
+        given(List.of(booking(2, 10, 13)), List.of(block(1, 11, 12)));
+        assertEquals(List.of(d(11)), svc.bookedNights(room(), d(9), d(15)));
+    }
+
+    @Test
+    void theDayAGuestLeavesIsNotABookedNight() {
+        given(List.of(booking(3, 10, 12)), List.of());
+        assertEquals(List.of(d(10), d(11)), svc.bookedNights(room(), d(9), d(15)));
+    }
+
+    @Test
     void maxHeldIsPeakNight() {
         given(List.of(booking(2, 10, 12)), List.of());
         assertEquals(2, svc.maxHeld(room(), d(10), d(14)));

@@ -77,6 +77,15 @@ class PropertyPublicReadTest {
     }
 
     @Test
+    void detailListsBookedNightsButSearchDoesNot() {
+        when(availability.bookedNights(eq(fullRoom), eq(ManilaTime.today()), any())).thenReturn(List.of(in));
+        assertEquals(List.of(in), controller.get(1L, null, null).getRooms().get(0).getBookedNights());
+        assertEquals(List.of(in), controller.get(1L, in, out).getRooms().get(0).getBookedNights());
+        assertNull(controller.search(null, null, null, null, null, null, null, 0, 20)
+                .getContent().get(0).getRooms().get(0).getBookedNights());
+    }
+
+    @Test
     void inactivePropertyIsHiddenFromAnonymous() {
         full.setIsActive(false);
         when(currentUser.getOrNull()).thenReturn(null);

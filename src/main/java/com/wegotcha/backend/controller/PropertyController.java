@@ -62,14 +62,14 @@ public class PropertyController {
         Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 50), Sort.by(Sort.Order.asc("name")));
         if (!dated && guests == null) {
             return propertyRepo.search(clean(q), type, clean(city), clean(barangay), hidden, pageable)
-                    .map(p -> publicDto(p, null, null));
+                    .map(p -> publicDto(p, null, null, false));
         }
         // shortcut: availability is filtered in memory over at most 200 candidates (name, id order), so later matches
         // can be missed; move it into SQL if listings reach the hundreds.
         List<PropertyDTO> hits = propertyRepo.search(clean(q), type, clean(city), clean(barangay), hidden,
                         PageRequest.of(0, 200, Sort.by(Sort.Order.asc("name"), Sort.Order.asc("id"))))
                 .stream()
-                .map(p -> publicDto(p, dated ? checkIn : null, dated ? checkOut : null))
+                .map(p -> publicDto(p, dated ? checkIn : null, dated ? checkOut : null, false))
                 .filter(d -> d.getRooms().stream().anyMatch(r -> (guests == null || r.getMaxGuests() >= guests)
                         && (!dated || r.getFreeUnits() >= 1)))
                 .toList();
@@ -93,7 +93,7 @@ public class PropertyController {
         }
         blockService.hideIfBlocked(viewer, property.getOwner().getId());
         boolean dated = hasStayDates(checkIn, checkOut);
-        return publicDto(property, dated ? checkIn : null, dated ? checkOut : null);
+        return publicDto(property, dated ? checkIn : null, dated ? checkOut : null, true);
     }
 
     @GetMapping("/mine")
@@ -240,12 +240,15 @@ public class PropertyController {
     }
 
     /** Active rooms only; freeUnits per room when dates are given (already validated). */
-    private PropertyDTO publicDto(Property p, LocalDate checkIn, LocalDate checkOut) {
+    private PropertyDTO publicDto(Property p, LocalDate checkIn, LocalDate checkOut, boolean withCalendar) {
+        LocalDate today = ManilaTime.today();
+        LocalDate end = today.plusDays(StayBookingService.MAX_ADVANCE_DAYS + StayBookingService.MAX_NIGHTS);
         List<RoomType> rooms = roomRepo.findByPropertyIdOrderByIdAsc(p.getId()).stream()
                 .filter(r -> Boolean.TRUE.equals(r.getIsActive())).toList();
         return PropertyMapper.toDto(p, rooms).toBuilder()
                 .rooms(rooms.stream().map(r -> PropertyMapper.toRoomDto(r,
-                        checkIn == null ? null : availability.freeUnits(r, checkIn, checkOut))).toList())
+                        checkIn == null ? null : availability.freeUnits(r, checkIn, checkOut))
+                        .toBuilder().bookedNights(withCalendar ? availability.bookedNights(r, today, end) : null).build()).toList())
                 .build();
     }
 

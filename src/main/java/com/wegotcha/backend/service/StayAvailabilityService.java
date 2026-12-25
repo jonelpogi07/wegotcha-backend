@@ -29,6 +29,13 @@ public class StayAvailabilityService {
         return heldPerNight(room, from, to).max().orElse(0);
     }
 
+    /** Nights in [from, to) with no unit left, for the guest's calendar. */
+    public List<LocalDate> bookedNights(RoomType room, LocalDate from, LocalDate to) {
+        int[] held = heldPerNight(room, from, to).toArray();
+        return IntStream.range(0, held.length).filter(i -> held[i] >= room.getUnitCount())
+                .mapToObj(from::plusDays).toList();
+    }
+
     private IntStream heldPerNight(RoomType room, LocalDate from, LocalDate to) {
         List<StayBooking> bookings = bookingRepo.findHolding(room.getId(), from, to);
         List<RoomBlock> blocks = blockRepo.findOverlapping(room.getId(), from, to);
