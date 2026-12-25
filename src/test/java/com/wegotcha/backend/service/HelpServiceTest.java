@@ -108,8 +108,8 @@ class HelpServiceTest {
         ArgumentCaptor<AdminAlerts.Alert> sent = ArgumentCaptor.forClass(AdminAlerts.Alert.class);
         verify(publisher).publishEvent(sent.capture());
         assertEquals(7L, sent.getValue().userId());
-        assertTrue(sent.getValue().what().contains("Hindi dumating ang order ko"));
-        assertTrue(sent.getValue().what().contains("ana@example.com"));
+        assertEquals("(ana@example.com) needs help: Hindi dumating ang order ko", sent.getValue().what());
+        assertEquals("/admin?tab=help", sent.getValue().link());
         assertTrue(sent.getValue().key().length() <= 200);
     }
 

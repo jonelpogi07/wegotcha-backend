@@ -135,7 +135,7 @@ public class HelpService {
                 "You sent 3 messages today. An admin will answer by email.");
         }
         publisher.publishEvent(new AdminAlerts.Alert(from.getId(), "Help request",
-            "needs help: \"" + message.trim() + "\" Answer to " + from.getEmail(), "/admin?tab=users", "help:" + UUID.randomUUID()));
+            "(" + from.getEmail() + ") needs help: " + message.trim(), "/admin?tab=help", "help:" + UUID.randomUUID()));
     }
 
     private static String withoutPersonalDetails(String question) {

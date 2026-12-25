@@ -61,6 +61,7 @@ public class AdminOverviewDTO {
     private Long pendingIdChecks;
     private Long pendingPhoneChecks;
     private Long pendingTopups;
+    private Long openHelpRequests;
     private Long pendingRiders;
 
     // Geography

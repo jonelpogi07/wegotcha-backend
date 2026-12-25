@@ -70,6 +70,7 @@ public class AdminController {
     private final com.wegotcha.backend.repository.PhoneCodeRepository phoneCodeRepo;
     private final GigcoinTopupRequestRepository topupRepo;
     private final com.wegotcha.backend.repository.MerchantOrderRepository orderRepo;
+    private final com.wegotcha.backend.repository.NotificationRepository notificationRepo;
 
     @GetMapping("/settings")
     @PreAuthorize("hasRole('ADMIN')")
@@ -238,6 +239,7 @@ public class AdminController {
             .pendingComplaints(reportRepo.countWaitingComplaints())
             .ordersToCheck(orderRepo.countToCheck())
             .pendingPhoneChecks(phoneCodeRepo.countToSend())
+            .openHelpRequests(notificationRepo.countOpenHelpRequests())
             .pendingTopups(topupRepo.countByStatus(TopupStatus.PENDING))
             .pendingRiders(partnerRiderRepo.countByStatus(PartnerRiderStatus.PENDING_ADMIN))
             .pendingIdChecks(idCheckRepo.countByStatus(IdCheckStatus.PENDING))
