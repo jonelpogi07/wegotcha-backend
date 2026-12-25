@@ -10,7 +10,8 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "stay_bookings", indexes = {
         @Index(name = "idx_stay_room_status_dates", columnList = "room_type_id,status,check_in,check_out"),
-        @Index(name = "idx_stay_guest", columnList = "guest_id")
+        @Index(name = "idx_stay_guest", columnList = "guest_id"),
+        @Index(name = "idx_stay_property", columnList = "property_id")
 })
 @Getter
 @Setter
