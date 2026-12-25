@@ -78,6 +78,27 @@ class PropertyControllerTest {
         assertStatus(HttpStatus.FORBIDDEN, () -> controller.update(3L, req));
     }
 
+    private UpdatePropertyRequest downpayment(String percent) throws Exception {
+        return mapper.readValue("{\"name\":\"X\",\"type\":\"" + PropertyType.values()[0]
+                + "\",\"barangay\":\"B\",\"city\":\"C\"" + (percent == null ? "" : ",\"downpaymentPercent\":" + percent) + "}",
+                UpdatePropertyRequest.class);
+    }
+
+    @Test
+    void aDownpaymentNeedsAGcashAccountAndAnOfferedPercent() throws Exception {
+        asOwner();
+        UpdatePropertyRequest thirty = downpayment("30");
+        assertStatus(HttpStatus.CONFLICT, () -> controller.update(3L, thirty));
+        owner.setGcashAccountName("Olive");
+        owner.setGcashNumber("09170000007");
+        owner.setGcashQrUrl("qr");
+        assertEquals(30, controller.update(3L, thirty).getDownpaymentPercent());
+        UpdatePropertyRequest odd = downpayment("99");
+        assertStatus(HttpStatus.BAD_REQUEST, () -> controller.update(3L, odd));
+        assertEquals(30, controller.update(3L, downpayment(null)).getDownpaymentPercent()); // older apps do not send it
+        assertEquals(0, controller.update(3L, downpayment("0")).getDownpaymentPercent());
+    }
+
     @Test
     void listingAPropertyNeedsAVerifiedId() throws Exception {
         when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(7L).build());

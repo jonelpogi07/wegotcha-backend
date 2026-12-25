@@ -77,8 +77,17 @@ class ChatClosureTest {
     }
 
     @Test
+    void aStayWithMoneyToReturnKeepsItsChatForAWeek() {
+        StayBooking b = stay(StayStatus.CANCELLED);
+        b.setDownpaymentRefund(330.0);
+        assertEquals(END.plusHours(2).plusDays(7), ChatClosure.endedAt(b));
+        b.setDownpaymentRefund(0.0);
+        assertEquals(END.plusHours(2), ChatClosure.endedAt(b));
+    }
+
+    @Test
     void liveStaysNeverEnded() {
-        for (StayStatus s : new StayStatus[]{StayStatus.PENDING, StayStatus.CONFIRMED, StayStatus.CHECKED_IN}) {
+        for (StayStatus s : new StayStatus[]{StayStatus.PENDING, StayStatus.AWAITING_PAYMENT, StayStatus.CONFIRMED, StayStatus.CHECKED_IN}) {
             assertNull(ChatClosure.endedAt(stay(s)), s.name());
         }
     }

@@ -78,7 +78,7 @@ class AccountDeletionServiceTest {
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
             () -> service.delete(user(1L), "pw", false));
         assertEquals(HttpStatus.CONFLICT, e.getStatusCode());
-        verify(stays).existsActiveForUser(eq(1L), argThat(list -> list.contains(StayStatus.PENDING)));
+        verify(stays).existsActiveForUser(eq(1L), argThat(list -> list.contains(StayStatus.PENDING) && list.contains(StayStatus.AWAITING_PAYMENT)));
     }
 
     @Test

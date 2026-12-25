@@ -9,6 +9,7 @@ import com.wegotcha.backend.dto.CancelStayRequest;
 import com.wegotcha.backend.dto.CreateStayRequest;
 import com.wegotcha.backend.dto.StayCounterRequest;
 import com.wegotcha.backend.dto.StayBookingDTO;
+import com.wegotcha.backend.dto.SubmitPaymentRequest;
 import com.wegotcha.backend.mapper.StayMapper;
 import com.wegotcha.backend.repository.StayBookingRepository;
 import com.wegotcha.backend.service.StayBookingService;
@@ -47,7 +48,7 @@ public class StayController {
                 : bookingRepo.findByGuestIdOrderByCheckInDesc(user.getId());
         return list.stream()
                 .filter(b -> status == null || b.getStatus() == status)
-                .map(StayMapper::toDto).toList();
+                .map(b -> StayMapper.toDto(b, user)).toList();
     }
 
     @GetMapping("/{id}")
@@ -59,29 +60,29 @@ public class StayController {
                 && !viewer.getId().equals(booking.getProperty().getOwner().getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
-        return StayMapper.toDto(booking);
+        return StayMapper.toDto(booking, viewer);
     }
 
     /** The same endpoint serves both sides: the guest cancels their booking, the owner cancels with a reason. */
     @PostMapping("/{id}/cancel")
     public StayBookingDTO cancel(@PathVariable Long id,
                                  @RequestBody(required = false) CancelStayRequest request) {
-        return StayMapper.toDto(lifecycleService.cancel(currentUser.requireNonAdmin(), id,
-                request == null ? null : request.getReason()));
+        User user = currentUser.requireNonAdmin();
+        return StayMapper.toDto(lifecycleService.cancel(user, id, request == null ? null : request.getReason()), user);
     }
 
     /** The owner accepts a pending request. */
     @PostMapping("/{id}/confirm")
     public StayBookingDTO confirm(@PathVariable Long id) {
         lifecycleService.confirm(currentUser.requireNonAdmin(), id);
-        return StayMapper.toDto(bookingRepo.findById(id).orElseThrow());
+        return reloaded(id);
     }
 
     /** The owner turns down a pending request; a reason is required. */
     @PostMapping("/{id}/decline")
     public StayBookingDTO decline(@PathVariable Long id, @RequestBody CancelStayRequest request) {
         lifecycleService.decline(currentUser.requireNonAdmin(), id, request.getReason());
-        return StayMapper.toDto(bookingRepo.findById(id).orElseThrow());
+        return reloaded(id);
     }
 
     /** Either side sends a new total for this booking. Body: {totalPrice, note?, counterRound?}. */
@@ -89,14 +90,37 @@ public class StayController {
     public StayBookingDTO counter(@PathVariable Long id, @RequestBody StayCounterRequest request) {
         lifecycleService.counter(currentUser.requireNonAdmin(), id, request.getTotalPrice(), request.getNote(),
                 request.getCounterRound());
-        return StayMapper.toDto(bookingRepo.findById(id).orElseThrow());
+        return reloaded(id);
     }
 
     /** The receiver of the pending counter accepts it; the stay is confirmed at that total. Body optional: {counterRound?}. */
     @PostMapping("/{id}/accept-counter")
     public StayBookingDTO acceptCounter(@PathVariable Long id, @RequestBody(required = false) StayCounterRequest request) {
         lifecycleService.acceptCounter(currentUser.requireNonAdmin(), id, request == null ? null : request.getCounterRound());
-        return StayMapper.toDto(bookingRepo.findById(id).orElseThrow());
+        return reloaded(id);
+    }
+
+    /** The guest says the downpayment was sent to the host's GCash. */
+    @PostMapping("/{id}/downpayment")
+    public StayBookingDTO submitDownpayment(@PathVariable Long id, @Valid @RequestBody SubmitPaymentRequest request) {
+        lifecycleService.submitDownpayment(currentUser.requireNonAdmin(), id, request.getReferenceNumber(), request.getProofUrl());
+        return reloaded(id);
+    }
+
+    @PostMapping("/{id}/downpayment/received")
+    public StayBookingDTO downpaymentReceived(@PathVariable Long id) {
+        lifecycleService.downpaymentReceived(currentUser.requireNonAdmin(), id);
+        return reloaded(id);
+    }
+
+    @PostMapping("/{id}/downpayment/not-received")
+    public StayBookingDTO downpaymentNotReceived(@PathVariable Long id) {
+        lifecycleService.downpaymentNotReceived(currentUser.requireNonAdmin(), id);
+        return reloaded(id);
+    }
+
+    private StayBookingDTO reloaded(Long id) {
+        return StayMapper.toDto(bookingRepo.findById(id).orElseThrow(), currentUser.requireNonAdmin());
     }
 
     @PostMapping("/{id}/check-in")
@@ -108,18 +132,18 @@ public class StayController {
     @PostMapping("/{id}/host-no-show")
     public StayBookingDTO hostNoShow(@PathVariable Long id) {
         lifecycleService.hostNoShow(currentUser.requireNonAdmin(), id);
-        return StayMapper.toDto(bookingRepo.findById(id).orElseThrow());
+        return reloaded(id);
     }
 
     @PostMapping("/{id}/complete")
     public StayBookingDTO complete(@PathVariable Long id) {
         lifecycleService.complete(currentUser.requireNonAdmin(), id);
-        return StayMapper.toDto(bookingRepo.findById(id).orElseThrow());
+        return reloaded(id);
     }
 
     @PostMapping("/{id}/no-show")
     public StayBookingDTO noShow(@PathVariable Long id) {
         lifecycleService.noShow(currentUser.requireNonAdmin(), id);
-        return StayMapper.toDto(bookingRepo.findById(id).orElseThrow());
+        return reloaded(id);
     }
 }

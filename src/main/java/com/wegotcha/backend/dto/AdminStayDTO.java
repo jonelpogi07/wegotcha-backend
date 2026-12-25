@@ -25,6 +25,13 @@ public class AdminStayDTO {
     private LocalDate checkOut;
     private Double totalPrice;
     private PaymentMethod paymentMethod;
+    private Double downpaymentAmount;
+    private String paymentReference;
+    private String paymentProofUrl;
+    private LocalDateTime paymentConfirmedAt;
+    private Double downpaymentRefund;
+    /** To compare with the host's ID-checked name. */
+    private String ownerGcashName;
     private String cancelReason;
     private Boolean cancelledByOwner;
     /** GUEST, OWNER or ADMIN when status is CANCELLED, else null. */

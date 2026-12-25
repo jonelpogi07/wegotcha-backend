@@ -1,6 +1,7 @@
 package com.wegotcha.backend.service;
 
 import com.wegotcha.backend.common.ManilaTime;
+import com.wegotcha.backend.common.UploadUrl;
 import com.wegotcha.backend.domain.*;
 import com.wegotcha.backend.mapper.ApplicationMapper;
 import com.wegotcha.backend.repository.StayBookingRepository;
@@ -16,7 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.util.List;
 
-/** Status changes for a stay. CONFIRMED, CHECKED_IN and PENDING hold rooms. */
+/** Status changes for a stay. PENDING, AWAITING_PAYMENT, CONFIRMED and CHECKED_IN hold rooms. */
 @Service
 @RequiredArgsConstructor
 public class StayLifecycleService {
@@ -43,14 +44,14 @@ public class StayLifecycleService {
     }
 
     private void cancelAsGuest(StayBooking booking, User guest) {
-        if (booking.getStatus() != StayStatus.PENDING && booking.getStatus() != StayStatus.CONFIRMED) {
+        if (booking.getStatus() != StayStatus.PENDING && !accepted(booking)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a pending or confirmed stay can be cancelled");
         }
         if (!ManilaTime.today().isBefore(booking.getCheckIn())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A stay can only be cancelled before its check-in date");
         }
-        cancelBooking(booking, guest, null);
-        chatNotifications.postStayNotice(booking, fullName(guest) + " cancelled the stay. The rooms are free again.",
+        cancelBooking(booking, guest, null, StayDownpayment.guestCancelsLate(booking));
+        chatNotifications.postStayNotice(booking, fullName(guest) + " cancelled the stay. The rooms are free again." + refundNote(booking, true),
                 booking.getProperty().getOwner());
     }
 
@@ -58,13 +59,13 @@ public class StayLifecycleService {
         if (reason == null || reason.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A cancellation reason is required");
         }
-        if (booking.getStatus() != StayStatus.CONFIRMED) {
+        if (!accepted(booking)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a confirmed stay can be cancelled");
         }
-        cancelBooking(booking, owner, reason.trim());
+        cancelBooking(booking, owner, reason.trim(), false);
         Property property = booking.getProperty();
         property.setOwnerCancellationCount((property.getOwnerCancellationCount() == null ? 0 : property.getOwnerCancellationCount()) + 1);
-        chatNotifications.postStayNotice(booking, "The property cancelled your stay: " + reason.trim(), booking.getGuest());
+        chatNotifications.postStayNotice(booking, "The property cancelled your stay: " + reason.trim() + refundNote(booking, false), booking.getGuest());
     }
 
     /** The owner accepts a pending request: it becomes a confirmed booking. */
@@ -77,9 +78,11 @@ public class StayLifecycleService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Waiting for the guest to reply to your price");
         }
         applyPendingCounter(booking);
-        booking.setStatus(StayStatus.CONFIRMED);
-        booking.setUpdatedAt(ManilaTime.now());
-        bookingRepo.save(booking);
+        accept(booking);
+        if (booking.getStatus() == StayStatus.AWAITING_PAYMENT) {
+            chatNotifications.postStayNotice(booking, "The property accepted your request. " + payNow(booking), booking.getGuest());
+            return;
+        }
         chatNotifications.postStayNotice(booking, "The property confirmed your stay. On check-in day, open My stays and show your check-in code.", booking.getGuest());
     }
 
@@ -100,12 +103,108 @@ public class StayLifecycleService {
         }
         requireCurrent(booking, seenRound);
         applyPendingCounter(booking);
+        accept(booking);
+        StayBooking b = booking;
+        if (b.getStatus() == StayStatus.AWAITING_PAYMENT) {
+            String agreed = "The price of " + b.getTotalPrice() + " was agreed. ";
+            if (role == StayCounterParty.OWNER) chatNotifications.postStayNotice(b, agreed + payNow(b), b.getGuest());
+            else chatNotifications.postStayNotice(b, agreed + "The guest has until the deadline to send the downpayment to your GCash.", b.getProperty().getOwner());
+            return;
+        }
+        chatNotifications.postStayNotice(b, "The price of " + b.getTotalPrice() + " was agreed and the stay is confirmed. On check-in day, the guest shows a check-in code from My stays.",
+                role == StayCounterParty.OWNER ? b.getGuest() : b.getProperty().getOwner());
+    }
+
+    /** Both sides agreed: confirmed at once, or first the downpayment when the property asks for one. */
+    private void accept(StayBooking booking) {
+        booking.setDownpaymentAmount(StayDownpayment.amount(booking)); // a counter may have changed the total
+        if (booking.getDownpaymentAmount() > 0) {
+            booking.setStatus(StayStatus.AWAITING_PAYMENT);
+            waitForPayment(booking);
+        } else {
+            booking.setStatus(StayStatus.CONFIRMED);
+        }
+        booking.setUpdatedAt(ManilaTime.now());
+        bookingRepo.save(booking);
+    }
+
+    private static void waitForPayment(StayBooking booking) {
+        booking.setPaymentSubmittedAt(null);
+        booking.setPaymentDeadline(StayDownpayment.deadline(booking));
+        booking.setDownpaymentRound(booking.getDownpaymentRound() + 1);
+    }
+
+    private static String payNow(StayBooking b) {
+        return "Send the " + StayDownpayment.pesos(b.getDownpaymentAmount())
+                + " downpayment to the host's GCash within " + StayDownpayment.HOURS_TO_PAY + " hours to keep your dates.";
+    }
+
+    /** The guest paid the host's GCash. Can be sent again until the host answers, to fix a wrong number or picture. */
+    @Transactional
+    public void submitDownpayment(User guest, Long bookingId, String reference, String proofUrl) {
+        StayBooking booking = locked(bookingId);
+        if (!booking.getGuest().getId().equals(guest.getId())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        requireAwaiting(booking);
+        String ref = reference == null ? "" : reference.trim();
+        if (ref.isEmpty() || ref.length() > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter the GCash reference number");
+        UploadUrl.requireUploadUrl(proofUrl, true);
+        booking.setPaymentReference(ref);
+        booking.setPaymentProofUrl(proofUrl);
+        booking.setPaymentSubmittedAt(ManilaTime.now());
+        booking.setDownpaymentRound(booking.getDownpaymentRound() + 1);
+        booking.setUpdatedAt(ManilaTime.now());
+        bookingRepo.save(booking);
+        chatNotifications.postStayNotice(booking, fullName(guest) + " says they sent the "
+                + StayDownpayment.pesos(booking.getDownpaymentAmount()) + " downpayment. Check your GCash, then answer in the app.",
+                booking.getProperty().getOwner());
+    }
+
+    @Transactional
+    public void downpaymentReceived(User owner, Long bookingId) {
+        StayBooking booking = locked(bookingId);
+        requireSentDownpayment(booking, owner);
+        booking.setPaymentConfirmedAt(ManilaTime.now());
         booking.setStatus(StayStatus.CONFIRMED);
         booking.setUpdatedAt(ManilaTime.now());
         bookingRepo.save(booking);
-        StayBooking b = booking;
-        chatNotifications.postStayNotice(b, "The price of " + b.getTotalPrice() + " was agreed and the stay is confirmed. On check-in day, the guest shows a check-in code from My stays.",
-                role == StayCounterParty.OWNER ? b.getGuest() : b.getProperty().getOwner());
+        chatNotifications.postStayNotice(booking, "The host got your downpayment and your stay is confirmed. On check-in day, open My stays and show your check-in code.",
+                booking.getGuest());
+    }
+
+    @Transactional
+    public void downpaymentNotReceived(User owner, Long bookingId) {
+        StayBooking booking = locked(bookingId);
+        requireSentDownpayment(booking, owner);
+        waitForPayment(booking);
+        booking.setUpdatedAt(ManilaTime.now());
+        bookingRepo.save(booking);
+        chatNotifications.postStayNotice(booking, "The host did not find your downpayment. Check your GCash receipt and send the right reference number and screenshot within "
+                + StayDownpayment.HOURS_TO_PAY + " hours.", booking.getGuest());
+    }
+
+    private static void requireAwaiting(StayBooking booking) {
+        if (booking.getStatus() != StayStatus.AWAITING_PAYMENT) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This stay is not waiting for a downpayment");
+        }
+    }
+
+    private static void requireSentDownpayment(StayBooking booking, User owner) {
+        requireOwner(booking, owner);
+        requireAwaiting(booking);
+        if (booking.getPaymentSubmittedAt() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The guest has not sent the downpayment yet");
+        }
+    }
+
+    private static boolean accepted(StayBooking booking) {
+        return booking.getStatus() == StayStatus.CONFIRMED || booking.getStatus() == StayStatus.AWAITING_PAYMENT;
+    }
+
+    private static String refundNote(StayBooking b, boolean toHost) {
+        if (b.getDownpaymentRefund() == null) return "";
+        if (b.getDownpaymentRefund() <= 0) return toHost ? " You keep the downpayment." : "";
+        String amount = StayDownpayment.pesos(b.getDownpaymentRefund());
+        return toHost ? " Please return their " + amount + " downpayment by GCash." : " The host must return your " + amount + " downpayment.";
     }
 
     /**
@@ -183,7 +282,7 @@ public class StayLifecycleService {
         if (reason == null || reason.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A reason is required");
         }
-        cancelBooking(booking, owner, reason.trim());
+        cancelBooking(booking, owner, reason.trim(), false);
         chatNotifications.postStayNotice(booking, "The property declined your request: " + reason.trim(),
                 booking.getGuest());
     }
@@ -229,6 +328,7 @@ public class StayLifecycleService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The check-in date has not arrived");
         }
         booking.setStatus(StayStatus.NO_SHOW);
+        booking.setDownpaymentRefund(StayDownpayment.refund(booking, true));
         booking.setUpdatedAt(ManilaTime.now());
         bookingRepo.save(booking);
         chatNotifications.postStayNotice(booking, "The property marked this stay as a no-show.", booking.getGuest());
@@ -239,19 +339,18 @@ public class StayLifecycleService {
     public void hostNoShow(User guest, Long bookingId) {
         StayBooking booking = locked(bookingId);
         if (!booking.getGuest().getId().equals(guest.getId())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        if (booking.getStatus() != StayStatus.CONFIRMED) {
+        // A guest whose downpayment the host never answered is just as stuck, and has no code to show.
+        boolean unanswered = booking.getStatus() == StayStatus.AWAITING_PAYMENT && booking.getPaymentSubmittedAt() != null;
+        if (booking.getStatus() != StayStatus.CONFIRMED && !unanswered) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You can only report a missing host before check-in");
         }
         if (ManilaTime.today().isBefore(booking.getCheckIn())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The check-in date has not arrived");
         }
-        cancelBooking(booking, guest, "The guest says the host was not there");
+        cancelBooking(booking, guest, "The guest says the host was not there", false);
         Property property = booking.getProperty();
-        reportRepo.save(Report.builder().reporter(guest).targetUser(property.getOwner())
-                .type(ReportType.LISTING_REPORT).targetKind("PROPERTY").targetId(property.getId())
-                .reason("OTHER").note("Guest says the host was not there for stay #" + booking.getId())
-                .status(ReportStatus.PENDING).reportedAt(ManilaTime.now()).build());
-        chatNotifications.postStayNotice(booking, "The guest reported that the host was not there. The stay is closed and admin was told.",
+        reportRepo.save(StayAutoCompleteStep.hostReport(booking, "Guest says the host was not there for stay #" + booking.getId()));
+        chatNotifications.postStayNotice(booking, "The guest reported that the host was not there. The stay is closed and admin was told." + refundNote(booking, true),
                 property.getOwner());
     }
 
@@ -284,18 +383,33 @@ public class StayLifecycleService {
         return expired;
     }
 
+    /** Frees dates whose downpayment never came, and closes stays where the host never answered a sent one. */
+    @Scheduled(fixedDelay = 3_600_000)
+    public int closeUnpaidDue() {
+        int closed = 0;
+        for (Long id : bookingRepo.findUnpaidDueIds(ManilaTime.now(), ManilaTime.today())) {
+            try {
+                if (completionStep.closeUnpaid(id)) closed++;
+            } catch (RuntimeException e) {
+                log.error("Closing unpaid stay #{} failed; continuing with the rest", id, e);
+            }
+        }
+        return closed;
+    }
+
     /** Admin moderation: cancels the still-upcoming confirmed stays of a property. Checked-in stays stay as they are. */
     @Transactional
     public int cancelFutureForProperty(Property property, String reason) {
         List<StayBooking> future = bookingRepo.findFutureConfirmedByPropertyId(property.getId(), ManilaTime.today());
         for (StayBooking booking : future) {
-            cancelBooking(booking, null, reason);
-            chatNotifications.postStayNotice(booking, "The property cancelled your stay: " + reason, booking.getGuest());
+            cancelBooking(booking, null, reason, false);
+            chatNotifications.postStayNotice(booking, "The property cancelled your stay: " + reason + refundNote(booking, false), booking.getGuest());
         }
         return future.size();
     }
 
-    private void cancelBooking(StayBooking booking, User cancelledBy, String reason) {
+    private void cancelBooking(StayBooking booking, User cancelledBy, String reason, boolean hostKeepsDownpayment) {
+        booking.setDownpaymentRefund(StayDownpayment.refund(booking, hostKeepsDownpayment));
         booking.setStatus(StayStatus.CANCELLED);
         booking.setCancelledBy(cancelledBy);
         booking.setCancelledAt(ManilaTime.now());

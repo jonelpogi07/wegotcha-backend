@@ -36,6 +36,19 @@ public class StayBookingDTO {
     private Double originalTotal;
     private Boolean negotiable;
     private PaymentMethod paymentMethod;
+    private Integer downpaymentPercent;
+    private Double downpaymentAmount;
+    private LocalDateTime paymentDeadline;
+    private LocalDateTime paymentSubmittedAt;
+    private String paymentReference;
+    private String paymentProofUrl;
+    private LocalDateTime paymentConfirmedAt;
+    /** Pesos the host must return after a cancel; 0 when the host keeps it, null when nothing was paid. */
+    private Double downpaymentRefund;
+    /** Only for the guest, and only while there is something to pay. */
+    private String hostGcashAccountName;
+    private String hostGcashNumber;
+    private String hostGcashQrUrl;
     private String cancelReason;
     private Boolean cancelledByOwner;
     /** GUEST, OWNER or ADMIN when status is CANCELLED, else null. */

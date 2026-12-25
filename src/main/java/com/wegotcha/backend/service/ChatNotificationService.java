@@ -372,19 +372,21 @@ public class ChatNotificationService {
         boolean toGuest = recipient != null && booking.getGuest() != null && recipient.getId().equals(booking.getGuest().getId());
         String title = status == null ? "Stay update" : switch (status) {
             case PENDING -> toGuest ? "Stay price update" : "New booking request";
+            case AWAITING_PAYMENT -> "Stay downpayment";
             case CONFIRMED -> "Stay confirmed";
             case CANCELLED -> "Stay cancelled";
             case CHECKED_IN -> "Checked in";
             case NO_SHOW -> "Marked as no-show";
             case COMPLETED -> "Stay completed";
         };
-        // A pending stay waits for an answer: open the list that has the buttons, not the chat.
-        String link = status == StayStatus.PENDING && recipient != null
+        // A pending or unpaid stay waits for an answer: open the list that has the buttons, not the chat.
+        String link = (status == StayStatus.PENDING || status == StayStatus.AWAITING_PAYMENT) && recipient != null
             ? "/explore?tab=properties&pill=" + (toGuest ? "mine" : "incoming")
             : "/messages/" + stayThreadId(booking.getId());
         // Status in the key: each notice follows a status change, so one booking's events never collide.
         // A counter keeps the stay PENDING, so its round keeps each counter notice from deduping against the last.
         String eventKey = "stay:" + booking.getId() + ":" + status
+            + (status == StayStatus.AWAITING_PAYMENT ? ":d" + booking.getDownpaymentRound() : "")
             + (booking.getCounterParty() == null ? "" : ":c" + booking.getCounterRound());
         if (recipient != null) {
             notifications.notify(recipient, null, NotificationType.STAY, title, body, link, eventKey);

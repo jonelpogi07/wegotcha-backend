@@ -25,7 +25,7 @@ class StayLifecycleServiceTest {
     private final ChatNotificationService chat = mock(ChatNotificationService.class);
     private final jakarta.persistence.EntityManager em = mock(jakarta.persistence.EntityManager.class);
     private final com.wegotcha.backend.repository.ReportRepository reports = mock(com.wegotcha.backend.repository.ReportRepository.class);
-    private final StayAutoCompleteStep step = new StayAutoCompleteStep(bookingRepo, userRepo, ledger, chat, em);
+    private final StayAutoCompleteStep step = new StayAutoCompleteStep(bookingRepo, userRepo, ledger, chat, em, reports);
     private final StayLifecycleService service = new StayLifecycleService(bookingRepo, chat, step, reports);
 
     private static final LocalDate TODAY = ManilaTime.today();
@@ -664,6 +664,190 @@ class StayLifecycleServiceTest {
         assertStatus(HttpStatus.CONFLICT, () -> service.noShow(owner, 12L)); // the host cannot answer with a no-show
 
         booking.setStatus(StayStatus.CHECKED_IN);
+        assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L));
+    }
+
+    // ---- downpayment ----
+
+    private static final String PROOF = "https://res.cloudinary.com/c/proof.jpg";
+
+    private String proof() {
+        String cloud = com.wegotcha.backend.common.UploadUrl.configuredCloudName();
+        return cloud == null || cloud.isBlank() ? PROOF : "https://res.cloudinary.com/" + cloud + "/proof.jpg";
+    }
+
+    /** A 1,000 stay with a 100 fee and a 30% downpayment, accepted and waiting for the guest's money. */
+    private void awaiting() {
+        booking.setStatus(StayStatus.PENDING);
+        booking.setTotalPrice(1000.0);
+        booking.setServiceFeePercent(10);
+        booking.setServiceFee(100.0);
+        booking.setDownpaymentPercent(30);
+        booking.setCheckIn(TODAY.plusDays(10));
+        booking.setCheckOut(TODAY.plusDays(12));
+        service.confirm(owner, 12L);
+    }
+
+    private void paid() {
+        awaiting();
+        service.submitDownpayment(guest, 12L, " 9012345 ", proof());
+    }
+
+    private void secured() {
+        paid();
+        service.downpaymentReceived(owner, 12L);
+    }
+
+    @Test
+    void acceptingAStayWithADownpaymentWaitsForTheMoney() {
+        awaiting();
+        assertEquals(StayStatus.AWAITING_PAYMENT, booking.getStatus());
+        assertEquals(330.0, booking.getDownpaymentAmount());
+        assertTrue(booking.getPaymentDeadline().isAfter(ManilaTime.now().plusHours(23)));
+        verify(chat).postStayNotice(eq(booking), contains("330"), eq(guest));
+    }
+
+    @Test
+    void theDeadlineNeverPassesTheCheckInDay() {
+        booking.setStatus(StayStatus.PENDING);
+        booking.setDownpaymentPercent(20);
+        booking.setCheckIn(TODAY);
+        service.confirm(owner, 12L);
+        assertEquals(TODAY, booking.getPaymentDeadline().toLocalDate());
+    }
+
+    @Test
+    void anAgreedCounterPriceSetsTheDownpaymentToo() {
+        booking.setStatus(StayStatus.PENDING);
+        booking.setNegotiable(true);
+        booking.setServiceFeePercent(10);
+        booking.setDownpaymentPercent(50);
+        service.counter(owner, 12L, 2000.0, null, null);
+        service.acceptCounter(guest, 12L, null);
+        assertEquals(StayStatus.AWAITING_PAYMENT, booking.getStatus());
+        assertEquals(1100.0, booking.getDownpaymentAmount());
+    }
+
+    @Test
+    void guestPaysAndTheHostConfirms() {
+        awaiting();
+        assertStatus(HttpStatus.FORBIDDEN, () -> service.submitDownpayment(owner, 12L, "1", proof()));
+        assertStatus(HttpStatus.BAD_REQUEST, () -> service.submitDownpayment(guest, 12L, " ", proof()));
+        assertStatus(HttpStatus.BAD_REQUEST, () -> service.submitDownpayment(guest, 12L, "1", "https://evil.test/a.jpg"));
+        assertStatus(HttpStatus.CONFLICT, () -> service.downpaymentReceived(owner, 12L));
+
+        service.submitDownpayment(guest, 12L, " 9012345 ", proof());
+        assertEquals("9012345", booking.getPaymentReference());
+        assertNotNull(booking.getPaymentSubmittedAt());
+        service.submitDownpayment(guest, 12L, "9012346", proof()); // a typo can be fixed while the host has not answered
+        assertEquals("9012346", booking.getPaymentReference());
+
+        assertStatus(HttpStatus.FORBIDDEN, () -> service.downpaymentReceived(guest, 12L));
+        service.downpaymentReceived(owner, 12L);
+        assertEquals(StayStatus.CONFIRMED, booking.getStatus());
+        assertNotNull(booking.getPaymentConfirmedAt());
+        assertStatus(HttpStatus.CONFLICT, () -> service.submitDownpayment(guest, 12L, "1", proof()));
+    }
+
+    @Test
+    void notReceivedKeepsTheProofAndGivesANewDeadline() {
+        paid();
+        booking.setPaymentDeadline(ManilaTime.now().minusHours(1));
+        int round = booking.getDownpaymentRound();
+        service.downpaymentNotReceived(owner, 12L);
+        assertEquals(StayStatus.AWAITING_PAYMENT, booking.getStatus());
+        assertNull(booking.getPaymentSubmittedAt());
+        assertEquals("9012345", booking.getPaymentReference());
+        assertEquals(proof(), booking.getPaymentProofUrl());
+        assertTrue(booking.getPaymentDeadline().isAfter(ManilaTime.now()));
+        assertTrue(booking.getDownpaymentRound() > round); // or the next alert would be dropped as a repeat
+        assertStatus(HttpStatus.CONFLICT, () -> service.downpaymentNotReceived(owner, 12L));
+    }
+
+    @Test
+    void guestGetsItAllBackThreeDaysBeforeButNotTwo() {
+        secured();
+        booking.setCheckIn(TODAY.plusDays(3));
+        service.cancel(guest, 12L, null);
+        assertEquals(330.0, booking.getDownpaymentRefund());
+
+        secured();
+        booking.setCheckIn(TODAY.plusDays(2));
+        service.cancel(guest, 12L, null);
+        assertEquals(0.0, booking.getDownpaymentRefund());
+    }
+
+    @Test
+    void hostOrAdminCancelReturnsItAllAndANoShowReturnsNothing() {
+        secured();
+        booking.setCheckIn(TODAY.plusDays(1));
+        service.cancel(owner, 12L, "Broken pipe");
+        assertEquals(330.0, booking.getDownpaymentRefund());
+
+        secured();
+        when(bookingRepo.findFutureConfirmedByPropertyId(eq(3L), any())).thenReturn(List.of(booking));
+        service.cancelFutureForProperty(property, "closed");
+        assertEquals(330.0, booking.getDownpaymentRefund());
+
+        secured();
+        booking.setCheckIn(TODAY);
+        service.noShow(owner, 12L);
+        assertEquals(0.0, booking.getDownpaymentRefund());
+
+        secured();
+        step.autoComplete(12L, 3);
+        assertEquals(StayStatus.CANCELLED, booking.getStatus());
+        assertEquals(0.0, booking.getDownpaymentRefund());
+    }
+
+    @Test
+    void cancellingBeforeTheHostConfirmedReturnsWhatWasSent() {
+        paid();
+        booking.setCheckIn(TODAY.plusDays(1));
+        service.cancel(guest, 12L, null);
+        assertEquals(330.0, booking.getDownpaymentRefund());
+
+        booking.setPaymentSubmittedAt(null);
+        booking.setPaymentConfirmedAt(null);
+        booking.setDownpaymentRefund(null);
+        awaiting();
+        service.cancel(owner, 12L, "Sorry");
+        assertNull(booking.getDownpaymentRefund()); // nothing was sent, so nothing is due
+    }
+
+    @Test
+    void anUnpaidStayIsReleasedAtTheDeadlineButASentPaymentIsNot() {
+        awaiting();
+        assertFalse(step.closeUnpaid(12L));
+        booking.setPaymentDeadline(ManilaTime.now().minusMinutes(1));
+        assertTrue(step.closeUnpaid(12L));
+        assertEquals(StayStatus.CANCELLED, booking.getStatus());
+
+        paid();
+        booking.setPaymentDeadline(ManilaTime.now().minusMinutes(1));
+        assertFalse(step.closeUnpaid(12L));
+        assertEquals(StayStatus.AWAITING_PAYMENT, booking.getStatus());
+    }
+
+    @Test
+    void aSilentHostCannotKeepTheMoney() {
+        paid();
+        assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L));
+        booking.setCheckIn(TODAY);
+        assertFalse(step.closeUnpaid(12L));
+        service.hostNoShow(guest, 12L);
+        assertEquals(330.0, booking.getDownpaymentRefund());
+        verify(reports).save(any(Report.class));
+
+        paid();
+        booking.setCheckIn(TODAY.minusDays(1));
+        assertTrue(step.closeUnpaid(12L));
+        assertEquals(330.0, booking.getDownpaymentRefund());
+        verify(reports, times(2)).save(any(Report.class));
+
+        awaiting(); // nothing sent: no missing-host report
+        booking.setPaymentSubmittedAt(null);
+        booking.setCheckIn(TODAY);
         assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L));
     }
 }

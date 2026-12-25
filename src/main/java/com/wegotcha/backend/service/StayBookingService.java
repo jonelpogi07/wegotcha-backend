@@ -68,7 +68,7 @@ public class StayBookingService {
         requireOwnerCanCover(property, total);
         int serviceFeePercent = ServiceFee.percent(property.getCompletionFeePercent());
         double serviceFee = ServiceFee.amount(total, serviceFeePercent);
-        StayBooking booking = bookingRepo.save(StayBooking.builder()
+        StayBooking booking = StayBooking.builder()
                 .guest(guest).property(property).roomType(room)
                 .quantity(req.getQuantity()).guests(req.getGuests())
                 .checkIn(req.getCheckIn()).checkOut(req.getCheckOut())
@@ -79,11 +79,14 @@ public class StayBookingService {
                 .serviceFee(serviceFee)
                 .originalTotal(room.getPricePerNight() * nights * req.getQuantity())
                 .status(StayStatus.PENDING)
-                .build());
+                .downpaymentPercent(property.getDownpaymentPercent())
+                .build();
+        booking.setDownpaymentAmount(StayDownpayment.amount(booking));
+        booking = bookingRepo.save(booking);
         chatNotifications.postStayNotice(booking, fullName(guest) + " requested " + room.getName() + " \u00D7"
                 + req.getQuantity() + ", " + req.getCheckIn().format(DAY) + " \u2013 " + req.getCheckOut().format(DAY)
                 + ". Confirm or decline the request.", property.getOwner());
-        return StayMapper.toDto(booking);
+        return StayMapper.toDto(booking, guest);
     }
 
     /** Same rule as store orders: this stay's fee plus the owner's other open stays must fit the owner's balance. */

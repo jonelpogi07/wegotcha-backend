@@ -17,8 +17,10 @@ public final class StayMapper {
         return c.getId().equals(b.getProperty().getOwner().getId()) ? "OWNER" : "GUEST";
     }
 
-    public static StayBookingDTO toDto(StayBooking b) {
+    public static StayBookingDTO toDto(StayBooking b, User viewer) {
         Property p = b.getProperty();
+        boolean pays = viewer != null && viewer.getId().equals(b.getGuest().getId()) && (b.getStatus() == StayStatus.AWAITING_PAYMENT
+                || b.getStatus() == StayStatus.CONFIRMED || b.getStatus() == StayStatus.CHECKED_IN);
         User g = b.getGuest();
         Long ownerId = p.getOwner().getId();
         return StayBookingDTO.builder()
@@ -54,6 +56,17 @@ public final class StayMapper {
                 .negotiable(b.isNegotiable())
                 .originalTotal(b.getOriginalTotal() != null ? b.getOriginalTotal() : b.getTotalPrice())
                 .paymentMethod(b.getPaymentMethod())
+                .downpaymentPercent(b.getDownpaymentPercent())
+                .downpaymentAmount(b.getDownpaymentAmount())
+                .paymentDeadline(b.getPaymentDeadline())
+                .paymentSubmittedAt(b.getPaymentSubmittedAt())
+                .paymentReference(b.getPaymentReference())
+                .paymentProofUrl(b.getPaymentProofUrl())
+                .paymentConfirmedAt(b.getPaymentConfirmedAt())
+                .downpaymentRefund(b.getDownpaymentRefund())
+                .hostGcashAccountName(pays ? p.getOwner().getGcashAccountName() : null)
+                .hostGcashNumber(pays ? p.getOwner().getGcashNumber() : null)
+                .hostGcashQrUrl(pays ? p.getOwner().getGcashQrUrl() : null)
                 .cancelReason(b.getCancelReason())
                 .cancelledBy(cancelledBy(b))
                 .cancelledByOwner(b.getCancelledBy() != null && b.getCancelledBy().getId().equals(ownerId))

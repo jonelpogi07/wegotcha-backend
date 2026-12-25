@@ -64,6 +64,10 @@ public class Property {
     /** Percent commission on the final stay total; null means the default 10. */
     @Column(name = "completion_fee_percent")
     private Integer completionFeePercent;
+    /** Part of the stay a guest pays up front to hold the dates: 0, 20, 30 or 50. */
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    @Builder.Default
+    private Integer downpaymentPercent = 0;
     @Column(name = "owner_cancellation_count", nullable = false, columnDefinition = "integer default 0")
     @Builder.Default
     private Integer ownerCancellationCount = 0;

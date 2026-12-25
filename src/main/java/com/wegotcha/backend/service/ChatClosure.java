@@ -33,7 +33,13 @@ public final class ChatClosure {
         return fromApp == null || fromJob.isBefore(fromApp) ? fromJob : fromApp;
     }
 
+    /** While the host owes the guest money back, both keep the chat a week longer to arrange it. */
     public static LocalDateTime endedAt(StayBooking b) {
+        LocalDateTime ended = stayEndedAt(b);
+        return ended != null && b.getDownpaymentRefund() != null && b.getDownpaymentRefund() > 0 ? ended.plusDays(7) : ended;
+    }
+
+    private static LocalDateTime stayEndedAt(StayBooking b) {
         if (b.getStatus() == StayStatus.COMPLETED && b.getCompletedAt() != null) return b.getCompletedAt();
         if (b.getStatus() == StayStatus.CANCELLED && b.getCancelledAt() != null) return b.getCancelledAt();
         boolean ended = b.getStatus() == StayStatus.COMPLETED || b.getStatus() == StayStatus.CANCELLED

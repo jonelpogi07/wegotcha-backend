@@ -73,6 +73,16 @@ class StayBookingServiceTest {
     }
 
     @Test
+    void theRequestSavesTheDownpaymentTheGuestSaw() {
+        property.setDownpaymentPercent(30);
+        StayBookingDTO dto = service.book(guest, validReq()); // 4,800 + 480 fee
+        assertEquals(30, dto.getDownpaymentPercent());
+        assertEquals(1584.0, dto.getDownpaymentAmount());
+        assertEquals(StayStatus.PENDING, dto.getStatus());
+        assertNull(dto.getHostGcashNumber());
+    }
+
+    @Test
     void ownerWhoCannotCoverThisAndOpenStaysIsRefusedAndNotified() {
         owner.setGigCoins(500); // this stay 480 + open 100
         when(bookingRepo.findOpenFeeBasesByOwner(7L)).thenReturn(java.util.List.<Object[]>of(new Object[]{1000.0, null}));
@@ -232,7 +242,7 @@ class StayBookingServiceTest {
         for (StayStatus status : StayStatus.values()) {
             b.setStatus(status);
             boolean on = status == StayStatus.CONFIRMED || status == StayStatus.CHECKED_IN;
-            assertEquals(on ? "09170000008" : null, com.wegotcha.backend.mapper.StayMapper.toDto(b).getGuest().getPhone(), status.name());
+            assertEquals(on ? "09170000008" : null, com.wegotcha.backend.mapper.StayMapper.toDto(b, guest).getGuest().getPhone(), status.name());
         }
     }
 }

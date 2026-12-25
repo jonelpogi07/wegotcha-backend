@@ -62,6 +62,24 @@ class StayControllerTest {
     }
 
     @Test
+    void onlyTheGuestSeesTheHostGcashAndOnlyWhileThereIsSomethingToPay() {
+        owner.setGcashAccountName("Olive");
+        owner.setGcashNumber("09170000007");
+        owner.setGcashQrUrl("qr");
+        StayBooking booking = stay(1L, owner, guest, StayStatus.AWAITING_PAYMENT);
+        when(bookingRepo.findById(1L)).thenReturn(Optional.of(booking));
+        when(currentUser.get()).thenReturn(guest);
+        assertEquals("09170000007", controller.get(1L).getHostGcashNumber());
+        booking.setStatus(StayStatus.PENDING);
+        assertNull(controller.get(1L).getHostGcashNumber());
+        booking.setStatus(StayStatus.CANCELLED);
+        assertNull(controller.get(1L).getHostGcashNumber());
+        booking.setStatus(StayStatus.AWAITING_PAYMENT);
+        when(currentUser.get()).thenReturn(User.builder().id(1L).role(Role.ADMIN).build());
+        assertNull(controller.get(1L).getHostGcashNumber());
+    }
+
+    @Test
     void singleStayIsHiddenFromStrangersButVisibleToBothPartiesAndAdmin() {
         StayBooking booking = stay(1L, owner, guest, StayStatus.CONFIRMED);
         when(bookingRepo.findById(1L)).thenReturn(Optional.of(booking));

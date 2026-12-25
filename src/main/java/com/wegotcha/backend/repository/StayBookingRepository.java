@@ -25,7 +25,7 @@ public interface StayBookingRepository extends JpaRepository<StayBooking, Long> 
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT b FROM StayBooking b WHERE b.property.id = :propertyId " +
-            "AND b.status IN (com.wegotcha.backend.domain.StayStatus.PENDING, com.wegotcha.backend.domain.StayStatus.CONFIRMED) " +
+            "AND b.status IN (com.wegotcha.backend.domain.StayStatus.PENDING, com.wegotcha.backend.domain.StayStatus.AWAITING_PAYMENT, com.wegotcha.backend.domain.StayStatus.CONFIRMED) " +
             "AND b.checkIn >= :today")
     List<StayBooking> findFutureConfirmedByPropertyId(@Param("propertyId") Long propertyId, @Param("today") LocalDate today);
 
@@ -35,10 +35,15 @@ public interface StayBookingRepository extends JpaRepository<StayBooking, Long> 
     List<Long> findExpiredPendingIds(@Param("createdBefore") java.time.LocalDateTime createdBefore,
                                      @Param("today") LocalDate today);
 
+    /** Downpayments not sent by the deadline, or sent but still not answered by the host after check-in day. */
+    @Query("SELECT b.id FROM StayBooking b WHERE b.status = com.wegotcha.backend.domain.StayStatus.AWAITING_PAYMENT " +
+            "AND ((b.paymentSubmittedAt IS NULL AND b.paymentDeadline < :now) OR (b.paymentSubmittedAt IS NOT NULL AND b.checkIn < :today))")
+    List<Long> findUnpaidDueIds(@Param("now") java.time.LocalDateTime now, @Param("today") LocalDate today);
+
     // Nights are [checkIn, checkOut): checkOut is exclusive, so back-to-back stays do not overlap.
     // PENDING holds rooms too, so a second guest cannot request the last unit.
     @Query("SELECT b FROM StayBooking b WHERE b.roomType.id = :roomTypeId " +
-            "AND b.status IN (com.wegotcha.backend.domain.StayStatus.PENDING, com.wegotcha.backend.domain.StayStatus.CONFIRMED, com.wegotcha.backend.domain.StayStatus.CHECKED_IN) " +
+            "AND b.status IN (com.wegotcha.backend.domain.StayStatus.PENDING, com.wegotcha.backend.domain.StayStatus.AWAITING_PAYMENT, com.wegotcha.backend.domain.StayStatus.CONFIRMED, com.wegotcha.backend.domain.StayStatus.CHECKED_IN) " +
             "AND b.checkIn < :checkOut AND b.checkOut > :checkIn")
     List<StayBooking> findHolding(@Param("roomTypeId") Long roomTypeId,
                                   @Param("checkIn") LocalDate checkIn,
@@ -48,7 +53,7 @@ public interface StayBookingRepository extends JpaRepository<StayBooking, Long> 
 
     /** {total price, property fee percent} of the owner's stays that will still be charged on completion. */
     @Query("SELECT b.totalPrice, b.property.completionFeePercent FROM StayBooking b WHERE b.property.owner.id = :ownerId " +
-            "AND b.status IN (com.wegotcha.backend.domain.StayStatus.PENDING, com.wegotcha.backend.domain.StayStatus.CONFIRMED, com.wegotcha.backend.domain.StayStatus.CHECKED_IN)")
+            "AND b.status IN (com.wegotcha.backend.domain.StayStatus.PENDING, com.wegotcha.backend.domain.StayStatus.AWAITING_PAYMENT, com.wegotcha.backend.domain.StayStatus.CONFIRMED, com.wegotcha.backend.domain.StayStatus.CHECKED_IN)")
     List<Object[]> findOpenFeeBasesByOwner(@Param("ownerId") Long ownerId);
 
     boolean existsByRoomTypeId(Long roomTypeId);
@@ -88,12 +93,12 @@ public interface StayBookingRepository extends JpaRepository<StayBooking, Long> 
 
     // "Future" = still holding rooms (PENDING/CONFIRMED/CHECKED_IN) and not yet checked out.
     @Query("SELECT COUNT(b) > 0 FROM StayBooking b WHERE b.property.id = :propertyId " +
-            "AND b.status IN (com.wegotcha.backend.domain.StayStatus.PENDING, com.wegotcha.backend.domain.StayStatus.CONFIRMED, com.wegotcha.backend.domain.StayStatus.CHECKED_IN) " +
+            "AND b.status IN (com.wegotcha.backend.domain.StayStatus.PENDING, com.wegotcha.backend.domain.StayStatus.AWAITING_PAYMENT, com.wegotcha.backend.domain.StayStatus.CONFIRMED, com.wegotcha.backend.domain.StayStatus.CHECKED_IN) " +
             "AND b.checkOut > :today")
     boolean existsFutureByPropertyId(@Param("propertyId") Long propertyId, @Param("today") LocalDate today);
 
     @Query("SELECT COUNT(b) > 0 FROM StayBooking b WHERE b.roomType.id = :roomTypeId " +
-            "AND b.status IN (com.wegotcha.backend.domain.StayStatus.PENDING, com.wegotcha.backend.domain.StayStatus.CONFIRMED, com.wegotcha.backend.domain.StayStatus.CHECKED_IN) " +
+            "AND b.status IN (com.wegotcha.backend.domain.StayStatus.PENDING, com.wegotcha.backend.domain.StayStatus.AWAITING_PAYMENT, com.wegotcha.backend.domain.StayStatus.CONFIRMED, com.wegotcha.backend.domain.StayStatus.CHECKED_IN) " +
             "AND b.checkOut > :today")
     boolean existsFutureByRoomTypeId(@Param("roomTypeId") Long roomTypeId, @Param("today") LocalDate today);
 }

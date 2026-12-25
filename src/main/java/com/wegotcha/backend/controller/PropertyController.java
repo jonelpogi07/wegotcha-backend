@@ -10,6 +10,7 @@ import com.wegotcha.backend.mapper.PropertyMapper;
 import com.wegotcha.backend.repository.*;
 import com.wegotcha.backend.service.StayAvailabilityService;
 import com.wegotcha.backend.service.StayBookingService;
+import com.wegotcha.backend.service.StayDownpayment;
 import com.wegotcha.backend.service.SystemSettingsService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -327,6 +328,15 @@ public class PropertyController {
         p.setCity(r.getCity().trim());
         p.setCheckInTime(r.getCheckInTime());
         p.setCheckOutTime(r.getCheckOutTime());
+        if (r.getDownpaymentPercent() != null) { // older apps do not send it
+            if (!StayDownpayment.PERCENTS.contains(r.getDownpaymentPercent())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose no downpayment, 20%, 30% or 50%");
+            }
+            if (r.getDownpaymentPercent() > 0 && !p.getOwner().hasGcash()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Add your GCash account first. Open Profile, then GCash account.");
+            }
+            p.setDownpaymentPercent(r.getDownpaymentPercent());
+        }
         p.setUpdatedAt(ManilaTime.now());
     }
 

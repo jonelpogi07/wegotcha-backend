@@ -185,6 +185,15 @@ class ChatNotificationServiceTest {
         service.postStayNotice(booking, "counter", guest);
         verify(notifications).notify(eq(guest), isNull(), eq(NotificationType.STAY), eq("Stay price update"),
             anyString(), eq("/explore?tab=properties&pill=mine"), anyString());
+        booking.setStatus(com.wegotcha.backend.domain.StayStatus.AWAITING_PAYMENT);
+        booking.setDownpaymentRound(1);
+        service.postStayNotice(booking, "pay", guest);
+        verify(notifications).notify(eq(guest), isNull(), eq(NotificationType.STAY), eq("Stay downpayment"),
+            eq("pay"), eq("/explore?tab=properties&pill=mine"), eq("stay:12:AWAITING_PAYMENT:d1"));
+        booking.setDownpaymentRound(3);
+        service.postStayNotice(booking, "not received", guest);
+        verify(notifications).notify(eq(guest), isNull(), eq(NotificationType.STAY), eq("Stay downpayment"),
+            eq("not received"), anyString(), eq("stay:12:AWAITING_PAYMENT:d3"));
         booking.setStatus(com.wegotcha.backend.domain.StayStatus.CONFIRMED);
         service.postStayNotice(booking, "confirmed", guest);
         verify(notifications).notify(eq(guest), isNull(), eq(NotificationType.STAY), eq("Stay confirmed"),

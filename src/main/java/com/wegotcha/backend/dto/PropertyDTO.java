@@ -32,5 +32,6 @@ public class PropertyDTO {
     private Double fromPrice;
     /** Service fee percent the guest pays on top of the stay total (default 10). */
     private Integer completionFeePercent;
+    private Integer downpaymentPercent;
     private List<RoomTypeDTO> rooms;
 }

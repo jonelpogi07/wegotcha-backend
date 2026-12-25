@@ -22,4 +22,6 @@ public class CreatePropertyRequest {
     private Double lng;
     private LocalTime checkInTime;
     private LocalTime checkOutTime;
+    /** 0, 20, 30 or 50. Omitted keeps the stored value. */
+    private Integer downpaymentPercent;
 }

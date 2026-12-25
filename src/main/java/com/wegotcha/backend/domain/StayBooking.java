@@ -61,6 +61,27 @@ public class StayBooking {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private StayStatus status;
+    /** Copied from the property when requested, so the guest pays what they saw. 0 means pay everything at the property. */
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    @Builder.Default
+    private Integer downpaymentPercent = 0;
+    @Column(nullable = false, columnDefinition = "double precision default 0")
+    @Builder.Default
+    private Double downpaymentAmount = 0.0;
+    /** Goes up at every payment step, so each alert is a new one. */
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    @Builder.Default
+    private Integer downpaymentRound = 0;
+    private LocalDateTime paymentDeadline;
+    /** Null again when the host says the money did not arrive; the reference and proof stay as evidence. */
+    private LocalDateTime paymentSubmittedAt;
+    @Column(length = 100)
+    private String paymentReference;
+    @Column(length = 1000)
+    private String paymentProofUrl;
+    private LocalDateTime paymentConfirmedAt;
+    /** Set when the stay ends early: pesos the host must return. Null when nothing was paid. */
+    private Double downpaymentRefund;
     @Column(length = 500)
     private String cancelReason;
     @ManyToOne(fetch = FetchType.LAZY)
