@@ -60,6 +60,7 @@ class EarningsServiceTest {
         assertKind(kinds.get("SERVICE"), 1, 880, 80);
         assertKind(kinds.get("GIG"), 1, 800, 25);
         assertEquals(4, kinds.size());
+        assertEquals("Inn · Deluxe", all(earner, "STAY").get(0).title());
 
         assertKind(kinds(rider).get("DELIVERY"), 1, 70, 0);
         assertEquals(Set.of("DELIVERY"), kinds(rider).keySet());

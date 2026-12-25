@@ -31,13 +31,13 @@ public class EarningsService {
      */
     private static final String ENTRIES = """
         SELECT * FROM (
-          SELECT 'STAY' AS kind, b.id, p.name AS title, concat_ws(' ', u.first_name, u.last_name) AS person,
+          SELECT 'STAY' AS kind, b.id, p.name || ' · ' || t.name AS title, concat_ws(' ', u.first_name, u.last_name) AS person,
                  CASE b.status WHEN 'COMPLETED' THEN b.completed_at WHEN 'CANCELLED' THEN b.cancelled_at ELSE b.updated_at END AS at,
                  CASE s.state WHEN 'DONE' THEN b.total_price + COALESCE(b.service_fee, 0) WHEN 'DOWNPAYMENT_KEPT' THEN b.downpayment_amount ELSE 0 END AS paid,
                  CASE s.state WHEN 'DONE' THEN COALESCE(b.service_fee, 0) ELSE 0 END AS fee,
                  CASE s.state WHEN 'REFUND_DUE' THEN b.downpayment_refund ELSE 0 END AS refund,
                  s.state, FALSE AS hourly
-            FROM stay_bookings b JOIN properties p ON p.id = b.property_id JOIN users u ON u.id = b.guest_id
+            FROM stay_bookings b JOIN properties p ON p.id = b.property_id JOIN room_types t ON t.id = b.room_type_id JOIN users u ON u.id = b.guest_id
             CROSS JOIN LATERAL (SELECT CASE
                 WHEN b.status = 'COMPLETED' THEN 'DONE'
                 WHEN b.downpayment_refund > 0 THEN 'REFUND_DUE'
