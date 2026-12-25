@@ -92,8 +92,18 @@ public class StayAutoCompleteStep {
             chatNotifications.postStayNotice(booking, "Stay closed because the host did not confirm the downpayment. The host must return "
                     + StayDownpayment.pesos(booking.getDownpaymentRefund()) + " and admin was told.", null);
         } else {
-            chatNotifications.postStayNotice(booking, "Stay cancelled because the downpayment was not received in time. The dates are free again.", null);
+            boolean denied = reportDenied(booking, reportRepo);
+            chatNotifications.postStayNotice(booking, "Stay cancelled because the downpayment was not received in time. The dates are free again."
+                    + (denied ? StayDownpayment.DENIED_NOTE : ""), null);
         }
+        return true;
+    }
+
+    /** Called when a stay closes: a payment the host denied goes to an admin, who sees the reference and screenshot. */
+    static boolean reportDenied(StayBooking booking, com.wegotcha.backend.repository.ReportRepository reports) {
+        if (!StayDownpayment.denied(booking)) return false;
+        reports.save(hostReport(booking, "Stay #" + booking.getId() + ": the guest sent proof of the " + StayDownpayment.pesos(booking.getDownpaymentAmount())
+                + " downpayment (GCash reference " + booking.getPaymentReference() + "), but the host said it did not arrive."));
         return true;
     }
 

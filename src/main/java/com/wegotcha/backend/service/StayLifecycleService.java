@@ -201,7 +201,7 @@ public class StayLifecycleService {
     }
 
     private static String refundNote(StayBooking b, boolean toHost) {
-        if (b.getDownpaymentRefund() == null) return "";
+        if (b.getDownpaymentRefund() == null) return StayDownpayment.denied(b) ? StayDownpayment.DENIED_NOTE : "";
         if (b.getDownpaymentRefund() <= 0) return toHost ? " You keep the downpayment." : "";
         String amount = StayDownpayment.pesos(b.getDownpaymentRefund());
         return toHost ? " Please return their " + amount + " downpayment by GCash." : " The host must return your " + amount + " downpayment.";
@@ -418,6 +418,7 @@ public class StayLifecycleService {
         booking.setCounterParty(null);
         booking.setUpdatedAt(ManilaTime.now());
         bookingRepo.save(booking);
+        StayAutoCompleteStep.reportDenied(booking, reportRepo);
     }
 
     private StayBooking locked(Long bookingId) {

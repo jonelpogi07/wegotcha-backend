@@ -83,6 +83,9 @@ class ChatClosureTest {
         assertEquals(END.plusHours(2).plusDays(7), ChatClosure.endedAt(b));
         b.setDownpaymentRefund(0.0);
         assertEquals(END.plusHours(2), ChatClosure.endedAt(b));
+        b.setDownpaymentRefund(null);
+        b.setPaymentReference("9012345"); // sent, but the host said it never arrived
+        assertEquals(END.plusHours(2).plusDays(7), ChatClosure.endedAt(b));
     }
 
     @Test

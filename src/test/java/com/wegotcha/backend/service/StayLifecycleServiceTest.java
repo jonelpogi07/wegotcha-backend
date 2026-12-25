@@ -830,6 +830,29 @@ class StayLifecycleServiceTest {
     }
 
     @Test
+    void aPaymentTheHostDeniesGoesToAdminHoweverTheStayEnds() {
+        denied();
+        booking.setPaymentDeadline(ManilaTime.now().minusMinutes(1));
+        assertTrue(step.closeUnpaid(12L));
+        denied();
+        service.cancel(guest, 12L, "changed plans");
+        denied();
+        service.cancel(owner, 12L, "full");
+        org.mockito.ArgumentCaptor<Report> sent = org.mockito.ArgumentCaptor.forClass(Report.class);
+        verify(reports, times(3)).save(sent.capture());
+        assertTrue(sent.getValue().getNote().contains("9012345"), sent.getValue().getNote());
+        assertEquals(guest, sent.getValue().getReporter());
+        assertNull(booking.getDownpaymentRefund()); // nobody knows yet who is right
+        assertNotNull(booking.getPaymentProofUrl());
+    }
+
+    /** The guest sent proof and the host answered that it never arrived. */
+    private void denied() {
+        paid();
+        service.downpaymentNotReceived(owner, 12L);
+    }
+
+    @Test
     void aSilentHostCannotKeepTheMoney() {
         paid();
         assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L));

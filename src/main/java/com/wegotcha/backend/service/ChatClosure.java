@@ -33,10 +33,11 @@ public final class ChatClosure {
         return fromApp == null || fromJob.isBefore(fromApp) ? fromJob : fromApp;
     }
 
-    /** While the host owes the guest money back, both keep the chat a week longer to arrange it. */
+    /** While the host owes the guest money back, or denies getting it, both keep the chat a week longer to arrange it. */
     public static LocalDateTime endedAt(StayBooking b) {
         LocalDateTime ended = stayEndedAt(b);
-        return ended != null && b.getDownpaymentRefund() != null && b.getDownpaymentRefund() > 0 ? ended.plusDays(7) : ended;
+        boolean money = b.getDownpaymentRefund() != null ? b.getDownpaymentRefund() > 0 : StayDownpayment.denied(b);
+        return ended != null && money ? ended.plusDays(7) : ended;
     }
 
     private static LocalDateTime stayEndedAt(StayBooking b) {

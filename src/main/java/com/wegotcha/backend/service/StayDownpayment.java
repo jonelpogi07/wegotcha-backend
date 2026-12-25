@@ -33,6 +33,13 @@ public final class StayDownpayment {
         return hostKeepsIt && b.getPaymentConfirmedAt() != null ? 0.0 : b.getDownpaymentAmount();
     }
 
+    /** The guest sent proof but the host said it never arrived. Nobody knows who is right, so an admin has to look. */
+    static boolean denied(StayBooking b) {
+        return b.getPaymentReference() != null && b.getPaymentSubmittedAt() == null && b.getPaymentConfirmedAt() == null;
+    }
+
+    static final String DENIED_NOTE = " The host did not find the downpayment the guest sent, so admin was told. Guest: keep your GCash receipt.";
+
     static boolean guestCancelsLate(StayBooking b) {
         return ManilaTime.today().isAfter(b.getCheckIn().minusDays(REFUND_DAYS));
     }
