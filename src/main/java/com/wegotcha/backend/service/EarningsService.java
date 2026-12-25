@@ -79,7 +79,9 @@ public class EarningsService {
                  p.name AS title, concat_ws(' ', u.first_name, u.last_name) AS person,
                  CASE WHEN b.quantity > 1 THEN b.quantity || ' × ' ELSE '' END || t.name || ' · ' || (b.check_out - b.check_in)
                      || CASE WHEN b.check_out - b.check_in = 1 THEN ' night' ELSE ' nights' END AS detail,
-                 b.total_price + COALESCE(b.service_fee, 0) AS amount,
+                 CASE WHEN x.event IN ('DOWNPAYMENT_CHECK', 'DOWNPAYMENT_WAIT') THEN b.downpayment_amount
+                      WHEN b.status = 'PENDING' AND b.counter_total IS NOT NULL THEN b.counter_total
+                      ELSE b.total_price + COALESCE(b.service_fee, 0) END AS amount,
                  CASE WHEN b.payment_confirmed_at IS NULL THEN 0 ELSE b.downpayment_amount END AS prepaid
             FROM stay_bookings b JOIN properties p ON p.id = b.property_id JOIN room_types t ON t.id = b.room_type_id JOIN users u ON u.id = b.guest_id
             CROSS JOIN LATERAL unnest(CASE

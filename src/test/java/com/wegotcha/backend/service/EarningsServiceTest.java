@@ -134,9 +134,11 @@ class EarningsServiceTest {
     @Test
     void theScheduleSaysWhoseTurnItIs() {
         stay(StayStatus.PENDING, IN);
-        stay(StayStatus.PENDING, IN).setCounterParty(StayCounterParty.OWNER);
+        StayBooking countered = stay(StayStatus.PENDING, IN);
+        countered.setCounterParty(StayCounterParty.OWNER); countered.setCounterTotal(1700.0);
         stay(StayStatus.AWAITING_PAYMENT, IN);
-        stay(StayStatus.AWAITING_PAYMENT, IN).setPaymentSubmittedAt(IN);
+        StayBooking sent = stay(StayStatus.AWAITING_PAYMENT, IN);
+        sent.setPaymentSubmittedAt(IN); sent.setDownpaymentAmount(660.0);
         stay(StayStatus.CONFIRMED, IN);
         stay(StayStatus.CHECKED_IN, IN);
         stay(StayStatus.COMPLETED, IN);
@@ -152,11 +154,19 @@ class EarningsServiceTest {
                 "ORDER_PENDING_MERCHANT!", "ORDER_READY_FOR_PICKUP", "STAY_REQUEST!", "STAY_WAIT"),
             events.stream().map(e -> e.event() + (e.needsAnswer() ? "!" : "")).sorted().toList());
         assertTrue(events.get(0).needsAnswer());
+        assertEquals(660, amount(events, "DOWNPAYMENT_CHECK")); // what to look for in GCash, not the whole stay
+        assertEquals(1700, amount(events, "STAY_WAIT"));
+        assertEquals(2200, amount(events, "STAY_REQUEST"));
+        assertEquals(880, service.schedule(earner.getId()).stream().filter(e -> e.kind().equals("SERVICE")).findFirst().orElseThrow().amount());
         var in = events.stream().filter(e -> e.event().equals("CHECK_IN")).findFirst().orElseThrow();
         assertEquals(LocalTime.of(14, 0), in.time());
         assertEquals("Deluxe · 2 nights", in.detail());
         assertEquals(List.of("DELIVERY_READY_FOR_PICKUP"), service.schedule(rider.getId()).stream().map(EarningsDTO.Event::event).toList());
         assertTrue(service.schedule(customer.getId()).isEmpty());
+    }
+
+    private static double amount(List<EarningsDTO.Event> events, String event) {
+        return events.stream().filter(e -> e.event().equals(event)).findFirst().orElseThrow().amount();
     }
 
     // ---- made-up work ----
@@ -190,7 +200,7 @@ class EarningsServiceTest {
     }
 
     private void request(GigSourceType source, OfferStatus offer) {
-        JobPost j = save(JobPost.builder().title("Ask").poster(customer).amount(800.0).sourceType(source).barangay("a").city("b").status(JobStatus.OPEN).build());
+        JobPost j = save(JobPost.builder().title("Ask").poster(customer).amount(800.0).sourceType(source).platformFee(source == GigSourceType.SERVICE ? 80.0 : 0.0).barangay("a").city("b").status(JobStatus.OPEN).build());
         save(Application.builder().job(j).applicant(earner).status(ApplicationStatus.INVITED).offerStatus(offer).build());
     }
 
