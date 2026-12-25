@@ -207,8 +207,8 @@ class AdminNumbersServiceTest extends LocalDbTest {
         store();
         store().setIsVerified(false);
         store().setIsActive(false);
-        db.persist(PartnerRider.builder().vehicleType(RiderVehicleType.values()[0]).gcashAccountName("x").gcashNumber("x").gcashQrUrl("x").validIdUrl("x").user(user(LONG_AGO)).status(PartnerRiderStatus.APPROVED).build());
-        db.persist(PartnerRider.builder().vehicleType(RiderVehicleType.values()[0]).gcashAccountName("x").gcashNumber("x").gcashQrUrl("x").validIdUrl("x").user(user(LONG_AGO)).status(PartnerRiderStatus.PENDING_ADMIN).build());
+        db.persist(PartnerRider.builder().vehicleType(RiderVehicleType.values()[0]).validIdUrl("x").user(user(LONG_AGO)).status(PartnerRiderStatus.APPROVED).build());
+        db.persist(PartnerRider.builder().vehicleType(RiderVehicleType.values()[0]).validIdUrl("x").user(user(LONG_AGO)).status(PartnerRiderStatus.PENDING_ADMIN).build());
         var p = january().partners();
         assertEquals(1, p.stores());
         assertEquals(1, p.riders());

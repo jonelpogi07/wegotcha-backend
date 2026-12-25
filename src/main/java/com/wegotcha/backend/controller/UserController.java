@@ -87,6 +87,27 @@ public class UserController {
         return toMeDto(u);
     }
 
+    /** One GCash account for every way this person earns. It can be replaced but not removed, so a payer always has one to use. */
+    @PutMapping("/me/gcash")
+    public UserDTO updateGcash(@RequestBody UpdateGcashRequest req) {
+        User u = currentUser.requireNonAdmin();
+        String name = req.getAccountName() == null ? "" : req.getAccountName().trim();
+        String number = (req.getNumber() == null ? "" : req.getNumber()).replaceAll("[\\s()-]", "").replaceFirst("^\\+?63", "0");
+        if (name.isEmpty() || name.length() > 100) throw badRequest("Enter the name on your GCash account");
+        if (!number.matches("09\\d{9}")) throw badRequest("Enter an 11-digit GCash number that starts with 09");
+        if (req.getQrUrl() == null || req.getQrUrl().isBlank()) throw badRequest("Add your GCash QR code");
+        UploadUrl.requireUploadUrl(req.getQrUrl(), true);
+        u.setGcashAccountName(name);
+        u.setGcashNumber(number);
+        u.setGcashQrUrl(req.getQrUrl());
+        userRepository.save(u);
+        return toMeDto(u);
+    }
+
+    private static ResponseStatusException badRequest(String message) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+    }
+
     /** Accents, spaces and capital letters may still be fixed. */
     private static boolean nameChanged(String next, String current) {
         return next != null && !com.wegotcha.backend.service.IdCheckService.letters(next).equals(com.wegotcha.backend.service.IdCheckService.letters(current));
@@ -190,11 +211,14 @@ public class UserController {
         return dto;
     }
 
-    // Home pin is private: only /me responses go through here.
+    // Home pin and GCash are private: only /me responses go through here.
     private UserDTO toMeDto(User u) {
         UserDTO dto = toDto(u);
         dto.setHomeLat(u.getHomeLat());
         dto.setHomeLng(u.getHomeLng());
+        dto.setGcashAccountName(u.getGcashAccountName());
+        dto.setGcashNumber(u.getGcashNumber());
+        dto.setGcashQrUrl(u.getGcashQrUrl());
         return dto;
     }
 

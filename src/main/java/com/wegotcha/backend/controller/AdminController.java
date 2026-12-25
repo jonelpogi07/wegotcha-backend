@@ -988,6 +988,7 @@ public class AdminController {
             .firstName(u.getFirstName())
             .lastName(u.getLastName())
             .fullName(fullName(u))
+            .gcashAccountName(u.getGcashAccountName())
             .role(u.getRole())
             .barangay(u.getBarangay())
             .city(u.getCity())

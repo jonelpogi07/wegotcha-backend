@@ -46,6 +46,9 @@ public class AccountExportService {
         profile.put("acceptedTermsVersion", u.getAcceptedTermsVersion());
         profile.put("acceptedTermsAt", u.getAcceptedTermsAt());
         profile.put("idVerifiedAt", u.getIdVerifiedAt());
+        profile.put("gcashAccountName", u.getGcashAccountName());
+        profile.put("gcashNumber", u.getGcashNumber());
+        profile.put("gcashQrUrl", u.getGcashQrUrl());
         out.put("profile", profile);
 
         out.put("postedGigs", jobRepo.findByPosterId(u.getId(), org.springframework.data.domain.Pageable.ofSize(500))

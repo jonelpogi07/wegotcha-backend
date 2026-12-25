@@ -31,6 +31,18 @@ class ApplicationMapperTest {
     }
 
     @Test
+    void gcashIsSharedOnlyWhileTheHiredPersonIsWorking() {
+        User poster = User.builder().id(21L).build();
+        User gigster = User.builder().id(40L).gcashAccountName("Ana C").gcashNumber("09170000002").gcashQrUrl("qr").build();
+        JobPost job = JobPost.builder().id(9L).poster(poster).status(com.wegotcha.backend.domain.JobStatus.IN_PROGRESS).build();
+        Application app = Application.builder().id(77L).job(job).applicant(gigster).status(ApplicationStatus.ACCEPTED).build();
+        assertEquals("09170000002", ApplicationMapper.toDto(app).getApplicantContact().getGcashNumber());
+        assertNull(ApplicationMapper.toDto(app).getPosterContact().getGcashNumber());
+        job.setStatus(com.wegotcha.backend.domain.JobStatus.COMPLETED);
+        assertNull(ApplicationMapper.toDto(app).getApplicantContact().getGcashNumber());
+    }
+
+    @Test
     void applicantCarriesRealRating() {
         User poster = User.builder().id(21L).build();
         User gigster = User.builder().id(40L).ratingAverage(4.25).ratingCount(4).build();

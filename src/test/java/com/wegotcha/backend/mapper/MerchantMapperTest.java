@@ -13,9 +13,11 @@ class MerchantMapperTest {
         assertFalse(MerchantMapper.toDto(store, false).getAcceptingOrders());
         assertFalse(MerchantMapper.toDto(store, false).getCanReceivePayment());
 
-        store.setGcashNumber("test-number");
-        store.setGcashQrUrl("https://example.test/qr.png");
+        store.getOwner().setGcashAccountName("Ana");
+        store.getOwner().setGcashNumber("test-number");
+        store.getOwner().setGcashQrUrl("https://example.test/qr.png");
         assertTrue(MerchantMapper.toDto(store, false).getAcceptingOrders());
         assertNull(MerchantMapper.toDto(store, false).getGcashNumber());
+        assertEquals("test-number", MerchantMapper.toDto(store, true, true).getGcashNumber());
     }
 }

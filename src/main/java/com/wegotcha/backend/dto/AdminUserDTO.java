@@ -12,6 +12,8 @@ public class AdminUserDTO {
     private String firstName;
     private String lastName;
     private String fullName;
+    /** Compare with the ID-checked name before trusting a payment dispute. */
+    private String gcashAccountName;
     private Role role;
     private String barangay;
     private String city;

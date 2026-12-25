@@ -39,4 +39,7 @@ public class UserDTO {
     // Only populated on /users/me responses; never on public profiles.
     private Double homeLat;
     private Double homeLng;
+    private String gcashAccountName;
+    private String gcashNumber;
+    private String gcashQrUrl;
 }

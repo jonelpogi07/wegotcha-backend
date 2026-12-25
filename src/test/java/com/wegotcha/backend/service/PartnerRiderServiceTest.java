@@ -39,7 +39,8 @@ class PartnerRiderServiceTest {
     private final CurrentUser currentUser = mock(CurrentUser.class);
     private final PartnerRiderService svc = new PartnerRiderService(repo, settings, notifications, releaser, currentUser);
 
-    private final User user = User.builder().id(1L).idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now()).build();
+    private final User user = User.builder().id(1L).idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now())
+            .gcashAccountName("Juan Dela Cruz").gcashNumber("09171234567").gcashQrUrl("https://res.cloudinary.com/c/qr.jpg").build();
     private final User admin = User.builder().id(99L).build();
     private final SystemSettings cfg = new SystemSettings();
 
@@ -55,9 +56,6 @@ class PartnerRiderServiceTest {
         PartnerRiderRequest r = new PartnerRiderRequest();
         r.setVehicleType(RiderVehicleType.MOTORCYCLE);
         r.setPlateNumber("ab 1234");
-        r.setGcashAccountName("Juan Dela Cruz");
-        r.setGcashNumber("09171234567");
-        r.setGcashQrUrl("https://res.cloudinary.com/c/qr.jpg");
         tweak.accept(r);
         return r;
     }
@@ -100,10 +98,10 @@ class PartnerRiderServiceTest {
         assertNull(svc.apply(req(r -> { r.setVehicleType(RiderVehicleType.BICYCLE); r.setPlateNumber(null); })).plateNumber());
     }
 
-    @Test void everyGcashFieldIsRequired() {
-        assertEquals(HttpStatus.BAD_REQUEST, status(() -> svc.apply(req(r -> r.setGcashAccountName(" ")))));
-        assertEquals(HttpStatus.BAD_REQUEST, status(() -> svc.apply(req(r -> r.setGcashNumber(null)))));
-        assertEquals(HttpStatus.BAD_REQUEST, status(() -> svc.apply(req(r -> r.setGcashQrUrl(null)))));
+    @Test void aSavedGcashAccountIsRequired() {
+        assertEquals("09171234567", svc.apply(req(r -> {})).gcashNumber());
+        user.setGcashQrUrl(null);
+        assertEquals(HttpStatus.BAD_REQUEST, status(() -> svc.apply(req(r -> {}))));
     }
 
     @Test void adminCannotApply() {

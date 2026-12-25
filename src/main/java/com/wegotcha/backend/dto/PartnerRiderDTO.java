@@ -14,7 +14,7 @@ public record PartnerRiderDTO(Long id, Long userId, String userName, String avat
         String name = ((u.getFirstName() == null ? "" : u.getFirstName()) + " "
                 + (u.getLastName() == null ? "" : u.getLastName())).trim();
         return new PartnerRiderDTO(r.getId(), u.getId(), name, u.getProfileImage(), r.getStatus(),
-                r.getVehicleType(), r.getPlateNumber(), r.getGcashAccountName(), r.getGcashNumber(), r.getGcashQrUrl(),
+                r.getVehicleType(), r.getPlateNumber(), u.getGcashAccountName(), u.getGcashNumber(), u.getGcashQrUrl(),
                 Boolean.TRUE.equals(r.getIsAvailable()), r.getLastLat(), r.getLastLng(), r.getLocationUpdatedAt(),
                 r.getAdminNote(), r.getCreatedAt());
     }

@@ -3,6 +3,7 @@ package com.wegotcha.backend.mapper;
 import com.wegotcha.backend.domain.Application;
 import com.wegotcha.backend.domain.ApplicationStatus;
 import com.wegotcha.backend.domain.JobPost;
+import com.wegotcha.backend.domain.JobStatus;
 import com.wegotcha.backend.domain.OfferEntry;
 import com.wegotcha.backend.domain.User;
 import com.wegotcha.backend.dto.*;
@@ -65,6 +66,11 @@ public final class ApplicationMapper {
             applicantContact.setPhoneNumber(applicant.getPhone());
             applicantContact.setViberNumber(applicant.getViberNumber());
             applicantContact.setMessengerUsername(applicant.getMessengerUsername());
+            if (a.getJob().getStatus() == JobStatus.IN_PROGRESS && applicant.hasGcash()) {
+                applicantContact.setGcashAccountName(applicant.getGcashAccountName());
+                applicantContact.setGcashNumber(applicant.getGcashNumber());
+                applicantContact.setGcashQrUrl(applicant.getGcashQrUrl());
+            }
 
             posterContact = new ContactInfoDTO();
             posterContact.setPhoneNumber(poster.getPhone());

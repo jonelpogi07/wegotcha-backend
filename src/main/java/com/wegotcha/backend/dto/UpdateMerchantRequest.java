@@ -29,8 +29,4 @@ public class UpdateMerchantRequest {
     private String closeTime;
     /** True ignores the open/close window. Omitted keeps the stored value. */
     private Boolean open24Hours;
-    /** Omitted keeps the stored value; a blank string clears it. */
-    @Size(max = 100) private String gcashAccountName;
-    @Size(max = 20) private String gcashNumber;
-    @Size(max = 1000) private String gcashQrUrl;
 }

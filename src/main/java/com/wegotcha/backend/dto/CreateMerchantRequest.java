@@ -29,7 +29,4 @@ public class CreateMerchantRequest {
     private String closeTime;
     /** True ignores the open/close window. Defaults to false. */
     private Boolean open24Hours;
-    @Size(max = 100) private String gcashAccountName;
-    @Size(max = 20) private String gcashNumber;
-    @Size(max = 1000) private String gcashQrUrl;
 }

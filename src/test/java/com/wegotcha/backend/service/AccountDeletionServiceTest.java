@@ -40,6 +40,7 @@ class AccountDeletionServiceTest {
         return User.builder().id(id).email("u" + id + "@example.com").password("hash")
             .firstName("Juan").lastName("Cruz").phone("0917000000" + id)
             .profileImage("https://img/1.jpg").bio("hi").homeLat(1.0).homeLng(2.0)
+            .gcashAccountName("J").gcashNumber("0917").gcashQrUrl("qr")
             .enabled(true).tokenVersion(2).gigCoins(0).build();
     }
 
@@ -106,6 +107,8 @@ class AccountDeletionServiceTest {
         assertNull(u.getBio());
         assertNull(u.getHomeLat());
         assertNull(u.getHomeLng());
+        assertFalse(u.hasGcash());
+        assertNull(u.getGcashNumber());
         assertEquals(false, u.getEnabled());
         assertEquals(3, u.getTokenVersion());
         verify(users).save(u);

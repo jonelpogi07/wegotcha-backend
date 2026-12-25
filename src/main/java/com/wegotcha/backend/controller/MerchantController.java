@@ -95,7 +95,6 @@ public class MerchantController {
                 parseTime(request.getCloseTime(), LocalTime.of(21, 0)));
         GeoUtil.requireValidPin(request.getLat(), request.getLng(), false);
         UploadUrl.requireUploadUrl(request.getBannerImage(), false);
-        UploadUrl.requireUploadUrl(request.getGcashQrUrl(), false);
         List<MerchantCategory> categories = request.getCategories();
         Merchant merchant = Merchant.builder()
                 .owner(owner)
@@ -113,9 +112,6 @@ public class MerchantController {
                 .openTime(parseTime(request.getOpenTime(), LocalTime.of(8, 0)))
                 .closeTime(parseTime(request.getCloseTime(), LocalTime.of(21, 0)))
                 .open24Hours(Boolean.TRUE.equals(request.getOpen24Hours()))
-                .gcashAccountName(blankToNull(request.getGcashAccountName()))
-                .gcashNumber(blankToNull(request.getGcashNumber()))
-                .gcashQrUrl(blankToNull(request.getGcashQrUrl()))
                 .build();
         merchantRepo.save(merchant);
         return MerchantMapper.toDto(merchant, true, true);
@@ -139,7 +135,6 @@ public class MerchantController {
         if (!open24Hours) requireOpenBeforeClose(openTime, closeTime);
         GeoUtil.requireValidPin(request.getLat(), request.getLng(), false);
         UploadUrl.requireUploadUrl(request.getBannerImage(), false);
-        UploadUrl.requireUploadUrl(request.getGcashQrUrl(), false);
         if (request.getLat() != null) { // omitted pin keeps the existing one
             merchant.setLat(request.getLat());
             merchant.setLng(request.getLng());
@@ -157,9 +152,6 @@ public class MerchantController {
         merchant.setOpenTime(openTime);
         merchant.setCloseTime(closeTime);
         merchant.setOpen24Hours(open24Hours);
-        if (request.getGcashAccountName() != null) merchant.setGcashAccountName(blankToNull(request.getGcashAccountName()));
-        if (request.getGcashNumber() != null) merchant.setGcashNumber(blankToNull(request.getGcashNumber()));
-        if (request.getGcashQrUrl() != null) merchant.setGcashQrUrl(blankToNull(request.getGcashQrUrl()));
         merchant.setUpdatedAt(ManilaTime.now());
         return MerchantMapper.toDto(merchantRepo.save(merchant), true, true);
     }
@@ -261,9 +253,6 @@ public class MerchantController {
                 .build();
     }
 
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
-    }
 
     private static String clean(String value) {
         return value == null ? "" : value.trim();

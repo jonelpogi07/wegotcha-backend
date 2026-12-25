@@ -101,6 +101,9 @@ public class AccountDeletionService {
         u.setCity(null);
         u.setHomeLat(null);
         u.setHomeLng(null);
+        u.setGcashAccountName(null);
+        u.setGcashNumber(null);
+        u.setGcashQrUrl(null);
         u.setProfileImage(null);
         u.setBio(null);
         u.setViberNumber(null);

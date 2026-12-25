@@ -27,6 +27,13 @@ public class User {
     private String city;
     private Double homeLat;
     private Double homeLng;
+    /** Where people pay this person. Private: shown only to someone who has to pay them now. */
+    @Column(length = 100)
+    private String gcashAccountName;
+    @Column(length = 20)
+    private String gcashNumber;
+    @Column(length = 1000)
+    private String gcashQrUrl;
     @Column(columnDefinition = "TEXT")
     private String profileImage;
     private String bio;
@@ -73,4 +80,8 @@ public class User {
     /** Terms/Privacy version the user accepted; null for accounts created before consent tracking. */
     private String acceptedTermsVersion;
     private LocalDateTime acceptedTermsAt;
+
+    public boolean hasGcash() {
+        return gcashAccountName != null && gcashNumber != null && gcashQrUrl != null;
+    }
 }

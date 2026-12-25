@@ -10,7 +10,4 @@ import lombok.Setter;
 public class PartnerRiderRequest {
     @NotNull private RiderVehicleType vehicleType;
     @Size(max = 12) private String plateNumber;
-    @Size(max = 100) private String gcashAccountName;
-    @Size(max = 20) private String gcashNumber;
-    @Size(max = 1000) private String gcashQrUrl;
 }

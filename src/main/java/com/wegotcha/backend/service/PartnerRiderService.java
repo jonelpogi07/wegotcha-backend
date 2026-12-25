@@ -3,7 +3,6 @@ package com.wegotcha.backend.service;
 import com.wegotcha.backend.common.CurrentUser;
 import com.wegotcha.backend.common.GeoUtil;
 import com.wegotcha.backend.common.ManilaTime;
-import com.wegotcha.backend.common.UploadUrl;
 import com.wegotcha.backend.domain.*;
 import com.wegotcha.backend.dto.PartnerRiderDTO;
 import com.wegotcha.backend.dto.PartnerRiderRequest;
@@ -38,22 +37,17 @@ public class PartnerRiderService {
 
     private static String trim(String s) { return s == null ? "" : s.trim(); }
 
-    private void validate(PartnerRiderRequest r) {
+    private void validate(User user, PartnerRiderRequest r) {
         if (r.getVehicleType() == null) throw bad("Vehicle type is required");
         if (r.getVehicleType() == RiderVehicleType.MOTORCYCLE && trim(r.getPlateNumber()).isEmpty())
             throw bad("Plate number is required for motorcycles");
-        if (trim(r.getGcashAccountName()).isEmpty() || trim(r.getGcashNumber()).isEmpty())
-            throw bad("GCash account name and number are required");
-        UploadUrl.requireUploadUrl(r.getGcashQrUrl(), true);
+        if (!user.hasGcash()) throw bad("Add your GCash account first. Open Profile, then GCash account.");
     }
 
     private void apply(PartnerRider p, PartnerRiderRequest r) {
         String plate = trim(r.getPlateNumber()).toUpperCase(java.util.Locale.ROOT);
         p.setVehicleType(r.getVehicleType());
         p.setPlateNumber(plate.isEmpty() ? null : plate);
-        p.setGcashAccountName(trim(r.getGcashAccountName()));
-        p.setGcashNumber(trim(r.getGcashNumber()));
-        p.setGcashQrUrl(r.getGcashQrUrl());
         p.setUpdatedAt(ManilaTime.now());
     }
 
@@ -63,7 +57,7 @@ public class PartnerRiderService {
         if (!Boolean.TRUE.equals(settings.getOrCreate().getRidersEnabled()))
             throw forbidden("Partner Riders are not available right now");
         CurrentUser.requireIdVerified(user);
-        validate(req);
+        validate(user, req);
         if (riders.findByUserId(user.getId()).isPresent()) throw conflict("You already have a rider application");
         PartnerRider p = PartnerRider.builder().user(user).build();
         apply(p, req);
@@ -81,7 +75,7 @@ public class PartnerRiderService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No rider application found"));
         if (p.getStatus() != PartnerRiderStatus.REJECTED) throw conflict("This application can't be changed now");
         CurrentUser.requireIdVerified(user);
-        validate(req);
+        validate(user, req);
         apply(p, req);
         p.setStatus(PartnerRiderStatus.PENDING_ADMIN);
         p.setAdminNote(null);

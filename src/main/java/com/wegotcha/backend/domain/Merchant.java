@@ -78,13 +78,6 @@ public class Merchant {
     private Integer gigPostCost;
     @Column(name = "screening_unlock_cost")
     private Integer screeningUnlockCost;
-    /** Where the client sends the order money. Shown to a client only on that order's payment screen. */
-    @Column(name = "gcash_account_name", length = 100)
-    private String gcashAccountName;
-    @Column(name = "gcash_mobile_number", length = 20)
-    private String gcashNumber;
-    @Column(name = "gcash_qr_url", length = 1000)
-    private String gcashQrUrl;
     /** One opening window per day, Manila time. Defaults to 8:00 AM - 9:00 PM. */
     @Column(name = "open_time", columnDefinition = "time default '08:00:00'")
     @Builder.Default
@@ -124,6 +117,6 @@ public class Merchant {
 
     /** True when the store has somewhere to receive the order money. */
     public boolean hasPaymentDetails() {
-        return gcashNumber != null && !gcashNumber.isBlank() && gcashQrUrl != null && !gcashQrUrl.isBlank();
+        return owner != null && owner.hasGcash();
     }
 }

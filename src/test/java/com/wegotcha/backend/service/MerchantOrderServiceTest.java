@@ -38,15 +38,15 @@ class MerchantOrderServiceTest {
     private final MerchantOrderService service = new MerchantOrderService(orderRepo, merchantRepo, currentUser,
         settings, calculator, riders, codPolicy, ledger, userRepo, blocks, notifications, lowBalance, dispatch, reviews);
 
-    private final User owner = User.builder().id(5L).role(Role.USER).build();
+    private final User owner = User.builder().id(5L).role(Role.USER)
+        .gcashAccountName("Ana Store").gcashNumber("0918").gcashQrUrl("https://res.cloudinary.com/c/qr.jpg").build();
     private final User client = User.builder().id(9L).role(Role.USER).firstName("Cy").lastName("Client").phone("09170000009").build();
     private final User stranger = User.builder().id(77L).role(Role.USER).build();
     private final Merchant merchant = Merchant.builder().id(1L).owner(owner).name("Ana Store")
-        .gcashAccountName("Ana Store").gcashNumber("0918").gcashQrUrl("https://res.cloudinary.com/c/qr.jpg")
         .openTime(java.time.LocalTime.MIDNIGHT).closeTime(java.time.LocalTime.of(23, 59)).build();
     private final User riderUser = User.builder().id(31L).role(Role.USER).firstName("Rey").idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now()).build();
     private final PartnerRider rider = PartnerRider.builder().id(3L).user(riderUser).vehicleType(RiderVehicleType.MOTORCYCLE)
-        .plateNumber("ABC123").gcashAccountName("Rey R").gcashNumber("0917").gcashQrUrl("qr").build();
+        .plateNumber("ABC123").build();
     private final PartnerRider otherRider = PartnerRider.builder().id(4L).user(User.builder().id(32L).build()).build();
     private final MerchantOrder order = MerchantOrder.builder().id(50L).merchant(merchant).client(client)
         .itemSubtotal(455.5).feePercent(10).feeGigCoins(46).deliveryFee(39).distanceKm(1.2)

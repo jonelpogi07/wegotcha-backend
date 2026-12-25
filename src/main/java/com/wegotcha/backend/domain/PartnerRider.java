@@ -35,12 +35,6 @@ public class PartnerRider {
     private RiderVehicleType vehicleType;
     @Column(length = 12)
     private String plateNumber;
-    @Column(nullable = false, length = 100)
-    private String gcashAccountName;
-    @Column(nullable = false, length = 20)
-    private String gcashNumber;
-    @Column(nullable = false, length = 1000)
-    private String gcashQrUrl;
     @Builder.Default
     @Column(nullable = false)
     private Boolean isAvailable = false;

@@ -53,11 +53,44 @@ class UserControllerTest {
         verify(users, never()).save(any());
     }
 
+    private UpdateGcashRequest gcash(String name, String number, String qr) {
+        UpdateGcashRequest r = new UpdateGcashRequest();
+        r.setAccountName(name);
+        r.setNumber(number);
+        r.setQrUrl(qr);
+        return r;
+    }
+
+    @Test
+    void savesOneGcashAccountAndShowsItOnlyToItsOwner() {
+        User u = User.builder().id(1L).build();
+        when(currentUser.requireNonAdmin()).thenReturn(u);
+        when(services.findByOwnerIdOrderBySortOrderAscIdAsc(1L)).thenReturn(List.of());
+        String cloud = com.wegotcha.backend.common.UploadUrl.configuredCloudName();
+        String qr = "https://res.cloudinary.com/" + (cloud.isBlank() ? "c" : cloud) + "/qr.jpg";
+
+        UserDTO dto = controller.updateGcash(gcash(" Ana Cruz ", "+63 917-123-4567", qr));
+
+        assertEquals("Ana Cruz", u.getGcashAccountName());
+        assertEquals("09171234567", u.getGcashNumber());
+        assertTrue(u.hasGcash());
+        assertEquals("09171234567", dto.getGcashNumber());
+        assertNull(com.wegotcha.backend.mapper.UserMapper.toDto(u).getGcashNumber());
+        verify(users).save(u);
+        for (GcashCase bad : List.of(new GcashCase(" ", "09171234567", qr), new GcashCase("Ana", "12345", qr),
+                new GcashCase("Ana", "09171234567", null), new GcashCase("Ana", "09171234567", "https://evil.test/qr.jpg"))) {
+            assertThrows(ResponseStatusException.class, () -> controller.updateGcash(gcash(bad.name, bad.number, bad.qr)));
+        }
+        verify(users, times(1)).save(any());
+    }
+
+    private record GcashCase(String name, String number, String qr) {}
+
     @Test
     void publicUserSummaryHasNoHomePin() {
         for (Class<?> c : List.of(UserSummaryDTO.class, ApplicantDTO.class, NearbyGigsterDTO.class)) {
             for (var f : c.getDeclaredFields()) {
-                assertFalse(f.getName().startsWith("homeL"), c.getSimpleName() + "." + f.getName());
+                assertFalse(f.getName().startsWith("homeL") || f.getName().startsWith("gcash"), c.getSimpleName() + "." + f.getName());
             }
         }
     }
