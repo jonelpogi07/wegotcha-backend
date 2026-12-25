@@ -522,27 +522,27 @@ public class AdminController {
                 Join<Application, JobPost> job = root.join("job", JoinType.LEFT);
                 Join<Application, User> applicant = root.join("applicant", JoinType.LEFT);
                 Join<JobPost, User> poster = job.join("poster", JoinType.LEFT);
-                String pattern = "%" + keyword.toLowerCase(Locale.ROOT) + "%";
+                String pattern = "%" + escapeLike(keyword.toLowerCase(Locale.ROOT)) + "%";
                 predicates.add(cb.or(
-                    cb.like(cb.lower(job.<String>get("title")), pattern),
-                    cb.like(cb.lower(applicant.<String>get("firstName")), pattern),
-                    cb.like(cb.lower(applicant.<String>get("lastName")), pattern),
+                    cb.like(cb.lower(job.<String>get("title")), pattern, '\\'),
+                    cb.like(cb.lower(applicant.<String>get("firstName")), pattern, '\\'),
+                    cb.like(cb.lower(applicant.<String>get("lastName")), pattern, '\\'),
                     cb.like(cb.lower(cb.concat(
                         cb.concat(
                             cb.coalesce(applicant.<String>get("firstName"), ""),
                             " "),
-                        cb.coalesce(applicant.<String>get("lastName"), ""))), pattern),
-                    cb.like(cb.lower(applicant.<String>get("email")), pattern),
-                    cb.like(cb.lower(poster.<String>get("firstName")), pattern),
-                    cb.like(cb.lower(poster.<String>get("lastName")), pattern),
+                        cb.coalesce(applicant.<String>get("lastName"), ""))), pattern, '\\'),
+                    cb.like(cb.lower(applicant.<String>get("email")), pattern, '\\'),
+                    cb.like(cb.lower(poster.<String>get("firstName")), pattern, '\\'),
+                    cb.like(cb.lower(poster.<String>get("lastName")), pattern, '\\'),
                     cb.like(cb.lower(cb.concat(
                         cb.concat(
                             cb.coalesce(poster.<String>get("firstName"), ""),
                             " "),
-                        cb.coalesce(poster.<String>get("lastName"), ""))), pattern),
-                    cb.like(cb.lower(poster.<String>get("email")), pattern),
-                    cb.like(cb.lower(job.<String>get("barangay")), pattern),
-                    cb.like(cb.lower(job.<String>get("city")), pattern)
+                        cb.coalesce(poster.<String>get("lastName"), ""))), pattern, '\\'),
+                    cb.like(cb.lower(poster.<String>get("email")), pattern, '\\'),
+                    cb.like(cb.lower(job.<String>get("barangay")), pattern, '\\'),
+                    cb.like(cb.lower(job.<String>get("city")), pattern, '\\')
                 ));
             }
             return cb.and(predicates.toArray(new Predicate[0]));

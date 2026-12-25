@@ -30,17 +30,15 @@ public interface MerchantRepository extends JpaRepository<Merchant, Long> {
 
     @EntityGraph(attributePaths = "owner")
     @Query(value = "SELECT m FROM Merchant m JOIN m.owner o WHERE " +
-            "(:q = '' OR LOWER(m.name) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "OR LOWER(o.email) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "OR LOWER(o.firstName) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "OR LOWER(o.lastName) LIKE LOWER(CONCAT('%', :q, '%'))) " +
+            "(:q = '' OR LOCATE(LOWER(:q), LOWER(m.name)) > 0 " +
+            "OR LOCATE(LOWER(:q), LOWER(o.email)) > 0 " +
+            "OR LOCATE(LOWER(:q), LOWER(CONCAT(COALESCE(o.firstName, ''), ' ', COALESCE(o.lastName, '')))) > 0) " +
             "AND (:verified IS NULL OR m.isVerified = :verified) " +
             "AND (:active IS NULL OR m.isActive = :active)",
             countQuery = "SELECT COUNT(m) FROM Merchant m JOIN m.owner o WHERE " +
-                    "(:q = '' OR LOWER(m.name) LIKE LOWER(CONCAT('%', :q, '%')) " +
-                    "OR LOWER(o.email) LIKE LOWER(CONCAT('%', :q, '%')) " +
-                    "OR LOWER(o.firstName) LIKE LOWER(CONCAT('%', :q, '%')) " +
-                    "OR LOWER(o.lastName) LIKE LOWER(CONCAT('%', :q, '%'))) " +
+                    "(:q = '' OR LOCATE(LOWER(:q), LOWER(m.name)) > 0 " +
+                    "OR LOCATE(LOWER(:q), LOWER(o.email)) > 0 " +
+                    "OR LOCATE(LOWER(:q), LOWER(CONCAT(COALESCE(o.firstName, ''), ' ', COALESCE(o.lastName, '')))) > 0) " +
                     "AND (:verified IS NULL OR m.isVerified = :verified) " +
                     "AND (:active IS NULL OR m.isActive = :active)")
     Page<Merchant> adminSearch(@Param("q") String q,
@@ -51,8 +49,8 @@ public interface MerchantRepository extends JpaRepository<Merchant, Long> {
     @EntityGraph(attributePaths = "owner") // the card shows whether the owner can be paid
     @Query("SELECT m FROM Merchant m WHERE " +
             "m.isVerified = true AND m.isActive = true AND m.owner.role <> com.wegotcha.backend.domain.Role.ADMIN AND " +
-            "(:q = '' OR LOWER(m.name) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "OR LOWER(COALESCE(m.tagline, '')) LIKE LOWER(CONCAT('%', :q, '%'))) " +
+            "(:q = '' OR LOCATE(LOWER(:q), LOWER(m.name)) > 0 " +
+            "OR LOCATE(LOWER(:q), LOWER(COALESCE(m.tagline, ''))) > 0) " +
             "AND (:filterByCategory = false OR " +
             "EXISTS (SELECT mc FROM Merchant m2 JOIN m2.categories mc WHERE m2 = m AND mc IN :categories)) " +
             "AND (:barangay = '' OR LOWER(TRIM(m.barangay)) = LOWER(TRIM(:barangay))) " +

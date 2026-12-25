@@ -16,10 +16,9 @@ public interface PropertyRepository extends JpaRepository<Property, Long> {
     long countByIsVerifiedFalseAndIsActiveTrue();
 
     @Query("SELECT p FROM Property p JOIN p.owner o WHERE " +
-            "(:q = '' OR LOWER(p.name) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "OR LOWER(o.email) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "OR LOWER(o.firstName) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "OR LOWER(o.lastName) LIKE LOWER(CONCAT('%', :q, '%'))) " +
+            "(:q = '' OR LOCATE(LOWER(:q), LOWER(p.name)) > 0 " +
+            "OR LOCATE(LOWER(:q), LOWER(o.email)) > 0 " +
+            "OR LOCATE(LOWER(:q), LOWER(CONCAT(COALESCE(o.firstName, ''), ' ', COALESCE(o.lastName, '')))) > 0) " +
             "AND (:verified IS NULL OR p.isVerified = :verified) " +
             "AND (:active IS NULL OR p.isActive = :active)")
     Page<Property> adminSearch(@Param("q") String q,
@@ -29,8 +28,9 @@ public interface PropertyRepository extends JpaRepository<Property, Long> {
 
     @Query("SELECT p FROM Property p WHERE " +
             "p.isVerified = true AND p.isActive = true AND p.owner.role <> com.wegotcha.backend.domain.Role.ADMIN AND " +
-            "(:q = '' OR LOWER(p.name) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "OR LOWER(COALESCE(p.description, '')) LIKE LOWER(CONCAT('%', :q, '%'))) " +
+            "(:q = '' OR LOCATE(LOWER(:q), LOWER(p.name)) > 0 " +
+            "OR LOCATE(LOWER(:q), LOWER(COALESCE(p.description, ''))) > 0 " +
+            "OR LOCATE(LOWER(:q), LOWER(p.barangay)) > 0 OR LOCATE(LOWER(:q), LOWER(p.city)) > 0) " +
             "AND (:type IS NULL OR p.type = :type) " +
             "AND (:city = '' OR LOWER(TRIM(p.city)) = LOWER(TRIM(:city))) " +
             "AND (:barangay = '' OR LOWER(TRIM(p.barangay)) = LOWER(TRIM(:barangay))) " +

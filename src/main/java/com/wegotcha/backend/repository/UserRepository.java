@@ -42,11 +42,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     List<Object[]> topBarangayUserCounts();
 
     @Query("SELECT u FROM User u WHERE " +
-           "(:q = '' OR LOWER(u.email) LIKE LOWER(CONCAT('%', :q, '%')) " +
-           "  OR LOWER(u.firstName) LIKE LOWER(CONCAT('%', :q, '%')) " +
-           "  OR LOWER(u.lastName) LIKE LOWER(CONCAT('%', :q, '%')) " +
-           "  OR LOWER(TRIM(u.barangay)) LIKE LOWER(CONCAT('%', :q, '%')) " +
-           "  OR LOWER(TRIM(u.city)) LIKE LOWER(CONCAT('%', :q, '%'))) " +
+           "(:q = '' OR LOCATE(LOWER(:q), LOWER(u.email)) > 0 " +
+           "  OR LOCATE(LOWER(:q), LOWER(CONCAT(COALESCE(u.firstName, ''), ' ', COALESCE(u.lastName, '')))) > 0 " +
+           "  OR LOCATE(LOWER(:q), LOWER(TRIM(u.barangay))) > 0 " +
+           "  OR LOCATE(LOWER(:q), LOWER(TRIM(u.city))) > 0) " +
            "AND (:hasRole = false OR u.role = :role) " +
            "AND (:hasEnabled = false OR u.enabled = :enabled) " +
            "AND (:activity = 'ALL' " +

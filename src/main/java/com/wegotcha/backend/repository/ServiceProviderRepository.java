@@ -30,17 +30,15 @@ public interface ServiceProviderRepository extends JpaRepository<ServiceProvider
 
     @EntityGraph(attributePaths = "owner")
     @Query(value = "SELECT p FROM ServiceProvider p JOIN p.owner o WHERE " +
-            "(:q = '' OR LOWER(p.name) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "OR LOWER(o.email) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "OR LOWER(o.firstName) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "OR LOWER(o.lastName) LIKE LOWER(CONCAT('%', :q, '%'))) " +
+            "(:q = '' OR LOCATE(LOWER(:q), LOWER(p.name)) > 0 " +
+            "OR LOCATE(LOWER(:q), LOWER(o.email)) > 0 " +
+            "OR LOCATE(LOWER(:q), LOWER(CONCAT(COALESCE(o.firstName, ''), ' ', COALESCE(o.lastName, '')))) > 0) " +
             "AND (:verified IS NULL OR p.isVerified = :verified) " +
             "AND (:active IS NULL OR p.isActive = :active)",
             countQuery = "SELECT COUNT(p) FROM ServiceProvider p JOIN p.owner o WHERE " +
-                    "(:q = '' OR LOWER(p.name) LIKE LOWER(CONCAT('%', :q, '%')) " +
-                    "OR LOWER(o.email) LIKE LOWER(CONCAT('%', :q, '%')) " +
-                    "OR LOWER(o.firstName) LIKE LOWER(CONCAT('%', :q, '%')) " +
-                    "OR LOWER(o.lastName) LIKE LOWER(CONCAT('%', :q, '%'))) " +
+                    "(:q = '' OR LOCATE(LOWER(:q), LOWER(p.name)) > 0 " +
+                    "OR LOCATE(LOWER(:q), LOWER(o.email)) > 0 " +
+                    "OR LOCATE(LOWER(:q), LOWER(CONCAT(COALESCE(o.firstName, ''), ' ', COALESCE(o.lastName, '')))) > 0) " +
                     "AND (:verified IS NULL OR p.isVerified = :verified) " +
                     "AND (:active IS NULL OR p.isActive = :active)")
     Page<ServiceProvider> adminSearch(@Param("q") String q,
@@ -50,8 +48,8 @@ public interface ServiceProviderRepository extends JpaRepository<ServiceProvider
 
     @Query("SELECT p FROM ServiceProvider p WHERE " +
             "p.isVerified = true AND p.isActive = true AND p.owner.role <> com.wegotcha.backend.domain.Role.ADMIN AND " +
-            "(:q = '' OR LOWER(p.name) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "OR LOWER(COALESCE(p.bio, '')) LIKE LOWER(CONCAT('%', :q, '%'))) " +
+            "(:q = '' OR LOCATE(LOWER(:q), LOWER(p.name)) > 0 " +
+            "OR LOCATE(LOWER(:q), LOWER(COALESCE(p.bio, ''))) > 0) " +
             "AND (:category IS NULL OR p.category = :category) " +
             "AND (:barangay = '' OR LOWER(TRIM(p.barangay)) = LOWER(TRIM(:barangay))) " +
             "AND (:city = '' OR LOWER(TRIM(p.city)) = LOWER(TRIM(:city))) " +

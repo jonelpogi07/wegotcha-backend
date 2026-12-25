@@ -76,13 +76,11 @@ public interface StayBookingRepository extends JpaRepository<StayBooking, Long> 
             "AND (:propertyId IS NULL OR p.id = :propertyId) " +
             "AND (:from IS NULL OR b.checkIn >= :from) " +
             "AND (:to IS NULL OR b.checkIn <= :to) " +
-            "AND (:q = '' OR LOWER(p.name) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "OR LOWER(g.firstName) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "OR LOWER(g.lastName) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "OR LOWER(g.email) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "OR LOWER(o.firstName) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "OR LOWER(o.lastName) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "OR LOWER(o.email) LIKE LOWER(CONCAT('%', :q, '%')))")
+            "AND (:q = '' OR LOCATE(LOWER(:q), LOWER(p.name)) > 0 " +
+            "OR LOCATE(LOWER(:q), LOWER(CONCAT(COALESCE(g.firstName, ''), ' ', COALESCE(g.lastName, '')))) > 0 " +
+            "OR LOCATE(LOWER(:q), LOWER(g.email)) > 0 " +
+            "OR LOCATE(LOWER(:q), LOWER(CONCAT(COALESCE(o.firstName, ''), ' ', COALESCE(o.lastName, '')))) > 0 " +
+            "OR LOCATE(LOWER(:q), LOWER(o.email)) > 0)")
     org.springframework.data.domain.Page<StayBooking> adminSearch(
             @Param("status") com.wegotcha.backend.domain.StayStatus status,
             @Param("propertyId") Long propertyId,

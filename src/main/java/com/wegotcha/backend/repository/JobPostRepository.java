@@ -81,13 +81,10 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
 
     @Query("SELECT j FROM JobPost j WHERE " +
            "(:hasStatus = false OR j.status = :status) " +
-           "AND (:q = '' OR LOWER(j.title) LIKE LOWER(CONCAT('%', :q, '%')) " +
-           "  OR LOWER(j.description) LIKE LOWER(CONCAT('%', :q, '%')) " +
-           "  OR LOWER(j.poster.email) LIKE LOWER(CONCAT('%', :q, '%')) " +
-           "  OR LOWER(j.poster.firstName) LIKE LOWER(CONCAT('%', :q, '%')) " +
-           "  OR LOWER(j.poster.lastName) LIKE LOWER(CONCAT('%', :q, '%')) " +
-           "  OR LOWER(CONCAT(COALESCE(j.poster.firstName, ''), ' ', COALESCE(j.poster.lastName, ''))) " +
-           "     LIKE LOWER(CONCAT('%', :q, '%'))) " +
+           "AND (:q = '' OR LOCATE(LOWER(:q), LOWER(j.title)) > 0 " +
+           "  OR LOCATE(LOWER(:q), LOWER(j.description)) > 0 " +
+           "  OR LOCATE(LOWER(:q), LOWER(j.poster.email)) > 0 " +
+           "  OR LOCATE(LOWER(:q), LOWER(CONCAT(COALESCE(j.poster.firstName, ''), ' ', COALESCE(j.poster.lastName, '')))) > 0) " +
            "AND (:barangay = '' OR LOWER(TRIM(j.barangay)) = LOWER(TRIM(:barangay))) " +
            "AND (:city = '' OR LOWER(TRIM(j.city)) = LOWER(TRIM(:city))) " +
            "AND (:urgentToday = false OR (j.status = com.wegotcha.backend.domain.JobStatus.OPEN " +
@@ -124,8 +121,9 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
     @EntityGraph(attributePaths = {"poster"})
     @Query("SELECT j FROM JobPost j WHERE j.status = com.wegotcha.backend.domain.JobStatus.OPEN " +
             "AND j.poster.role <> com.wegotcha.backend.domain.Role.ADMIN " +
-            "AND (:q = '' OR LOWER(j.title) LIKE LOWER(CONCAT('%', :q, '%')) " +
-            "OR LOWER(j.description) LIKE LOWER(CONCAT('%', :q, '%'))) " +
+            "AND (:q = '' OR LOCATE(LOWER(:q), LOWER(j.title)) > 0 " +
+            "OR LOCATE(LOWER(:q), LOWER(j.description)) > 0 " +
+            "OR LOCATE(LOWER(:q), LOWER(j.barangay)) > 0 OR LOCATE(LOWER(:q), LOWER(j.city)) > 0) " +
             "AND (:category IS NULL OR j.category = :category) " +
             "AND (:barangay = '' OR LOWER(TRIM(j.barangay)) = LOWER(TRIM(:barangay))) " +
             "AND (:city = '' OR LOWER(TRIM(j.city)) = LOWER(TRIM(:city))) " +
