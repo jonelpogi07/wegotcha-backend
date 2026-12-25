@@ -1,7 +1,7 @@
 FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /app
 COPY . .
-RUN mvn -q package -DskipTests
+RUN mvn -q package -DskipTests || mvn -q -U -s .mvn/mirror-settings.xml package -DskipTests
 
 FROM eclipse-temurin:17-jre
 WORKDIR /app
