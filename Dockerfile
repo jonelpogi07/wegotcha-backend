@@ -5,9 +5,10 @@ RUN mvn -q package -DskipTests || mvn -q -U -s .mvn/mirror-settings.xml package 
 
 FROM eclipse-temurin:17-jre
 WORKDIR /app
-COPY --from=build /app/target/*.jar boot.jar
+COPY --from=build /app/target/*.jar /tmp/boot.jar
 # Unpacked, with its classes read ahead of time: starting then takes about a quarter of the processor work.
-RUN java -Djarmode=tools -jar boot.jar extract --destination . --application-filename app.jar && rm boot.jar
+# The tool reports some errors with a success code, so look for the file: a missing one must stop the build.
+RUN java -Djarmode=tools -jar /tmp/boot.jar extract --destination . --application-filename app.jar && test -f app.jar && rm /tmp/boot.jar
 # A practice start with made-up settings and no database. If it fails, the server still starts, only slower.
 RUN SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:1/none SPRING_DATASOURCE_USERNAME=x SPRING_DATASOURCE_PASSWORD=x \
     CLOUDINARY_URL=cloudinary://1:local@local \
