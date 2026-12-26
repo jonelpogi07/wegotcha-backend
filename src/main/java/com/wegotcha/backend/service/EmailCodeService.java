@@ -2,6 +2,7 @@ package com.wegotcha.backend.service;
 
 import com.wegotcha.backend.common.ManilaTime;
 import com.wegotcha.backend.domain.EmailCode;
+import com.wegotcha.backend.domain.Role;
 import com.wegotcha.backend.repository.EmailCodeRepository;
 import com.wegotcha.backend.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,7 +16,7 @@ import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Locale;
 
-/** Proves a new user owns their email before the account is made. */
+/** Proves someone owns an email, before an account is made or a forgotten password is replaced. */
 @Service
 public class EmailCodeService {
     static final int VALID_MINUTES = 15;
@@ -44,6 +45,21 @@ public class EmailCodeService {
     public void request(String rawEmail) {
         String email = key(rawEmail);
         if (users.existsByEmailIgnoreCase(email)) throw new ResponseStatusException(HttpStatus.CONFLICT, "This email already has an account. Log in instead.");
+        send(email);
+    }
+
+    /** Says nothing when there is no account to reset, so the caller always gives the same answer. */
+    public void requestReset(String rawEmail) {
+        String email = key(rawEmail);
+        if (users.findFirstByEmailIgnoreCase(email).filter(EmailCodeService::canReset).isPresent()) send(email);
+    }
+
+    /** An admin's password is changed only by the admin, inside the account. */
+    static boolean canReset(com.wegotcha.backend.domain.User u) {
+        return !Boolean.FALSE.equals(u.getEnabled()) && u.getRole() != Role.ADMIN;
+    }
+
+    private void send(String email) {
         LocalDateTime now = ManilaTime.now();
         boolean justSent = codes.findFirstByEmailOrderByIdDesc(email)
             .filter(c -> c.getCode() != null && c.getCreatedAt().isAfter(now.minusMinutes(1))).isPresent();
@@ -51,7 +67,7 @@ public class EmailCodeService {
         if (codes.countByEmailAndCreatedAtAfter(email, now.minusDays(1)) >= MAX_PER_EMAIL)
             throw tooMany("You asked for too many codes. Please try again tomorrow.");
         if (codes.countByCreatedAtAfter(now.minusDays(1)) >= dailyLimit)
-            throw tooMany("Too many people are signing up today. Please try again tomorrow.");
+            throw tooMany("We cannot send more codes today. Please try again tomorrow.");
         EmailCode saved = codes.save(EmailCode.builder().email(email).code(String.format("%06d", RANDOM.nextInt(1_000_000))).build());
         try {
             sender.sendCode(email, saved.getCode());

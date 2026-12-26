@@ -15,7 +15,7 @@ import java.security.SecureRandom;
 
 import static org.springframework.http.HttpStatus.*;
 
-/** Admin password resets and a signed-in user's own password change. Both sign every existing device out. */
+/** Password resets (by an admin or an emailed code) and a signed-in user's own change. All sign every existing device out. */
 @Service
 @RequiredArgsConstructor
 public class PasswordService {
@@ -27,6 +27,7 @@ public class PasswordService {
     private final PasswordEncoder encoder;
     private final LoginThrottle throttle;
     private final AdminAuditService audit;
+    private final EmailCodeService emailCodes;
 
     /** Returns the temporary password. It is never stored or logged in plain text, so it can be shown only once. */
     @Transactional
@@ -40,6 +41,16 @@ public class PasswordService {
         throttle.clear(u.getEmail());
         audit.record("RESET_PASSWORD", "USER", userId, "Temporary password issued");
         return temp.toString();
+    }
+
+    /** Not one transaction: a wrong code must stay counted even though this refuses. */
+    public User resetByCode(String email, String code, String next) {
+        emailCodes.consume(email, code);
+        User u = users.findFirstByEmailIgnoreCase(email.trim()).filter(EmailCodeService::canReset)
+            .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "This code has ended. Tap Send again for a new one."));
+        set(u, next);
+        throttle.clear(u.getEmail());
+        return u;
     }
 
     @Transactional

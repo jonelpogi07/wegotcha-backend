@@ -52,7 +52,7 @@ public class EmailSender {
     public void sendCode(String to, String code) {
         if (apiKey.isBlank() || from.isBlank()) {
             log.error("Email is not set up: BREVO_API_KEY or EMAIL_SENDER is missing");
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Sign-up is not available right now. Please try again later.");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "We cannot send emails right now. Please try again later.");
         }
         try {
             restClient.post().uri(url).header("api-key", apiKey).body(Map.of(

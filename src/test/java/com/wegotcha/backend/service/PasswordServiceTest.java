@@ -19,8 +19,9 @@ class PasswordServiceTest {
     private final UserRepository users = mock(UserRepository.class);
     private final AdminAuditService audit = mock(AdminAuditService.class);
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(4);
+    private final EmailCodeService codes = mock(EmailCodeService.class);
     private final LoginThrottle throttle = new LoginThrottle();
-    private final PasswordService service = new PasswordService(users, encoder, throttle, audit);
+    private final PasswordService service = new PasswordService(users, encoder, throttle, audit, codes);
     private final User user = User.builder().id(5L).email("a@example.test").role(Role.USER).enabled(true).tokenVersion(2).build();
 
     @BeforeEach
@@ -52,6 +53,34 @@ class PasswordServiceTest {
         user.setRole(Role.ADMIN);
         assertEquals(403, status(() -> service.resetByAdmin(5L)));
         assertTrue(encoder.matches("old-value-1", user.getPassword()));
+    }
+
+    @Test
+    void anEmailedCodeSetsANewPasswordAndSignsOldDevicesOut() {
+        when(users.findFirstByEmailIgnoreCase("A@example.test")).thenReturn(Optional.of(user));
+        for (int i = 0; i < 10; i++) throttle.recordFailure("a@example.test");
+
+        assertSame(user, service.resetByCode("A@example.test", "123456", "new-value-1"));
+
+        verify(codes).consume("A@example.test", "123456");
+        assertTrue(encoder.matches("new-value-1", user.getPassword()));
+        assertEquals(3, user.getTokenVersion());
+        assertDoesNotThrow(() -> throttle.checkAllowed("a@example.test"));
+    }
+
+    @Test
+    void aWrongCodeOrABlockedAccountChangesNothing() {
+        when(users.findFirstByEmailIgnoreCase("a@example.test")).thenReturn(Optional.of(user));
+        doThrow(new ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "x")).when(codes).consume("a@example.test", "000000");
+        assertEquals(400, status(() -> service.resetByCode("a@example.test", "000000", "new-value-1")));
+        user.setEnabled(false);
+        assertEquals(400, status(() -> service.resetByCode("a@example.test", "123456", "new-value-1")));
+        user.setEnabled(true);
+        user.setRole(Role.ADMIN);
+        assertEquals(400, status(() -> service.resetByCode("a@example.test", "123456", "new-value-1")));
+        assertEquals(400, status(() -> service.resetByCode("nobody@example.test", "123456", "new-value-1")));
+        assertTrue(encoder.matches("old-value-1", user.getPassword()));
+        assertEquals(2, user.getTokenVersion());
     }
 
     @Test

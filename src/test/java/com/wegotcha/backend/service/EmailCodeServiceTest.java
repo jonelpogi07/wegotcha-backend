@@ -66,6 +66,23 @@ class EmailCodeServiceTest {
     }
 
     @Test
+    void aForgottenPasswordCodeGoesOnlyToAnActiveNormalAccount() {
+        service.requestReset("nobody@example.com");
+        com.wegotcha.backend.domain.User u = com.wegotcha.backend.domain.User.builder().id(5L).email("Ana@example.com").build();
+        when(users.findFirstByEmailIgnoreCase("ana@example.com")).thenReturn(Optional.of(u));
+        u.setEnabled(false);
+        service.requestReset("ana@example.com");
+        u.setEnabled(true);
+        u.setRole(com.wegotcha.backend.domain.Role.ADMIN);
+        service.requestReset("ana@example.com");
+        verifyNoInteractions(sender);
+
+        u.setRole(com.wegotcha.backend.domain.Role.USER);
+        service.requestReset(" ANA@example.com ");
+        verify(sender).sendCode(eq("ana@example.com"), anyString());
+    }
+
+    @Test
     void limitsCodesPerEmailAndForTheWholeApp() {
         when(codes.countByEmailAndCreatedAtAfter(eq("ana@example.com"), any())).thenReturn(5L);
         assertEquals(429, status(() -> service.request("ana@example.com")));

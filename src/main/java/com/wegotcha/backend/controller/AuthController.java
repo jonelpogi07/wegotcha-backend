@@ -21,6 +21,7 @@ public class AuthController {
     private final JwtService jwtService;
     private final com.wegotcha.backend.common.LoginThrottle loginThrottle;
     private final com.wegotcha.backend.service.EmailCodeService emailCodes;
+    private final com.wegotcha.backend.service.PasswordService passwords;
 
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest req) {
@@ -74,9 +75,12 @@ public class AuthController {
 
     @PostMapping("/forgot-password")
     public void forgotPassword(@Valid @RequestBody ForgotPasswordRequest req) {
-        // No reset flow exists yet; 501 tells the client the truth instead of faking success.
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED,
-            "Password reset is not available yet. Contact support to reset your password.");
+        emailCodes.requestReset(req.getEmail());
+    }
+
+    @PostMapping("/reset-password")
+    public AuthResponse resetPassword(@Valid @RequestBody ResetPasswordRequest req) {
+        return build(passwords.resetByCode(req.email(), req.code(), req.password()));
     }
 
     private AuthResponse build(User u) {

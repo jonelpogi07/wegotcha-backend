@@ -31,7 +31,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         // Saving a number answers "already registered", so it must not be a way to test many numbers.
         boolean savePhone = "PUT".equals(req.getMethod()) && path.startsWith("/api/v1/phone-check");
         if (path.startsWith("/api/v1/auth/") || savePhone) {
-            boolean emailCode = path.startsWith("/api/v1/auth/email-code");
+            boolean emailCode = path.startsWith("/api/v1/auth/email-code") || path.startsWith("/api/v1/auth/forgot-password");
             int max = emailCode ? EMAIL_CODE_MAX : MAX;
             long window = emailCode ? EMAIL_CODE_WINDOW_MS : WINDOW_MS;
             long now = System.currentTimeMillis();
