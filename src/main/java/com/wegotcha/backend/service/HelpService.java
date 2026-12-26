@@ -36,7 +36,7 @@ public class HelpService {
         Map.entry("gigcoins", "what GigCoins are, cost of using the app, cash out or refund of GigCoins"),
         Map.entry("top-up", "adding or buying GigCoins, top-up not received yet"),
         Map.entry("service-fee", "service fee, system fee, 10 percent, commission"),
-        Map.entry("payment", "how to pay a store order, cash on delivery, COD, Payment First, GCash payment"),
+        Map.entry("payment", "how to pay for a gig, service, stay or store order, cash on delivery, COD, Payment First, GCash payment"),
         Map.entry("track-order", "where is my order, delivery status, order not here yet"),
         Map.entry("cancel", "cancel a gig, booking or order, refund of a paid order"),
         Map.entry("mobile-number", "why the app asks for a mobile number, changing the number"),
@@ -53,7 +53,27 @@ public class HelpService {
         Map.entry("disputes", "dispute, appeal, answer a report"),
         Map.entry("fingerprint", "fingerprint or face login"),
         Map.entry("delete-account", "delete or close my account"),
-        Map.entry("report-block", "report or block a person, scam, harassment")
+        Map.entry("report-block", "report or block a person, scam, harassment"),
+        Map.entry("order-store", "how to order, buy food or products from a store"),
+        Map.entry("delivery-fee", "delivery fee, rider fee, how far a store delivers"),
+        Map.entry("post-gig", "post a gig or job, find someone to do work"),
+        Map.entry("hire", "choose an applicant, hire, book or invite a gigster"),
+        Map.entry("apply-gig", "apply to a gig, application status, waiting for the client"),
+        Map.entry("book-service", "book a home service such as cleaning, repair, aircon or plumbing"),
+        Map.entry("book-stay", "book a room, hotel, resort or apartment, available dates"),
+        Map.entry("reviews", "rate or review a store, rider, gigster or stay, see my reviews"),
+        Map.entry("notifications", "notifications or alerts not working, turn alerts on or off"),
+        Map.entry("chat", "chat or message does not open, closed chat, inbox"),
+        Map.entry("edit-profile", "change name, photo, email or bio"),
+        Map.entry("home-location", "set or change home location, delivery address or map pin"),
+        Map.entry("support", "contact support, talk to an admin or a real person"),
+        Map.entry("wrong-order", "wrong, missing or damaged item in an order"),
+        Map.entry("not-paid", "client did not pay me, unpaid work"),
+        Map.entry("manage-store", "add products, edit, pause or close a store, manage my business"),
+        Map.entry("approval", "store, service, property or rider application still waiting for approval"),
+        Map.entry("edit-gig", "edit, change or remove a posted gig"),
+        Map.entry("who-can-use", "is the app free, minimum age, more than one account"),
+        Map.entry("app-settings", "log out, dark mode, theme, update the app, app is slow or looks wrong")
     );
     private static final String PROMPT = """
         You sort questions from users of wegotcha, a Philippine app for gigs, deliveries, stores, home services and stays.
