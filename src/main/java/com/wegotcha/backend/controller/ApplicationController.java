@@ -490,7 +490,7 @@ public class ApplicationController {
 
 @Transactional
     @PostMapping("/{id}/report-no-show")
-    public ApplicationDTO reportNoShow(@PathVariable Long id) {
+    public ApplicationDTO reportNoShow(@PathVariable Long id, @jakarta.validation.Valid @RequestBody(required = false) NoShowReportRequest req) {
         Application a = accessService.getApplicationForApplicant(id);
         User u = accessService.currentUser();
         if (a.getReportId() != null) {
@@ -505,7 +505,8 @@ public class ApplicationController {
             .targetUser(a.getJob().getPoster())
             .job(a.getJob())
             .application(a)
-            .reason(a.getJob().getArrivedAt() != null ? "Cancelled after arriving, reported by gigster" : "No-show reported by gigster")
+            .reason(com.wegotcha.backend.service.ReportService.noShowReason(a.getJob(), req, "gigster"))
+            .note(com.wegotcha.backend.service.ReportService.noShowNote(req))
             .status(ReportStatus.PENDING)
             .reportedAt(ManilaTime.now())
             .appealDeadline(ManilaTime.now().plusHours(24))

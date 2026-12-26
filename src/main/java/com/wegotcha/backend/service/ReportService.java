@@ -5,6 +5,7 @@ import com.wegotcha.backend.domain.*;
 import com.wegotcha.backend.dto.CreateChatReportRequest;
 import com.wegotcha.backend.dto.CreateTargetReportRequest;
 import com.wegotcha.backend.dto.CreateReportRequest;
+import com.wegotcha.backend.dto.NoShowReportRequest;
 import com.wegotcha.backend.dto.ReportDTO;
 import com.wegotcha.backend.repository.*;
 import lombok.RequiredArgsConstructor;
@@ -56,6 +57,15 @@ public class ReportService {
         if (job.getStatus() != JobStatus.IN_PROGRESS) {
             throw new ResponseStatusException(CONFLICT, "You can only report a no-show on a gig that is in progress");
         }
+    }
+
+    public static String noShowReason(JobPost job, NoShowReportRequest req, String by) {
+        if (job.getArrivedAt() != null) return "Cancelled after arriving, reported by " + by;
+        return (req != null && "CANCELLED".equals(req.kind()) ? "Cancelled, reported by " : "No-show reported by ") + by;
+    }
+
+    public static String noShowNote(NoShowReportRequest req) {
+        return req == null || req.note() == null || req.note().isBlank() ? null : ChatSnapshotBuilder.cleanText(req.note().trim());
     }
 
     @Transactional

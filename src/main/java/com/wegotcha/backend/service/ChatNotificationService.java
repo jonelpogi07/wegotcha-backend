@@ -89,7 +89,7 @@ public class ChatNotificationService {
         data.put("status", report.getStatus() != null ? report.getStatus().name() : "PENDING");
         data.put("appealDeadline", report.getAppealDeadline() != null ? report.getAppealDeadline().toString() : null);
         data.put("reason", report.getReason());
-        data.put("note", report.getNote());
+        // The note is for the admin only: the reported person reads this thread too.
 
         String body = "Report filed: " + (report.getReason() == null ? "No-show reported" : report.getReason())
             + ". The reported party has 24 hours to appeal.";

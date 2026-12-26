@@ -628,7 +628,7 @@ public class JobController {
 
 @Transactional
     @PostMapping("/{id}/report-no-show")
-    public JobPostDTO reportNoShow(@PathVariable Long id) {
+    public JobPostDTO reportNoShow(@PathVariable Long id, @Valid @RequestBody(required = false) NoShowReportRequest req) {
         JobPost j = jobRepo.findByIdForUpdate(id).orElseThrow();
         User u = currentUser.requireNonAdmin();
         // Check if user is the poster
@@ -653,7 +653,8 @@ public class JobController {
             .application(j.getAcceptedApplicationId() != null 
                 ? applicationRepo.findById(j.getAcceptedApplicationId()).orElse(null)
                 : null)
-            .reason(j.getArrivedAt() != null ? "Cancelled after arriving, reported by client" : "No-show reported by client")
+            .reason(com.wegotcha.backend.service.ReportService.noShowReason(j, req, "client"))
+            .note(com.wegotcha.backend.service.ReportService.noShowNote(req))
             .status(ReportStatus.PENDING)
             .reportedAt(ManilaTime.now())
             .appealDeadline(ManilaTime.now().plusHours(24))
