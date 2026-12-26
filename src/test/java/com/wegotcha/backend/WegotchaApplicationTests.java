@@ -189,19 +189,26 @@ class WegotchaApplicationTests {
 		var screening = jobPostRepository.save(gig(poster, s, com.wegotcha.backend.domain.JobTiming.URGENT, null));
 		applications.save(com.wegotcha.backend.domain.Application.builder().job(screening).applicant(person(s))
 			.status(com.wegotcha.backend.domain.ApplicationStatus.SCREENING).build());
+		var countered = jobPostRepository.save(gig(poster, s, com.wegotcha.backend.domain.JobTiming.URGENT, null));
+		applications.save(com.wegotcha.backend.domain.Application.builder().job(countered).applicant(person(s))
+			.status(com.wegotcha.backend.domain.ApplicationStatus.PENDING)
+			.offerStatus(com.wegotcha.backend.domain.OfferStatus.PENDING_APPLICANT).build());
 
 		var ids = jobPostRepository.findQuietOpenGigIds(ManilaTime.now().plusMinutes(1));
 
 		assertTrue(ids.contains(plain.getId()));
 		assertTrue(!ids.contains(direct.getId()));
 		assertTrue(!ids.contains(screening.getId()));
+		assertTrue(!ids.contains(countered.getId()), "the poster's price is waiting for the gigster");
 
 		// Screening someone answers "still need help?", so the gig is not closed the moment that person is turned down.
 		plain.setStillOpenAskedAt(ManilaTime.now().minusDays(3));
 		screening.setStillOpenAskedAt(ManilaTime.now().minusDays(3));
-		jobPostRepository.saveAll(List.of(plain, screening));
+		countered.setStillOpenAskedAt(ManilaTime.now().minusDays(3));
+		jobPostRepository.saveAll(List.of(plain, screening, countered));
 		jobPostRepository.clearAnsweredAsks(ManilaTime.now());
 		org.junit.jupiter.api.Assertions.assertNull(jobPostRepository.findById(screening.getId()).orElseThrow().getStillOpenAskedAt());
+		org.junit.jupiter.api.Assertions.assertNull(jobPostRepository.findById(countered.getId()).orElseThrow().getStillOpenAskedAt());
 		org.junit.jupiter.api.Assertions.assertNotNull(jobPostRepository.findById(plain.getId()).orElseThrow().getStillOpenAskedAt());
 	}
 

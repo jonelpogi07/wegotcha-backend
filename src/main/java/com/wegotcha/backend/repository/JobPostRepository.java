@@ -28,21 +28,25 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
 
     List<JobPost> findByStatusAndScheduledAtBefore(JobStatus status, LocalDateTime before);
 
-    /** Open public gigs that may need a "still need help?" or "no applicants yet" alert, or closing. Bookings and gigs with someone in screening or holding an offer are left alone. */
+    /** The poster is already dealing with someone: screening, an offer, or their price waiting for the gigster's reply. */
+    String POSTER_IS_BUSY = "EXISTS (SELECT 1 FROM Application a WHERE a.job = j AND (a.status IN (" +
+            "  com.wegotcha.backend.domain.ApplicationStatus.SCREENING, com.wegotcha.backend.domain.ApplicationStatus.OFFERED) " +
+            "  OR (a.status = com.wegotcha.backend.domain.ApplicationStatus.PENDING " +
+            "    AND a.offerStatus = com.wegotcha.backend.domain.OfferStatus.PENDING_APPLICANT)))";
+
+    /** Open public gigs that may need a "still need help?" or "no applicants yet" alert, or closing. Bookings and gigs where the poster is busy with someone are left alone. */
     @Query("SELECT j.id FROM JobPost j WHERE j.status = com.wegotcha.backend.domain.JobStatus.OPEN " +
             "AND (j.visibility IS NULL OR j.visibility = com.wegotcha.backend.domain.GigVisibility.PUBLIC) " +
             "AND (j.sourceType IS NULL OR j.sourceType = com.wegotcha.backend.domain.GigSourceType.STANDARD) " +
             "AND j.createdAt < :before " +
-            "AND NOT EXISTS (SELECT 1 FROM Application a WHERE a.job = j AND a.status IN (" +
-            "  com.wegotcha.backend.domain.ApplicationStatus.SCREENING, com.wegotcha.backend.domain.ApplicationStatus.OFFERED))")
+            "AND NOT " + POSTER_IS_BUSY)
     List<Long> findQuietOpenGigIds(@Param("before") LocalDateTime before);
 
-    /** Screening someone or sending an offer answers "still need help?", so that ask no longer counts down. */
+    /** Screening someone or sending an offer or a price answers "still need help?", so that ask no longer counts down. */
     @org.springframework.transaction.annotation.Transactional
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE JobPost j SET j.stillOpenAt = :now, j.stillOpenAskedAt = NULL WHERE j.stillOpenAskedAt IS NOT NULL " +
-            "AND EXISTS (SELECT 1 FROM Application a WHERE a.job = j AND a.status IN (" +
-            "  com.wegotcha.backend.domain.ApplicationStatus.SCREENING, com.wegotcha.backend.domain.ApplicationStatus.OFFERED))")
+            "AND " + POSTER_IS_BUSY)
     void clearAnsweredAsks(@Param("now") LocalDateTime now);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

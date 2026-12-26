@@ -369,13 +369,13 @@ public class ChatNotificationService {
     /** Asks the poster of a gig without a date if it is still needed. The time is in the key, so it can be asked again later. */
     public void postStillNeeded(JobPost job) {
         notifications.notify(job.getPoster(), null, NotificationType.GIG, "Still need help?",
-            "\"" + job.getTitle() + "\" is still open. Tap to keep it open. It closes in 24 hours if you do not answer.",
+            "\"" + job.getTitle() + "\" is still open. Open it and tap Yes to keep it open. It closes in 24 hours if you do not answer.",
             "/jobs/" + job.getId(), "still-needed:" + job.getId() + ":" + job.getStillOpenAskedAt());
     }
 
     public void postNoApplicants(JobPost job) {
         notifications.notify(job.getPoster(), null, NotificationType.GIG, "No applicants yet",
-            "Nobody has applied to \"" + job.getTitle() + "\" yet. Tap to raise the pay or invite gigsters.",
+            "Nobody has applied to \"" + job.getTitle() + "\" yet. Open it to raise the pay or invite gigsters.",
             "/jobs/" + job.getId(), "no-applicants:" + job.getId());
     }
 
