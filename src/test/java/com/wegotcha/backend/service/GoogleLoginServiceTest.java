@@ -68,6 +68,14 @@ class GoogleLoginServiceTest {
     }
 
     @Test
+    void aDoubleTapAsksToTryAgainInsteadOfFailing() {
+        when(users.save(any())).thenThrow(new org.springframework.dao.DataIntegrityViolationException("uk_users_google_sub"));
+        ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> service.login(signUp(null)));
+        assertEquals(409, e.getStatusCode().value());
+        assertEquals("This was already sent. Tap Continue with Google again.", e.getReason());
+    }
+
+    @Test
     void signingUpStillNeeds18TermsAndAName() {
         assertEquals(400, refused(() -> service.login(new GoogleLoginRequest("tok", "Ana", "Reyes", false, TERMS, null))));
         assertEquals(400, refused(() -> service.login(new GoogleLoginRequest("tok", "Ana", "Reyes", true, "old", null))));

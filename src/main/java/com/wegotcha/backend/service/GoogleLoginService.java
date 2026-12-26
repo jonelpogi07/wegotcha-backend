@@ -7,6 +7,7 @@ import com.wegotcha.backend.domain.User;
 import com.wegotcha.backend.dto.GoogleLoginRequest;
 import com.wegotcha.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -56,7 +57,11 @@ public class GoogleLoginService {
                 .gigCoins(0).build(); // free GigCoins come with the approved ID
         }
         u.setGoogleSub(g.sub());
-        return new Result(Status.SIGNED_IN, users.save(u), g);
+        try {
+            return new Result(Status.SIGNED_IN, users.save(u), g);
+        } catch (DataIntegrityViolationException e) { // two taps at once: the other one saved first
+            throw refuse(HttpStatus.CONFLICT, "This was already sent. Tap Continue with Google again.");
+        }
     }
 
     /** An admin account must not open just because someone got into the admin's Google account. */
