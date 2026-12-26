@@ -23,6 +23,27 @@ class QuietGigFlowTest {
     @Autowired JobPostRepository jobs;
     @Autowired UserRepository users;
     @Autowired NotificationRepository notifications;
+    @Autowired jakarta.persistence.EntityManager em;
+
+    @Test
+    void aNearbyAlertGrowsOnlyWhileUnreadAndRecent() {
+        User u = users.save(User.builder().email("near-" + UUID.randomUUID() + "@test.invalid").password("test")
+            .firstName("Near").lastName("By").role(Role.USER).build());
+        LocalDateTime now = ManilaTime.now();
+        assertEquals(0, notifications.growNearbyAlert(u.getId(), "Latest: x", now.minusHours(1)));
+        Notification row = notifications.saveAndFlush(Notification.builder().user(u).type("NEARBY_GIG").title("New gig near you")
+            .link("/jobs/1").createdAt(now.minusMinutes(30)).build());
+        assertEquals(1, notifications.growNearbyAlert(u.getId(), "Latest: a", now.minusHours(1)));
+        assertEquals(1, notifications.growNearbyAlert(u.getId(), "Latest: b", now.minusHours(1)));
+        em.refresh(row);
+        assertEquals("3 new gigs near you", row.getTitle());
+        assertEquals("Latest: b", row.getBody());
+        assertEquals("/explore?tab=gigs", row.getLink());
+        assertEquals(0, notifications.growNearbyAlert(u.getId(), "c", now.minusMinutes(10)), "too old");
+        row.setReadAt(now);
+        notifications.saveAndFlush(row);
+        assertEquals(0, notifications.growNearbyAlert(u.getId(), "c", now.minusHours(1)), "already read");
+    }
 
     @Test
     void asksThenClosesAndTellsThePoster() {

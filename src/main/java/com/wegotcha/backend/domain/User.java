@@ -65,6 +65,7 @@ public class User {
     @ElementCollection
     @CollectionTable(name = "user_available_days", joinColumns = @JoinColumn(name = "user_id"))
     @Column(name = "day")
+    @org.hibernate.annotations.BatchSize(size = 100)
     private List<String> availableDays;
 
     @Builder.Default

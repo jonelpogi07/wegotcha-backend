@@ -27,6 +27,8 @@ public class Notification {
     @Column(length = 200)
     private String eventKey;
     private LocalDateTime readAt;
+    /** How many gigs one nearby alert stands for; null means one. */
+    private Integer groupCount;
     @Builder.Default
     private LocalDateTime createdAt = ManilaTime.now();
 }

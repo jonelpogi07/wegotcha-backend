@@ -164,6 +164,21 @@ class WegotchaApplicationTests {
 	}
 
 	@Test
+	void theOpenListLeavesOutTheViewersOwnGigs() {
+		String s = UUID.randomUUID().toString();
+		User me = person(s), other = person(s);
+		var mine = jobPostRepository.save(gig(me, s + " mine", null, null));
+		var theirs = jobPostRepository.save(gig(other, s + " theirs", null, null));
+		java.util.function.Function<Long, org.springframework.data.domain.Page<com.wegotcha.backend.domain.JobPost>> feed = viewer ->
+			jobPostRepository.searchOpenJobs(s, null, "", "", null, null, null, null, ManilaTime.now(), viewer, null, false, PageRequest.of(0, 1));
+
+		org.junit.jupiter.api.Assertions.assertEquals(2, feed.apply(null).getTotalElements(), "logged out sees both");
+		org.junit.jupiter.api.Assertions.assertEquals(1, feed.apply(me.getId()).getTotalElements());
+		org.junit.jupiter.api.Assertions.assertEquals(theirs.getId(), feed.apply(me.getId()).getContent().get(0).getId());
+		org.junit.jupiter.api.Assertions.assertEquals(mine.getId(), feed.apply(other.getId()).getContent().get(0).getId());
+	}
+
+	@Test
 	void providersWithNothingToBookAreNotListed() {
 		String s = UUID.randomUUID().toString();
 		var empty = providers.save(provider(person(s), s + " empty"));

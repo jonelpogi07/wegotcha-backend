@@ -1,7 +1,9 @@
 package com.wegotcha.backend.service;
 
 import com.wegotcha.backend.domain.*;
+import com.wegotcha.backend.repository.GigsterServiceRepository;
 import com.wegotcha.backend.repository.JobPostRepository;
+import com.wegotcha.backend.repository.NotificationRepository;
 import com.wegotcha.backend.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,6 +25,8 @@ class NearbyGigNotifierTest {
     @Mock JobPostRepository jobs;
     @Mock UserRepository users;
     @Mock NotificationService notifications;
+    @Mock NotificationRepository rows;
+    @Mock GigsterServiceRepository services;
     @InjectMocks NearbyGigNotifier notifier;
 
     static final double LAT = 14.60, LNG = 121.00;
@@ -127,6 +131,101 @@ class NearbyGigNotifierTest {
         when(users.findInBox(anyDouble(), anyDouble(), anyDouble(), anyDouble()))
                 .thenReturn(List.of(User.builder().id(9L).build())); // no home pin in the box result
         assertTrue(notifier.nearbyCandidates(LAT, LNG, null, null).isEmpty());
+    }
+
+    private void near(User... people) {
+        when(users.findInBox(anyDouble(), anyDouble(), anyDouble(), anyDouble())).thenReturn(List.of(people));
+    }
+
+    private void listed(GigsterService... items) {
+        when(services.findByOwnerIdInAndIsActiveTrueOrderBySortOrderAscIdAsc(any())).thenReturn(List.of(items));
+    }
+
+    private static GigsterService can(User who, JobCategory skill) {
+        return GigsterService.builder().owner(who).skill(skill).build();
+    }
+
+    private void told(User u) {
+        verify(notifications).notify(eq(u), any(), any(), any(), any(), any(), any());
+    }
+
+    private void notTold(User u) {
+        verify(notifications, never()).notify(eq(u), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void peopleWhoListedSkillsHearOnlyAboutGigsThatFit() {
+        User cleaner = pinned(20L, LAT, LNG), tutor = pinned(21L, LAT, LNG), anything = pinned(22L, LAT, LNG), unknown = pinned(23L, LAT, LNG);
+        near(cleaner, tutor, anything, unknown);
+        listed(can(cleaner, JobCategory.CLEANING), can(tutor, JobCategory.TUTORING_LESSONS), can(anything, JobCategory.OTHER));
+        JobPost job = gig(20L);
+        job.setCategory(JobCategory.CLEANING);
+        post(job);
+        told(cleaner);
+        told(anything);
+        told(unknown);
+        notTold(tutor);
+    }
+
+    @Test
+    void anOtherGigFitsEveryone() {
+        User tutor = pinned(21L, LAT, LNG);
+        near(tutor);
+        listed(can(tutor, JobCategory.TUTORING_LESSONS));
+        JobPost job = gig(21L);
+        job.setCategory(JobCategory.OTHER);
+        post(job);
+        told(tutor);
+    }
+
+    @Test
+    void aDatedGigSkipsPeopleWhoDoNotWorkThatDay() {
+        User weekday = pinned(24L, LAT, LNG), weekend = pinned(25L, LAT, LNG), old = pinned(26L, LAT, LNG);
+        weekday.setAvailableDays(List.of("Mon", "Tue"));
+        weekend.setAvailableDays(List.of("Sat", "Sun"));
+        old.setAvailableDays(List.of("Lunes"));
+        near(weekday, weekend, old);
+        JobPost job = gig(22L);
+        job.setTiming(JobTiming.SCHEDULED);
+        job.setScheduledAt(java.time.LocalDateTime.of(2027, 1, 3, 9, 0)); // a Sunday
+        post(job);
+        told(weekend);
+        told(old);
+        notTold(weekday);
+    }
+
+    @Test
+    void aFlexibleGigReachesPeopleOnAnyWorkingDay() {
+        User u = pinned(27L, LAT, LNG);
+        u.setAvailableDays(List.of("Mon"));
+        near(u);
+        JobPost job = gig(23L);
+        job.setTiming(JobTiming.FLEXIBLE);
+        post(job);
+        told(u);
+    }
+
+    @Test
+    void peopleWhoseSkillFitsComeFirstUnderTheCap() {
+        List<User> crowd = new ArrayList<>();
+        for (long i = 100; i < 100 + NearbyGigNotifier.MAX_NOTIFIED_PER_GIG; i++) crowd.add(pinned(i, LAT, LNG));
+        User cleaner = pinned(999L, LAT, LNG);
+        crowd.add(cleaner);
+        near(crowd.toArray(User[]::new));
+        listed(can(cleaner, JobCategory.CLEANING));
+        JobPost job = gig(24L);
+        job.setCategory(JobCategory.CLEANING);
+        post(job);
+        told(cleaner);
+    }
+
+    @Test
+    void aRecentUnreadAlertGrowsInsteadOfASecondOne() {
+        User u = pinned(28L, LAT, LNG);
+        near(u);
+        when(rows.growNearbyAlert(eq(28L), any(), any())).thenReturn(1);
+        post(gig(25L));
+        verifyNoInteractions(notifications);
     }
 
     @Test

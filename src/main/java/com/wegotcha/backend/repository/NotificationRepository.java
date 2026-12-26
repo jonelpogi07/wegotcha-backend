@@ -34,6 +34,16 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
           AND n.eventKey = (SELECT m.eventKey FROM Notification m WHERE m.id = :id)""")
     int answerHelpRequest(@Param("id") Long id, @Param("at") LocalDateTime at);
 
+    /** Counts one more gig on the person's newest unread nearby alert made after {@code since}; 0 when there is none. */
+    @Modifying
+    @Query("""
+        UPDATE Notification n SET n.groupCount = COALESCE(n.groupCount, 1) + 1,
+          n.title = CONCAT(CAST(COALESCE(n.groupCount, 1) + 1 AS string), ' new gigs near you'),
+          n.body = :body, n.link = '/explore?tab=gigs'
+        WHERE n.readAt IS NULL AND n.id = (SELECT MAX(m.id) FROM Notification m
+          WHERE m.user.id = :userId AND m.type = 'NEARBY_GIG' AND m.readAt IS NULL AND m.createdAt > :since)""")
+    int growNearbyAlert(@Param("userId") Long userId, @Param("body") String body, @Param("since") LocalDateTime since);
+
     @Modifying
     @Query("UPDATE Notification n SET n.readAt = :at WHERE n.user.id = :userId AND n.readAt IS NULL")
     int markAllRead(@Param("userId") Long userId, @Param("at") LocalDateTime at);

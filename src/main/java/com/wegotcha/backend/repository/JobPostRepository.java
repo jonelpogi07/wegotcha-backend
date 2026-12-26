@@ -163,8 +163,10 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
             "AND (j.timing IS NULL OR j.timing <> com.wegotcha.backend.domain.JobTiming.SCHEDULED " +
             "  OR j.scheduledAt IS NULL OR j.scheduledAt >= :now) " +
             "AND (j.visibility IS NULL OR j.visibility = com.wegotcha.backend.domain.GigVisibility.PUBLIC " +
-            "  OR :isAdmin = true OR j.poster.id = :viewerId " +
+            "  OR :isAdmin = true " +
             "  OR (:providerId IS NOT NULL AND j.targetProviderId = :providerId)) " +
+            // The viewer's own gigs are in their own list.
+            "AND (:viewerId IS NULL OR j.poster.id <> :viewerId) " +
             // timing is saved as text, so sorting by the column itself would put FLEXIBLE first.
             "ORDER BY CASE j.timing WHEN com.wegotcha.backend.domain.JobTiming.URGENT THEN 0 " +
             "  WHEN com.wegotcha.backend.domain.JobTiming.SCHEDULED THEN 1 ELSE 2 END, j.createdAt DESC, j.id DESC")
