@@ -55,14 +55,23 @@ public class StayController {
                 .map(b -> StayMapper.toDto(b, user)).toList();
     }
 
-    /** One property's stays, for its owner or staff, soonest check-in first. */
+    /** One property's stays, for its owner or staff: open ones first by check-in, then finished ones, newest first. */
     @GetMapping("/property/{propertyId}")
     @Transactional(readOnly = true)
     public List<StayBookingDTO> forProperty(@PathVariable Long propertyId) {
         Property p = propertyRepo.findById(propertyId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         User owner = staff.actFor(currentUser.requireNonAdmin(), BusinessKind.PROPERTY, propertyId, p.getOwner(), false);
         if (owner == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not work at this property");
-        return bookingRepo.findByPropertyIdOrderByCheckInAsc(propertyId).stream().map(b -> StayMapper.toDto(b, owner)).toList();
+        List<StayBooking> open = new java.util.ArrayList<>(), done = new java.util.ArrayList<>();
+        for (StayBooking b : bookingRepo.findByPropertyIdOrderByCheckInAsc(propertyId)) {
+            (switch (b.getStatus()) {
+                case PENDING, AWAITING_PAYMENT, CONFIRMED, CHECKED_IN -> open;
+                default -> done;
+            }).add(b);
+        }
+        java.util.Collections.reverse(done);
+        open.addAll(done);
+        return open.stream().map(b -> StayMapper.toDto(b, owner)).toList();
     }
 
     @GetMapping("/{id}")

@@ -157,6 +157,38 @@ class StaffWorkTest {
     }
 
     @Test
+    void staffCannotEditWhatTheOwnerSells() {
+        hire(BusinessKind.MERCHANT, store.getId(), ana);
+        hire(BusinessKind.SERVICE, cleaner.getId(), ana);
+        hire(BusinessKind.PROPERTY, inn.getId(), ana);
+        StayBooking unpaid = stay(StayStatus.AWAITING_PAYMENT);
+        as(ana);
+        refused(() -> merchants.update(store.getId(), new UpdateMerchantRequest()));
+        refused(() -> merchants.addProduct(store.getId(), new MerchantProductRequest()));
+        refused(() -> merchants.updateProduct(store.getId(), 1L, new MerchantProductRequest()));
+        refused(() -> properties.update(inn.getId(), new UpdatePropertyRequest()));
+        refused(() -> properties.addRoom(inn.getId(), new RoomTypeRequest()));
+        refused(() -> properties.updateRoom(inn.getId(), room.getId(), new RoomTypeRequest()));
+        refused(() -> providers.update(cleaner.getId(), new UpdateServiceProviderRequest()));
+        refused(() -> providers.addPackage(cleaner.getId(), new ServicePackageRequest()));
+        refused(() -> providers.updatePackage(cleaner.getId(), 1L, new ServicePackageRequest()));
+        refused(() -> providers.setActive(cleaner.getId(), 1L, Map.of("isActive", false)));
+        refused(() -> stays.cancel(unpaid.getId(), null));
+    }
+
+    @Test
+    void innStaffSeeOpenStaysFirst() {
+        hire(BusinessKind.PROPERTY, inn.getId(), ana);
+        StayBooking old = stay(StayStatus.COMPLETED), newer = stay(StayStatus.COMPLETED), late = stay(StayStatus.CONFIRMED), soon = stay(StayStatus.PENDING);
+        int[] days = {-9, -5, 7, 3};
+        List<StayBooking> all = List.of(old, newer, late, soon);
+        for (int i = 0; i < 4; i++) { all.get(i).setCheckIn(ManilaTime.today().plusDays(days[i])); all.get(i).setCheckOut(ManilaTime.today().plusDays(days[i] + 1)); }
+        em.flush();
+        as(ana);
+        assertEquals(List.of(soon.getId(), late.getId(), newer.getId(), old.getId()), stays.forProperty(inn.getId()).stream().map(StayBookingDTO::getId).toList());
+    }
+
+    @Test
     void innStaffAnswerRequestsAndBlockDatesButDoNotTouchPrices() {
         hire(BusinessKind.PROPERTY, inn.getId(), ana);
         StayBooking a = stay(StayStatus.PENDING), priced = stay(StayStatus.PENDING);
