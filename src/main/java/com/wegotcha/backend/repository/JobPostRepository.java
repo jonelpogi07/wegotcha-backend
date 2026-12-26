@@ -20,6 +20,11 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
     List<JobPost> findByPosterIdAndStatus(Long posterId, JobStatus status);
 
     /** Open gigs whose scheduled time has passed; ExpiredGigService closes these. */
+    /** Hired work that starts in this window and where nobody has arrived yet. */
+    @Query("SELECT j FROM JobPost j WHERE j.status = com.wegotcha.backend.domain.JobStatus.IN_PROGRESS AND j.acceptedApplicationId IS NOT NULL " +
+            "AND j.arrivedAt IS NULL AND j.scheduledAt >= :from AND j.scheduledAt < :to")
+    List<JobPost> findStarting(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
     List<JobPost> findByStatusAndScheduledAtBefore(JobStatus status, LocalDateTime before);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -49,6 +49,9 @@ public interface StayBookingRepository extends JpaRepository<StayBooking, Long> 
                                   @Param("checkIn") LocalDate checkIn,
                                   @Param("checkOut") LocalDate checkOut);
 
+    @Query("SELECT b FROM StayBooking b WHERE b.status = com.wegotcha.backend.domain.StayStatus.CONFIRMED AND b.checkIn = :day")
+    List<StayBooking> findArriving(@Param("day") LocalDate day);
+
     boolean existsByPropertyId(Long propertyId);
 
     /** {total price, property fee percent} of the owner's stays that will still be charged on completion. */
