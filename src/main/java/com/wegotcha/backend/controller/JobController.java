@@ -348,7 +348,7 @@ public class JobController {
         JobPost job = JobPost.builder()
             .title(truncateTitle(gigsterName + ": " + serviceNames))
             .description("Direct booking with " + gigsterName + ".")
-            .category(inferCategory(gigster))
+            .category(categoryOf(req.getServiceIds().stream().map(servicesById::get)))
             .compensationType(CompensationType.FIXED)
             .amount(serviceFee)
             .paymentMethods(req.getPaymentMethods())
@@ -394,9 +394,8 @@ public class JobController {
         return dto;
     }
 
-    private JobCategory inferCategory(User gigster) {
-        return gigsterServiceRepo.findByOwnerIdOrderBySortOrderAscIdAsc(gigster.getId()).stream()
-            .map(GigsterService::getSkill)
+    static JobCategory categoryOf(java.util.stream.Stream<GigsterService> booked) {
+        return booked.map(GigsterService::getSkill)
             .filter(Objects::nonNull)
             .findFirst()
             .orElse(JobCategory.OTHER);

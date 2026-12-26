@@ -468,7 +468,8 @@ class JobControllerTest {
             () -> controller.createFromGigster(booking(5L)));
         assertEquals(409, error.getStatusCode().value());
         assertEquals("You already have an open booking for this service with Ron Cruz", error.getReason());
-        controller.createFromGigster(booking(6L));
+        // The kind of gig follows the service that was booked, not the first one the gigster listed.
+        assertEquals(JobCategory.HOME_REPAIR, controller.createFromGigster(booking(6L)).getCategory());
         verify(jobRepository, times(1)).save(any());
         // The gigster row is locked before the duplicate check, so a second tap waits for the first booking.
         InOrder order = inOrder(userRepository, jobRepository);
@@ -1488,11 +1489,8 @@ class JobControllerTest {
     }
 
     @Test
-    void inferCategoryFallsBackToOther() throws Exception {
-        JobController c = controller(mock(JobPostRepository.class), mock(ServiceProviderRepository.class), mock(CurrentUser.class));
-        java.lang.reflect.Method m = JobController.class.getDeclaredMethod("inferCategory", User.class);
-        m.setAccessible(true);
-        assertEquals(JobCategory.OTHER, m.invoke(c, User.builder().id(1L).build()));
+    void bookingAServiceWithNoSkillIsOther() {
+        assertEquals(JobCategory.OTHER, JobController.categoryOf(java.util.stream.Stream.of(GigsterService.builder().id(1L).build())));
     }
 
     @Test
