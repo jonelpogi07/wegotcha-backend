@@ -53,6 +53,7 @@ public class AccountDeletionService {
     private final IdCheckService idChecks;
     private final BusinessStaffService staff;
     private final FavoriteRepository favoriteRepo;
+    private final GoogleTokens googleTokens;
 
     @Transactional
     public void delete(User u, String password, boolean forfeitGigCoins) {
@@ -60,6 +61,19 @@ public class AccountDeletionService {
         if (password == null || !passwordEncoder.matches(password, u.getPassword())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Password is incorrect");
         }
+        erase(u, forfeitGigCoins);
+    }
+
+    /** For someone who joined with Google and has no password: they log in with Google again, just now. */
+    @Transactional
+    public void deleteWithGoogle(User u, String idToken, boolean forfeitGigCoins) {
+        if (!googleTokens.verifyFresh(idToken).sub().equals(u.getGoogleSub())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Choose the Google account you use for wegotcha.");
+        }
+        erase(u, forfeitGigCoins);
+    }
+
+    private void erase(User u, boolean forfeitGigCoins) {
         int coins = u.getGigCoins() == null ? 0 : u.getGigCoins();
         if (coins > 0 && !forfeitGigCoins) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -96,6 +110,7 @@ public class AccountDeletionService {
         // Each user gets its own placeholder address so the unique email column never collides.
         u.setEmail("deleted-" + userId + "@deleted.invalid");
         u.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
+        u.setGoogleSub(null);
         u.setFirstName(DELETED_DISPLAY_FIRST);
         u.setLastName(DELETED_DISPLAY_LAST);
         u.setPhone(null);

@@ -54,6 +54,9 @@ public class EmailCodeService {
         if (users.findFirstByEmailIgnoreCase(email).filter(EmailCodeService::canReset).isPresent()) send(email);
     }
 
+    /** Google already showed that this person signed in with the address, so it may have an account or not. */
+    void sendForGoogle(String rawEmail) { send(key(rawEmail)); }
+
     /** An admin's password is changed only by the admin, inside the account. */
     static boolean canReset(com.wegotcha.backend.domain.User u) {
         return !Boolean.FALSE.equals(u.getEnabled()) && u.getRole() != Role.ADMIN;

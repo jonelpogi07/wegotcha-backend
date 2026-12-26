@@ -19,6 +19,13 @@ public class User {
     private String email;
     @Column(nullable = false)
     private String password;
+    /** False for someone who joined with Google and never chose a password. */
+    @Column(nullable = false)
+    @Builder.Default
+    private Boolean hasPassword = true;
+    /** Google's own id for this person; it stays the same when their email changes. */
+    @Column(unique = true)
+    private String googleSub;
     private String firstName;
     private String lastName;
     @Column(unique = true)

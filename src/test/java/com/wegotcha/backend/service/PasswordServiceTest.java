@@ -38,8 +38,11 @@ class PasswordServiceTest {
     void adminResetGivesAWorkingTemporaryPasswordAndSignsOldDevicesOut() {
         for (int i = 0; i < 10; i++) throttle.recordFailure("a@example.test");
 
+        user.setHasPassword(false); // joined with Google
+
         String temp = service.resetByAdmin(5L);
 
+        assertTrue(user.getHasPassword());
         assertTrue(temp.length() >= 10);
         assertTrue(encoder.matches(temp, user.getPassword()));
         assertEquals(3, user.getTokenVersion());

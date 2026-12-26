@@ -32,9 +32,10 @@ class AccountDeletionServiceTest {
     private final PropertyRepository properties = mock(PropertyRepository.class);
     private final GigsterServiceRepository gigsterServices = mock(GigsterServiceRepository.class);
     private final IdCheckService idChecks = mock(IdCheckService.class);
+    private final GoogleTokens google = mock(GoogleTokens.class);
     private final AccountDeletionService service = new AccountDeletionService(users, jobs, applications, orders,
         stays, reports, appeals, pushes, deviceTokens, mutes, encoder, audit, ledger, merchants, providers,
-        properties, gigsterServices, idChecks, com.wegotcha.backend.support.TestStaff.none(), mock(FavoriteRepository.class));
+        properties, gigsterServices, idChecks, com.wegotcha.backend.support.TestStaff.none(), mock(FavoriteRepository.class), google);
 
     private User user(Long id) {
         return User.builder().id(id).email("u" + id + "@example.com").password("hash")
@@ -50,6 +51,30 @@ class AccountDeletionServiceTest {
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
             () -> service.delete(user(1L), "bad", false));
         assertEquals(HttpStatus.FORBIDDEN, e.getStatusCode());
+        verify(users, never()).save(any());
+    }
+
+    private static GoogleTokens.Account googleAccount(String sub) { return new GoogleTokens.Account(sub, "u1@example.com", "", "", true); }
+
+    @Test
+    void aGoogleOnlyPersonDeletesWithAFreshGoogleLoginAndCanJoinAgain() {
+        User u = user(1L);
+        u.setGoogleSub("g-1");
+        u.setHasPassword(false);
+        when(google.verifyFresh("tok")).thenReturn(googleAccount("g-1"));
+        service.deleteWithGoogle(u, "tok", false);
+        assertEquals(false, u.getEnabled());
+        assertEquals(null, u.getGoogleSub());
+    }
+
+    @Test
+    void anotherGoogleAccountCannotDeleteThisOne() {
+        User u = user(1L);
+        u.setGoogleSub("g-1");
+        when(google.verifyFresh("tok")).thenReturn(googleAccount("g-2"));
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class, () -> service.deleteWithGoogle(u, "tok", false)).getStatusCode());
+        u.setGoogleSub(null);
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class, () -> service.deleteWithGoogle(u, "tok", false)).getStatusCode());
         verify(users, never()).save(any());
     }
 

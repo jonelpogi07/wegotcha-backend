@@ -139,6 +139,10 @@ public class UserController {
     @DeleteMapping("/me")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteMyAccount(@RequestBody DeleteAccountRequest req) {
+        if (req != null && req.getGoogleIdToken() != null) {
+            accountDeletionService.deleteWithGoogle(currentUser.get(), req.getGoogleIdToken(), req.isForfeitGigCoins());
+            return;
+        }
         accountDeletionService.delete(currentUser.get(), req != null ? req.getPassword() : null,
             req != null && req.isForfeitGigCoins());
     }

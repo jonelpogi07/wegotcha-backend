@@ -103,7 +103,7 @@ class AuthControllerTest {
         JwtService jwt = mock(JwtService.class);
         when(jwt.issue(any())).thenReturn("token");
         when(jwt.getExpiryMs()).thenReturn(1000L);
-        return new AuthController(users, encoder, jwt, new com.wegotcha.backend.common.LoginThrottle(), emailCodes, mock(com.wegotcha.backend.service.PasswordService.class));
+        return new AuthController(users, encoder, jwt, new com.wegotcha.backend.common.LoginThrottle(), emailCodes, mock(com.wegotcha.backend.service.PasswordService.class), mock(com.wegotcha.backend.service.GoogleLoginService.class));
     }
 
     private static RegisterRequest registerRequest() {
@@ -142,7 +142,7 @@ class AuthControllerTest {
         UserRepository users = mock(UserRepository.class);
         com.wegotcha.backend.service.EmailCodeService codes = mock(com.wegotcha.backend.service.EmailCodeService.class);
         AuthController controller = new AuthController(users, mock(PasswordEncoder.class), mock(JwtService.class),
-            new com.wegotcha.backend.common.LoginThrottle(), codes, mock(com.wegotcha.backend.service.PasswordService.class));
+            new com.wegotcha.backend.common.LoginThrottle(), codes, mock(com.wegotcha.backend.service.PasswordService.class), mock(com.wegotcha.backend.service.GoogleLoginService.class));
         org.mockito.Mockito.doThrow(new ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "wrong"))
             .when(codes).consume("new@example.com", "123456");
         assertThrows(ResponseStatusException.class, () -> controller.register(registerRequest()));

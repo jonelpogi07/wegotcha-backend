@@ -22,6 +22,7 @@ public class AuthController {
     private final com.wegotcha.backend.common.LoginThrottle loginThrottle;
     private final com.wegotcha.backend.service.EmailCodeService emailCodes;
     private final com.wegotcha.backend.service.PasswordService passwords;
+    private final com.wegotcha.backend.service.GoogleLoginService google;
 
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest req) {
@@ -51,11 +52,7 @@ public class AuthController {
         // Older apps still send it here; newer ones ask at the first order.
         String phone = com.wegotcha.backend.service.PhoneCheckService.normalize(req.getPhone());
         if (phone != null && userRepository.existsByPhone(phone)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Phone number is already registered");
-        if (!com.wegotcha.backend.common.LegalConstants.CURRENT_LEGAL_VERSION.equals(req.getAcceptedTermsVersion())
-                && !com.wegotcha.backend.common.LegalConstants.PREVIOUS_LEGAL_VERSION.equals(req.getAcceptedTermsVersion())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "You must accept the current Terms and Privacy Policy");
-        }
+        com.wegotcha.backend.common.LegalConstants.requireAccepted(req.getAcceptedTermsVersion());
         if (req.getBirthDate() == null && !Boolean.TRUE.equals(req.getAdult())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Confirm that you are 18 or older.");
         }
@@ -71,6 +68,13 @@ public class AuthController {
             .gigCoins(0).build(); // free GigCoins come with the approved ID
         userRepository.save(u);
         return build(u);
+    }
+
+    @PostMapping("/google")
+    public GoogleLoginResponse google(@Valid @RequestBody GoogleLoginRequest req) {
+        var r = google.login(req);
+        return new GoogleLoginResponse(r.status(), r.user() == null ? null : build(r.user()),
+            r.google().email(), r.google().firstName(), r.google().lastName());
     }
 
     @PostMapping("/forgot-password")

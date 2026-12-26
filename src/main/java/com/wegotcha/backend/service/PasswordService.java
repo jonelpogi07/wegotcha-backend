@@ -67,6 +67,7 @@ public class PasswordService {
 
     private void set(User u, String password) {
         u.setPassword(encoder.encode(password));
+        u.setHasPassword(true);
         u.setPasswordChangedAt(ManilaTime.now());
         u.setTokenVersion((u.getTokenVersion() == null ? 0 : u.getTokenVersion()) + 1);
         users.save(u);

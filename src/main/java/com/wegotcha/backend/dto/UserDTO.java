@@ -34,6 +34,8 @@ public class UserDTO {
     private Boolean phoneVerified;
     /** True or false only; the ID itself is never sent. */
     private Boolean idVerified;
+    /** False when they joined with Google and have not set a password. */
+    private Boolean hasPassword;
     /** Legal version the user accepted; the client compares it with LEGAL_VERSION. */
     private String acceptedTermsVersion;
     // Only populated on /users/me responses; never on public profiles.
