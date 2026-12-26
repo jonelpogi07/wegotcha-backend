@@ -22,6 +22,7 @@ public class AccountExportService {
     private final ReviewRepository reviewRepo;
     private final GigCoinTransactionRepository ledgerRepo;
     private final ChatMessageRepository chatRepo;
+    private final FavoriteRepository favoriteRepo;
 
     @Transactional(readOnly = true)
     public Map<String, Object> export(User u) {
@@ -98,6 +99,9 @@ public class AccountExportService {
             row.put("createdAt", m.getCreatedAt());
             return row;
         }).toList());
+
+        out.put("savedPlaces", favoriteRepo.findByUserIdOrderByIdDesc(u.getId()).stream()
+            .map(f -> Map.of("kind", f.getKind(), "id", f.getBusinessId(), "savedAt", f.getCreatedAt())).toList());
 
         return out;
     }

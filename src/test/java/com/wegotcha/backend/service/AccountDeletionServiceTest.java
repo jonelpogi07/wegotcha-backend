@@ -34,7 +34,7 @@ class AccountDeletionServiceTest {
     private final IdCheckService idChecks = mock(IdCheckService.class);
     private final AccountDeletionService service = new AccountDeletionService(users, jobs, applications, orders,
         stays, reports, appeals, pushes, deviceTokens, mutes, encoder, audit, ledger, merchants, providers,
-        properties, gigsterServices, idChecks, com.wegotcha.backend.support.TestStaff.none());
+        properties, gigsterServices, idChecks, com.wegotcha.backend.support.TestStaff.none(), mock(FavoriteRepository.class));
 
     private User user(Long id) {
         return User.builder().id(id).email("u" + id + "@example.com").password("hash")

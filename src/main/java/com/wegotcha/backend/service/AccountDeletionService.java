@@ -52,6 +52,7 @@ public class AccountDeletionService {
     private final GigsterServiceRepository gigsterServiceRepo;
     private final IdCheckService idChecks;
     private final BusinessStaffService staff;
+    private final FavoriteRepository favoriteRepo;
 
     @Transactional
     public void delete(User u, String password, boolean forfeitGigCoins) {
@@ -123,6 +124,7 @@ public class AccountDeletionService {
         }
         deviceTokenRepo.deleteByUserId(userId);
         notificationMuteRepo.deleteByUserId(userId);
+        favoriteRepo.deleteByUserId(userId);
         adminAuditService.record("DELETE_ACCOUNT", "USER", userId, "account anonymized and disabled by the owner");
     }
 
