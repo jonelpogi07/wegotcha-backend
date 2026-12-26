@@ -712,6 +712,32 @@ class JobControllerTest {
     }
 
     @Test
+    void gigWithNoFixedPlaceDoesNotTakeTheHomePin() {
+        User poster = User.builder().id(21L).phone("09170000021").homeLat(15.27).homeLng(120.56).build();
+        CreateJobPostRequest r = gigRequest(null, null);
+        r.setNoVenue(true);
+        JobPostRepository jobs = mock(JobPostRepository.class);
+        rulesController(poster, jobs).create(r);
+        ArgumentCaptor<JobPost> saved = ArgumentCaptor.forClass(JobPost.class);
+        verify(jobs).save(saved.capture());
+        assertNull(saved.getValue().getLocationLat());
+        assertNull(saved.getValue().getLocationLng());
+    }
+
+    @Test
+    void landmarkOfAPublicGigIsOnlyForThoseWhoSeeThePin() {
+        JobController controller = controller(mock(JobPostRepository.class), mock(ServiceProviderRepository.class), mock(CurrentUser.class));
+        User poster = User.builder().id(21L).phone("09170000021").firstName("Jonel").lastName("Ramos").build();
+        JobPost gig = JobPost.builder().id(9L).title("Linis").poster(poster).landmark("Green gate")
+            .barangay("Anupul").city("Bamban").status(JobStatus.OPEN).build();
+        assertEquals("", controller.toDto(gig, null).getLandmark(), "guest");
+        assertEquals("", controller.toDto(gig, User.builder().id(40L).build()).getLandmark(), "someone browsing");
+        assertEquals("Green gate", controller.toDto(gig, poster).getLandmark(), "poster");
+        gig.setVisibility(com.wegotcha.backend.domain.GigVisibility.DIRECT);
+        assertEquals("Green gate", controller.toDto(gig, User.builder().id(40L).build()).getLandmark(), "direct booking");
+    }
+
+    @Test
     void scheduledGigNeedsDate() {
         CreateJobPostRequest r = gigRequest(null, null);
         r.setTiming(JobTiming.SCHEDULED);

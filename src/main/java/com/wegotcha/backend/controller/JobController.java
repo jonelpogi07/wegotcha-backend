@@ -174,7 +174,7 @@ public class JobController {
         requireValidPayAndSchedule(req.getAmount(), req.getTiming(), req.getScheduledAt());
         validateImages(req.getImages());
         log.info("Creating gig with {} image(s)", req.getImages() != null ? req.getImages().size() : 0);
-        PinDTO venue = resolveVenuePin(req.getLocationLat(), req.getLocationLng(), u);
+        PinDTO venue = Boolean.TRUE.equals(req.getNoVenue()) ? null : resolveVenuePin(req.getLocationLat(), req.getLocationLng(), u);
 
         JobPost j = JobPost.builder()
             .title(req.getTitle()).description(req.getDescription()).category(req.getCategory())
@@ -866,10 +866,13 @@ public class JobController {
             reportedByMe = reportRepo.existsByIdAndReporterId(j.getReportId(), viewer.getId());
         }
         
-        boolean seesVenue = j.getLocationLat() != null && canSeeVenue(j, viewer);
+        boolean seesPlace = canSeeVenue(j, viewer);
+        boolean seesVenue = j.getLocationLat() != null && seesPlace;
+        // Apps fill the landmark in from last time, so a public gig must not show it to everyone.
+        boolean seesLandmark = seesPlace || j.getVisibility() == GigVisibility.DIRECT;
         return JobPostDTO.builder().id(j.getId()).title(j.getTitle()).description(j.getDescription())
             .category(j.getCategory()).compensationType(j.getCompensationType()).amount(j.getAmount())
-            .paymentMethods(j.getPaymentMethods()).barangay(j.getBarangay()).city(j.getCity()).landmark(j.getLandmark())
+            .paymentMethods(j.getPaymentMethods()).barangay(j.getBarangay()).city(j.getCity()).landmark(seesLandmark ? j.getLandmark() : "")
             .timing(j.getTiming())
             .scheduledAt(j.getScheduledAt()).estimatedDuration(j.getEstimatedDuration()).status(j.getStatus())
             .poster(poster).applicantCount((int) applicationRepo.countByJobIdAndStatusNotIn(j.getId(), java.util.List.of(ApplicationStatus.CANCELLED, ApplicationStatus.REJECTED))).acceptedApplicationId(j.getAcceptedApplicationId())

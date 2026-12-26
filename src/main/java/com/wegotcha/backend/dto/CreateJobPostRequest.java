@@ -41,6 +41,8 @@ public class CreateJobPostRequest {
     /** Venue pin: optional. Blank for a remote or flexible gig; defaults to the poster's home pin. */
     private Double locationLat;
     private Double locationLng;
+    /** True saves no venue ("No fixed place") instead of falling back to the home pin. */
+    private Boolean noVenue;
 
     @NotNull
     private JobTiming timing;
