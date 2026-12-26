@@ -42,6 +42,8 @@ public class SettingsController {
             .riderStaleHours(s.getRiderStaleHours())
             .ridersEnabled(Boolean.TRUE.equals(s.getRidersEnabled()))
             .gigsterBookingFee(s.getGigsterBookingFee())
+            .inviteInviterCoins(s.getInviteInviterCoins())
+            .inviteFriendCoins(s.getInviteFriendCoins())
             .gcashQrUrl(s.getGcashQrUrl())
             .displayQrUrl(s.getDisplayQrUrl())
             .gcashAccountName(s.getGcashAccountName())

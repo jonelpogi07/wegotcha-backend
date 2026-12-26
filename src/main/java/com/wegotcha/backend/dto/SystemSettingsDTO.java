@@ -32,6 +32,8 @@ public class SystemSettingsDTO {
     int riderStaleHours;
     boolean ridersEnabled;
     int gigsterBookingFee;
+    int inviteInviterCoins;
+    int inviteFriendCoins;
     String gcashQrUrl;
     String displayQrUrl;
     String gcashAccountName;

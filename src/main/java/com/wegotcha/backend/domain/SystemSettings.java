@@ -89,6 +89,14 @@ public class SystemSettings {
     @Builder.Default
     private Boolean ridersEnabled = true;
 
+    /** GigCoins for a finished invite. Both 0 means invites are off. */
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    @Builder.Default
+    private Integer inviteInviterCoins = 0;
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    @Builder.Default
+    private Integer inviteFriendCoins = 0;
+
     @Column(length = 1000)
     private String gcashQrUrl;
     @Column(length = 1000)

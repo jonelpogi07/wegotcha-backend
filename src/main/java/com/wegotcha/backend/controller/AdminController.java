@@ -110,6 +110,8 @@ public class AdminController {
             if (request.getRiderStaleHours() != null) settings.setRiderStaleHours(request.getRiderStaleHours());
             if (request.getRidersEnabled() != null) settings.setRidersEnabled(request.getRidersEnabled());
             if (request.getGigsterBookingFee() != null) settings.setGigsterBookingFee(request.getGigsterBookingFee());
+            if (request.getInviteInviterCoins() != null) settings.setInviteInviterCoins(request.getInviteInviterCoins());
+            if (request.getInviteFriendCoins() != null) settings.setInviteFriendCoins(request.getInviteFriendCoins());
             if (request.getGcashQrUrl() != null) settings.setGcashQrUrl(request.getGcashQrUrl());
             if (request.getDisplayQrUrl() != null) settings.setDisplayQrUrl(request.getDisplayQrUrl());
             if (request.getGcashAccountName() != null) settings.setGcashAccountName(request.getGcashAccountName());
@@ -353,6 +355,8 @@ public class AdminController {
             .riderStaleHours(settings.getRiderStaleHours())
             .ridersEnabled(Boolean.TRUE.equals(settings.getRidersEnabled()))
             .gigsterBookingFee(settings.getGigsterBookingFee())
+            .inviteInviterCoins(settings.getInviteInviterCoins())
+            .inviteFriendCoins(settings.getInviteFriendCoins())
             .gcashQrUrl(settings.getGcashQrUrl())
             .displayQrUrl(settings.getDisplayQrUrl())
             .gcashAccountName(settings.getGcashAccountName())
