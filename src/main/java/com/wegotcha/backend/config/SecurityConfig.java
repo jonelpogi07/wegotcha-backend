@@ -40,6 +40,7 @@ public class SecurityConfig {
 .requestMatchers(HttpMethod.GET, "/api/v1/jobs/**").permitAll()
 .requestMatchers(HttpMethod.GET, "/api/v1/merchants/**", "/api/v1/service-providers/**", "/api/v1/properties/**").permitAll()
 .requestMatchers(HttpMethod.POST, "/api/v1/jobs/search-nearby-gigsters").permitAll()
+.requestMatchers(HttpMethod.POST, "/api/v1/crash-reports").permitAll()
 .anyRequest().authenticated())
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();

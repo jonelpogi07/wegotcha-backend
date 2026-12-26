@@ -63,6 +63,7 @@ public class AdminOverviewDTO {
     private Long pendingTopups;
     private Long openHelpRequests;
     private Long pendingRiders;
+    private Long crashReports;
 
     // Geography
     private List<BarangayStatsDTO> topBarangays;

@@ -30,7 +30,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String path = req.getRequestURI();
         // Saving a number answers "already registered", so it must not be a way to test many numbers.
         boolean savePhone = "PUT".equals(req.getMethod()) && path.startsWith("/api/v1/phone-check");
-        if (path.startsWith("/api/v1/auth/") || savePhone) {
+        // Its own bucket, so a phone that keeps crashing can still log in.
+        boolean crash = "POST".equals(req.getMethod()) && path.startsWith("/api/v1/crash-reports");
+        if (path.startsWith("/api/v1/auth/") || savePhone || crash) {
             boolean emailCode = path.startsWith("/api/v1/auth/email-code") || path.startsWith("/api/v1/auth/forgot-password");
             int max = emailCode ? EMAIL_CODE_MAX : MAX;
             long window = emailCode ? EMAIL_CODE_WINDOW_MS : WINDOW_MS;
@@ -38,7 +40,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             if (buckets.size() > MAX_BUCKETS) {
                 buckets.entrySet().removeIf(e -> now - e.getValue()[0] > e.getValue()[2]);
             }
-            String key = (emailCode ? "email-code|" : "") + clientKey(req);
+            String key = (emailCode ? "email-code|" : crash ? "crash|" : "") + clientKey(req);
             long[] b = buckets.computeIfAbsent(key, k -> new long[]{now, 0, window});
             synchronized (b) {
                 if (now - b[0] > window) { b[0] = now; b[1] = 0; }
