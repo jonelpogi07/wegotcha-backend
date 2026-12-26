@@ -601,9 +601,16 @@ public class MerchantOrderService {
                 .storeRated(o.getStatus() == MerchantOrderStatus.DELIVERED && viewer != null && c.getId().equals(viewer.getId())
                         && reviewRepo.existsByReviewerIdAndWorkTypeAndWorkId(viewer.getId(), Review.WorkType.MERCHANT_STORE, o.getId()))
                 .riderLocation(riderLocation(o, viewer))
+                .storeChatThreadId(storeChat(o, viewer))
                 .chatThreadId(o.getRider() == null ? null : ChatNotificationService.deliveryThreadId(o.getId()))
                 .createdAt(o.getCreatedAt()).updatedAt(o.getUpdatedAt())
                 .build();
+    }
+
+    private static Long storeChat(MerchantOrder o, User viewer) {
+        boolean rider = viewer != null && o.getRider() != null && o.getRider().getUser().getId().equals(viewer.getId());
+        if (viewer == null || viewer.getRole() == Role.ADMIN || rider) return null;
+        return ChatClosure.closedAt(ChatClosure.endedAt(o), ManilaTime.now()) == null ? ChatNotificationService.storeThreadId(o.getId()) : null;
     }
 
     private static boolean carries(MerchantOrder o, User viewer) {

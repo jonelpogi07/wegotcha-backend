@@ -41,12 +41,21 @@ public class ChatNotificationService {
 
     public static long deliveryThreadId(Long orderId) { return -(DELIVERY_THREAD_BASE + orderId); }
 
+    /** Order threads between the client and the store sit below the delivery range. */
+    public static final long STORE_THREAD_BASE = 4_000_000_000L;
+
+    public static long storeThreadId(Long orderId) { return -(STORE_THREAD_BASE + orderId); }
+
+    public static boolean isStoreThread(Long threadId) {
+        return threadId != null && threadId <= -STORE_THREAD_BASE;
+    }
+
     public static boolean isStayThread(Long threadId) {
         return threadId != null && threadId <= -STAY_THREAD_BASE && threadId > -DELIVERY_THREAD_BASE;
     }
 
     public static boolean isDeliveryThread(Long threadId) {
-        return threadId != null && threadId <= -DELIVERY_THREAD_BASE;
+        return threadId != null && threadId <= -DELIVERY_THREAD_BASE && threadId > -STORE_THREAD_BASE;
     }
 
     public static boolean isGigThread(Long threadId) {

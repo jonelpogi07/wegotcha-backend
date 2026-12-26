@@ -77,7 +77,13 @@ public class ChatController {
             }
         }
 
-        // Delivery order threads: the client and their rider
+        for (Long id : staff.workplaces(u, BusinessKind.MERCHANT)) {
+            for (com.wegotcha.backend.service.OrderChatService.OrderThread ot : orderChat.forStore(id)) {
+                if (!ot.client().getId().equals(u.getId())) addIfPresent(threads, asStaff(orderThread(ot, ot.partner(), true)));
+            }
+        }
+
+        // Order threads: the client with their rider, and the client with the store
         for (com.wegotcha.backend.service.OrderChatService.OrderThread ot : orderChat.forUser(u.getId())) {
             addIfPresent(threads, orderThread(ot, u, true));
         }
@@ -99,7 +105,7 @@ public class ChatController {
         if (application != null) {
             t = appThread(application, me, false);
         } else if (isOrderThread(threadId)) {
-            t = orderChat.find(threadId).map(ot -> orderThread(ot, u, false)).orElse(null);
+            t = orderChat.find(threadId).map(ot -> orderThread(ot, me, false)).orElse(null);
         } else if (com.wegotcha.backend.service.ChatNotificationService.isStayThread(threadId)) {
             t = stayThread(stayRepo.findById(stayBookingId(threadId)).orElseThrow(), me, false);
         } else if (!com.wegotcha.backend.service.ChatNotificationService.isGigThread(threadId)) {
@@ -394,7 +400,7 @@ public class ChatController {
         return reportService.createChatReport(currentUser.requireNonAdmin(), threadId, request);
     }
 
-    /** Who the caller speaks as: themself, or the owner when they are staff there. Null when they have no part in a gig or stay chat. */
+    /** Who the caller speaks as: themself, or the owner when they are staff there. Null when they have no part in the chat. */
     private User side(Long threadId, Application application, User u) {
         if (application != null) {
             if (application.getApplicant().getId().equals(u.getId()) || application.getJob().getPoster().getId().equals(u.getId())) return u;
@@ -404,6 +410,11 @@ public class ChatController {
             StayBooking b = stayRepo.findById(stayBookingId(threadId)).orElseThrow();
             if (b.getGuest().getId().equals(u.getId()) || b.getProperty().getOwner().getId().equals(u.getId())) return u;
             return staff.actFor(u, BusinessKind.PROPERTY, b.getProperty().getId(), b.getProperty().getOwner(), false);
+        }
+        if (isOrderThread(threadId)) {
+            var ot = orderChat.find(threadId).orElseThrow();
+            if (ot.isParticipant(u.getId())) return u;
+            return ot.storeId() == null ? null : staff.actFor(u, BusinessKind.MERCHANT, ot.storeId(), ot.partner(), false);
         }
         return u;
     }
@@ -415,6 +426,11 @@ public class ChatController {
             return j.getSourceType() == GigSourceType.SERVICE && j.getTargetProviderId() != null
                 && recipient.getId().equals(application.getApplicant().getId())
                 ? staff.activeStaff(BusinessKind.SERVICE, j.getTargetProviderId()) : List.of();
+        }
+        if (isOrderThread(threadId)) {
+            var ot = orderChat.find(threadId).orElseThrow();
+            return ot.storeId() != null && recipient.getId().equals(ot.partner().getId())
+                ? staff.activeStaff(BusinessKind.MERCHANT, ot.storeId()) : List.of();
         }
         if (!com.wegotcha.backend.service.ChatNotificationService.isStayThread(threadId)) return List.of();
         Property p = stayRepo.findById(stayBookingId(threadId)).orElseThrow().getProperty();
@@ -435,8 +451,7 @@ public class ChatController {
             return application;
         }
         if (isOrderThread(threadId)) {
-            var ot = orderChat.find(threadId).orElseThrow();
-            if (!ot.isParticipant(user.getId())) {
+            if (side(threadId, null, user) == null) {
                 throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.FORBIDDEN, "Not a participant in this thread");
             }
@@ -503,7 +518,8 @@ public class ChatController {
     }
 
     private static boolean isOrderThread(Long threadId) {
-        return com.wegotcha.backend.service.ChatNotificationService.isDeliveryThread(threadId);
+        return com.wegotcha.backend.service.ChatNotificationService.isDeliveryThread(threadId)
+            || com.wegotcha.backend.service.ChatNotificationService.isStoreThread(threadId);
     }
 
     private boolean isScreeningLockedForPoster(JobPost job, User user) {

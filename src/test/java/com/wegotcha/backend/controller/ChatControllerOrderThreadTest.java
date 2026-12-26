@@ -48,6 +48,8 @@ class ChatControllerOrderThreadTest {
         when(merchantRepo.findById(5L)).thenReturn(Optional.of(order));
         when(currentUser.requireNonAdmin()).thenReturn(client);
         when(merchantRepo.findByRiderUserIdOrderByCreatedAtDesc(any(), any())).thenReturn(Page.empty());
+        when(merchantRepo.findByClientIdOrderByCreatedAtDesc(any(), any())).thenReturn(Page.empty());
+        when(merchantRepo.findByMerchantOwnerIdOrderByCreatedAtDesc(any(), any())).thenReturn(Page.empty());
         when(msgRepo.save(any(ChatMessage.class))).thenAnswer(i -> i.getArgument(0));
     }
 
@@ -58,6 +60,26 @@ class ChatControllerOrderThreadTest {
         assertFalse(ChatNotificationService.isDeliveryThread(stay));
         assertTrue(ChatNotificationService.isDeliveryThread(threadId));
         assertFalse(ChatNotificationService.isStayThread(threadId));
+    }
+
+    @Test
+    void theStoreThreadIsForTheClientAndTheStoreOnly() {
+        long store = ChatNotificationService.storeThreadId(5L);
+        assertFalse(ChatNotificationService.isDeliveryThread(store));
+        assertFalse(ChatNotificationService.isStayThread(store));
+        for (User u : new User[]{stranger, riderUser}) {
+            when(currentUser.requireNonAdmin()).thenReturn(u);
+            assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class, () -> controller.messages(store, null)).getStatusCode());
+        }
+        SendMessageRequest body = new SendMessageRequest();
+        body.setBody("Is it spicy?");
+        for (User u : new User[]{client, owner}) {
+            when(currentUser.requireNonAdmin()).thenReturn(u);
+            assertEquals(u.getId(), controller.send(store, body).getSenderId());
+        }
+        order.setStatus(MerchantOrderStatus.DELIVERED);
+        order.setDeliveredAt(ManilaTime.now().minusHours(7));
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class, () -> controller.send(store, body)).getStatusCode());
     }
 
     @Test

@@ -232,7 +232,7 @@ class MerchantOrderServiceTest {
         when(riders.hasCoverage(14.5, 121.0)).thenReturn(true);
         when(calculator.quote(anyDouble(), anyDouble(), anyDouble(), anyDouble()))
             .thenReturn(DeliveryQuoteDTO.builder().distanceKm(1.2).distanceEstimated(true).deliveryFee(39).build());
-        when(orderRepo.save(any(MerchantOrder.class))).thenAnswer(i -> i.getArgument(0));
+        when(orderRepo.save(any(MerchantOrder.class))).thenAnswer(i -> { MerchantOrder o = i.getArgument(0); if (o.getId() == null) o.setId(5L); return o; });
     }
 
     @Test

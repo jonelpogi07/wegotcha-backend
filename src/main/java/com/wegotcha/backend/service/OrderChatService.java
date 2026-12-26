@@ -12,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/** Resolves delivery order chat threads: the participants are the order's client and its rider. */
+/** Resolves order chat threads. An order has two: its client with the rider, and its client with the store. */
 @Service
 @RequiredArgsConstructor
 public class OrderChatService {
@@ -20,14 +20,15 @@ public class OrderChatService {
     // shortcut: a user's thread list shows the latest 50 orders; page it if someone legitimately has more.
     private static final PageRequest RECENT = PageRequest.of(0, 50);
 
-    /** {@code rider} is null once the rider dropped; {@code open} = rider attached and not ended more than 24 h ago;
+    /** {@code partner} is the rider (null once they dropped) or the store's owner; {@code storeId} is set only for the store's thread;
+     *  {@code open} = partner attached and not ended more than 24 h ago;
      *  {@code endedAt} starts the 6 h inbox auto-close (null while active). */
-    public record OrderThread(long threadId, String title, User client, User rider, boolean open, LocalDateTime createdAt,
-                              LocalDateTime endedAt) {
+    public record OrderThread(long threadId, String title, User client, User partner, Long storeId, boolean open,
+                              LocalDateTime createdAt, LocalDateTime endedAt) {
         public boolean isParticipant(Long userId) {
-            return client.getId().equals(userId) || (rider != null && rider.getId().equals(userId));
+            return client.getId().equals(userId) || (partner != null && partner.getId().equals(userId));
         }
-        public User other(Long userId) { return client.getId().equals(userId) ? rider : client; }
+        public User other(Long userId) { return client.getId().equals(userId) ? partner : client; }
     }
 
     private final MerchantOrderRepository merchantRepo;
@@ -36,6 +37,9 @@ public class OrderChatService {
         if (ChatNotificationService.isDeliveryThread(threadId)) {
             return merchantRepo.findById(-threadId - ChatNotificationService.DELIVERY_THREAD_BASE).map(this::of);
         }
+        if (ChatNotificationService.isStoreThread(threadId)) {
+            return merchantRepo.findById(-threadId - ChatNotificationService.STORE_THREAD_BASE).map(this::ofStore);
+        }
         return Optional.empty();
     }
 
@@ -43,7 +47,21 @@ public class OrderChatService {
         List<OrderThread> out = new ArrayList<>();
         merchantRepo.findByClientIdAndRiderIsNotNullOrderByCreatedAtDesc(userId, RECENT).forEach(o -> out.add(of(o)));
         merchantRepo.findByRiderUserIdOrderByCreatedAtDesc(userId, RECENT).forEach(o -> out.add(of(o)));
+        merchantRepo.findByClientIdOrderByCreatedAtDesc(userId, RECENT).forEach(o -> out.add(ofStore(o)));
+        merchantRepo.findByMerchantOwnerIdOrderByCreatedAtDesc(userId, RECENT).forEach(o -> out.add(ofStore(o)));
         return out;
+    }
+
+    /** The customers of one store, for its staff. */
+    public List<OrderThread> forStore(Long merchantId) {
+        return merchantRepo.findByMerchantIdOrderByCreatedAtDesc(merchantId, RECENT).stream().map(this::ofStore).toList();
+    }
+
+    private OrderThread ofStore(MerchantOrder o) {
+        LocalDateTime endedAt = ChatClosure.endedAt(o);
+        return new OrderThread(ChatNotificationService.storeThreadId(o.getId()), "Store · " + o.getMerchant().getName() + " · Order #" + o.getId(),
+                o.getClient(), o.getMerchant().getOwner(), o.getMerchant().getId(),
+                ChatClosure.closedAt(endedAt, ManilaTime.now()) == null, o.getCreatedAt(), endedAt);
     }
 
     private OrderThread of(MerchantOrder o) {
@@ -53,7 +71,7 @@ public class OrderChatService {
         };
         return new OrderThread(ChatNotificationService.deliveryThreadId(o.getId()),
                 "Delivery · " + o.getMerchant().getName(), o.getClient(),
-                o.getRider() == null ? null : o.getRider().getUser(),
+                o.getRider() == null ? null : o.getRider().getUser(), null,
                 open(o.getRider(), ended, o.getStatusChangedAt(), o.getUpdatedAt()), o.getCreatedAt(),
                 ChatClosure.endedAt(o));
     }

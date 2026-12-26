@@ -275,6 +275,30 @@ class StaffWorkTest {
     }
 
     @Test
+    void storeStaffChatToo() {
+        hire(BusinessKind.MERCHANT, store.getId(), ana);
+        MerchantOrder o = order(store, MerchantOrderStatus.PENDING_MERCHANT);
+        long thread = ChatNotificationService.storeThreadId(o.getId());
+        SendMessageRequest m = new SendMessageRequest();
+        m.setBody("Is it fresh?");
+        as(customer);
+        assertEquals(thread, orders.get(o.getId()).getStoreChatThreadId());
+        chat.send(thread, m);
+        for (User u : List.of(ana, owner)) {
+            as(u);
+            ChatThreadDTO t = chat.threads().stream().filter(x -> x.getId().equals(thread)).findFirst().orElseThrow();
+            assertEquals(customer.getId(), t.getOtherUser().getId());
+            assertEquals(1, t.getUnreadCount());
+        }
+        as(ana);
+        chat.send(thread, m);
+        as(customer);
+        assertEquals(owner.getId(), chat.messages(thread, null).get(1).getSenderId());
+        as(user("Stranger"));
+        refused(() -> chat.messages(thread, null));
+    }
+
+    @Test
     void innStaffChatToo() {
         hire(BusinessKind.PROPERTY, inn.getId(), ana);
         long thread = ChatNotificationService.stayThreadId(stay(StayStatus.CONFIRMED).getId());

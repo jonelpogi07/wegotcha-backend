@@ -63,6 +63,8 @@ public class MerchantOrderDTO {
     private Boolean storeRated;
     /** Chat thread between the client and the rider; null until a rider is attached. */
     private Long chatThreadId;
+    /** Chat thread between the client and the store, for those two and the store's staff; null once it closed. */
+    private Long storeChatThreadId;
     /** Only for the order's client and the merchant owner while a rider is attached and the order is active. */
     private RiderLocationDTO riderLocation;
     /** The store's GCash, filled only for the order's client while the order waits for payment. */
