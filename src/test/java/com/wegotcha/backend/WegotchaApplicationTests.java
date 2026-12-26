@@ -13,6 +13,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -133,6 +134,81 @@ class WegotchaApplicationTests {
 		assertTrue(ids.contains(noTiming.getId()), "a gig with no timing is not past due");
 		assertTrue(ids.contains(futureScheduled.getId()));
 		assertTrue(!ids.contains(pastScheduled.getId()), "a scheduled gig whose time passed is hidden");
+	}
+
+	@Autowired com.wegotcha.backend.repository.ServiceProviderRepository providers;
+	@Autowired com.wegotcha.backend.repository.ServicePackageRepository packages;
+	@Autowired com.wegotcha.backend.repository.ApplicationRepository applications;
+
+	private User person(String suffix) {
+		return userRepository.save(User.builder().email("fresh-" + UUID.randomUUID() + suffix + "@test.invalid").password("test")
+			.firstName("Fresh").lastName("Gig").role(Role.USER).build());
+	}
+
+	@Test
+	void feedShowsUrgentThenDatedThenFlexible() {
+		String s = UUID.randomUUID().toString();
+		User poster = person(s);
+		LocalDateTime now = ManilaTime.now();
+		var urgent = gig(poster, s + " urgent", com.wegotcha.backend.domain.JobTiming.URGENT, null);
+		urgent.setCreatedAt(now.minusHours(9));
+		urgent = jobPostRepository.save(urgent);
+		var urgentNew = jobPostRepository.save(gig(poster, s + " urgent new", com.wegotcha.backend.domain.JobTiming.URGENT, null));
+		var dated = jobPostRepository.save(gig(poster, s + " dated", com.wegotcha.backend.domain.JobTiming.SCHEDULED, now.plusDays(1)));
+		var flexible = jobPostRepository.save(gig(poster, s + " flexible", com.wegotcha.backend.domain.JobTiming.FLEXIBLE, null));
+
+		var ids = jobPostRepository.searchOpenJobs(s, null, "", "", null, null, null, null, now, null, null, false,
+				PageRequest.of(0, 20)).map(com.wegotcha.backend.domain.JobPost::getId).getContent();
+
+		org.junit.jupiter.api.Assertions.assertEquals(List.of(urgentNew.getId(), urgent.getId(), dated.getId(), flexible.getId()), ids);
+	}
+
+	@Test
+	void providersWithNothingToBookAreNotListed() {
+		String s = UUID.randomUUID().toString();
+		var empty = providers.save(provider(person(s), s + " empty"));
+		var off = providers.save(provider(person(s), s + " off"));
+		packages.save(com.wegotcha.backend.domain.ServicePackage.builder().provider(off).name("Off").rate(100.0).isActive(false).build());
+		var ready = providers.save(provider(person(s), s + " ready"));
+		packages.save(com.wegotcha.backend.domain.ServicePackage.builder().provider(ready).name("On").rate(100.0).build());
+
+		var ids = providers.search(s, null, "", "", null, List.of(-1L), PageRequest.of(0, 20))
+			.map(com.wegotcha.backend.domain.ServiceProvider::getId).getContent();
+
+		org.junit.jupiter.api.Assertions.assertEquals(List.of(ready.getId()), ids);
+	}
+
+	@Test
+	void quietGigsLeaveOutBookingsAndPeopleBeingScreened() {
+		String s = UUID.randomUUID().toString();
+		User poster = person(s);
+		var plain = jobPostRepository.save(gig(poster, s, com.wegotcha.backend.domain.JobTiming.URGENT, null));
+		var direct = gig(poster, s, com.wegotcha.backend.domain.JobTiming.URGENT, null);
+		direct.setVisibility(com.wegotcha.backend.domain.GigVisibility.DIRECT);
+		direct = jobPostRepository.save(direct);
+		var screening = jobPostRepository.save(gig(poster, s, com.wegotcha.backend.domain.JobTiming.URGENT, null));
+		applications.save(com.wegotcha.backend.domain.Application.builder().job(screening).applicant(person(s))
+			.status(com.wegotcha.backend.domain.ApplicationStatus.SCREENING).build());
+
+		var ids = jobPostRepository.findQuietOpenGigIds(ManilaTime.now().plusMinutes(1));
+
+		assertTrue(ids.contains(plain.getId()));
+		assertTrue(!ids.contains(direct.getId()));
+		assertTrue(!ids.contains(screening.getId()));
+
+		// Screening someone answers "still need help?", so the gig is not closed the moment that person is turned down.
+		plain.setStillOpenAskedAt(ManilaTime.now().minusDays(3));
+		screening.setStillOpenAskedAt(ManilaTime.now().minusDays(3));
+		jobPostRepository.saveAll(List.of(plain, screening));
+		jobPostRepository.clearAnsweredAsks(ManilaTime.now());
+		org.junit.jupiter.api.Assertions.assertNull(jobPostRepository.findById(screening.getId()).orElseThrow().getStillOpenAskedAt());
+		org.junit.jupiter.api.Assertions.assertNotNull(jobPostRepository.findById(plain.getId()).orElseThrow().getStillOpenAskedAt());
+	}
+
+	private static com.wegotcha.backend.domain.ServiceProvider provider(User owner, String name) {
+		return com.wegotcha.backend.domain.ServiceProvider.builder().owner(owner).name(name)
+			.category(com.wegotcha.backend.domain.ServiceCategory.CLEANING).barangay("Anupul").city("Bamban")
+			.isVerified(true).isActive(true).isAvailable(true).build();
 	}
 
 	private static com.wegotcha.backend.domain.JobPost gig(User poster, String title,

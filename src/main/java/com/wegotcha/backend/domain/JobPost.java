@@ -102,6 +102,19 @@ public class JobPost {
     private LocalDateTime completedAt;
     private LocalDateTime cancelledAt;
 
+    /** The poster last said this gig is still needed. */
+    private LocalDateTime stillOpenAt;
+    /** "Still need help?" was sent and not answered yet. */
+    private LocalDateTime stillOpenAskedAt;
+    /** "No applicants yet" was sent; it goes out once per gig. */
+    private LocalDateTime noApplicantsAt;
+
+    /** The poster still wants this gig: the clock starts again. */
+    public void keepOpen() {
+        stillOpenAt = ManilaTime.now();
+        stillOpenAskedAt = null;
+    }
+
     /** Every way a gig ends goes through here, so its end time is saved once. */
     public void setStatus(JobStatus next) {
         if (next != status) {

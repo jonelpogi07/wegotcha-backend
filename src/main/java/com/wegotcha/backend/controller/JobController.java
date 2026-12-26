@@ -84,10 +84,7 @@ public class JobController {
             @RequestParam(defaultValue = "20") int size) {
         Pageable pageable = PageRequest.of(
             Math.max(0, page),
-            Math.min(size, 50),
-            org.springframework.data.domain.Sort.by(
-                org.springframework.data.domain.Sort.Order.asc("timing"),
-                org.springframework.data.domain.Sort.Order.desc("createdAt")));
+            Math.min(size, 50)); // searchOpenJobs sorts: urgent, dated, flexible, newest first
         User viewer = currentUser.getOrNull();
         boolean isAdmin = viewer != null && viewer.getRole() == Role.ADMIN;
         Long providerId = viewer == null ? null : serviceProviderRepo.findByOwnerId(viewer.getId())
@@ -431,6 +428,7 @@ public class JobController {
         log.info("Updating gig id={} with {} image(s)", id, req.getImages() != null ? req.getImages().size() : 0);
         j.setImages(req.getImages()); j.setIsNegotiable(req.getIsNegotiable());
         applyVenueEdit(j, req);
+        j.keepOpen();
         j.setUpdatedAt(ManilaTime.now());
         jobRepo.save(j);
         return toDto(j);
@@ -496,6 +494,20 @@ public class JobController {
             applicationRepo.findById(j.getAcceptedApplicationId())
                 .ifPresent(a -> chatNotificationService.postGigCompletedNotice(a, by));
         }
+        return toDto(j);
+    }
+
+    /** The poster answers "Still need help?" with yes. */
+    @Transactional
+    @PostMapping("/{id}/still-open")
+    public JobPostDTO stillOpen(@PathVariable Long id) {
+        JobPost j = jobRepo.findByIdForUpdate(id).orElseThrow();
+        if (!j.getPoster().getId().equals(currentUser.requireNonAdmin().getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the poster can keep this gig open");
+        }
+        requireStatus(j, "This gig is already closed", JobStatus.OPEN);
+        j.keepOpen();
+        jobRepo.save(j);
         return toDto(j);
     }
 
@@ -714,6 +726,7 @@ public class JobController {
             .build();
         applicationRepo.save(a);
         j.setApplicantCount((j.getApplicantCount() == null ? 0 : j.getApplicantCount()) + 1);
+        j.keepOpen();
         jobRepo.save(j);
         chatNotificationService.postInvitationNotice(a.getId(), j.getId(), poster, gigster, j.getTitle());
         return toApplicationDto(a);
@@ -893,8 +906,16 @@ public class JobController {
             .screeningUnlockCost(0)
             .screeningFeePaid(j.getScreeningFeePaid())
             .screeningUnlockedAt(j.getScreeningUnlockedAt())
+            .ownerPrompt(ownerPrompt(j, viewer))
             .location(seesVenue ? new PinDTO(j.getLocationLat(), j.getLocationLng(), null) : null)
             .build();
+    }
+
+    private String ownerPrompt(JobPost j, User viewer) {
+        if (viewer == null || j.getStatus() != JobStatus.OPEN || !j.getPoster().getId().equals(viewer.getId())) return null;
+        if (j.getStillOpenAskedAt() != null) return "STILL_NEEDED";
+        return j.getNoApplicantsAt() != null
+            && applicationRepo.countByJobIdAndStatusNotIn(j.getId(), List.of(ApplicationStatus.INVITED)) == 0 ? "NO_APPLICANTS" : null;
     }
 
     /** Provider service jobs: service rate + saved service fee; null otherwise. */

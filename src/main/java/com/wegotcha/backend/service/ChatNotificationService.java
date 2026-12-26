@@ -366,6 +366,31 @@ public class ChatNotificationService {
             "/jobs/" + job.getId(), "gig-expired-poster:" + job.getId());
     }
 
+    /** Asks the poster of a gig without a date if it is still needed. The time is in the key, so it can be asked again later. */
+    public void postStillNeeded(JobPost job) {
+        notifications.notify(job.getPoster(), null, NotificationType.GIG, "Still need help?",
+            "\"" + job.getTitle() + "\" is still open. Tap to keep it open. It closes in 24 hours if you do not answer.",
+            "/jobs/" + job.getId(), "still-needed:" + job.getId() + ":" + job.getStillOpenAskedAt());
+    }
+
+    public void postNoApplicants(JobPost job) {
+        notifications.notify(job.getPoster(), null, NotificationType.GIG, "No applicants yet",
+            "Nobody has applied to \"" + job.getTitle() + "\" yet. Tap to raise the pay or invite gigsters.",
+            "/jobs/" + job.getId(), "no-applicants:" + job.getId());
+    }
+
+    public void postGigUnansweredClosed(JobPost job, java.util.List<Application> applications) {
+        notifications.notify(job.getPoster(), null, NotificationType.GIG, "Gig closed",
+            "\"" + job.getTitle() + "\" was closed because you did not say you still need help. Open it and tap Post again if you do.",
+            "/jobs/" + job.getId(), "gig-unanswered-poster:" + job.getId());
+        for (Application a : applications) {
+            if (a.getStatus() == ApplicationStatus.REJECTED || a.getStatus() == ApplicationStatus.CANCELLED) continue;
+            notifications.notify(a.getApplicant(), null, NotificationType.GIG, "Gig closed",
+                "\"" + jobTitle(job) + "\" was closed because the client did not answer.",
+                "/jobs/" + jobId(job), "gig-unanswered:" + a.getId());
+        }
+    }
+
     /** Tells an applicant the gig was closed because its scheduled time passed. */
     @Transactional
     public void postGigExpiredNotice(Application application) {

@@ -389,6 +389,33 @@ class JobControllerTest {
     }
 
     @Test
+    void onlyThePosterSeesAndAnswersStillNeedHelp() {
+        JobPostRepository jobRepository = mock(JobPostRepository.class);
+        CurrentUser currentUser = mock(CurrentUser.class);
+        JobController controller = controllerWith(jobRepository, mock(ApplicationRepository.class), mock(UserRepository.class),
+            currentUser, mock(SystemSettingsService.class));
+        User poster = User.builder().id(22L).build(), other = User.builder().id(15L).build();
+        JobPost job = JobPost.builder().id(9L).poster(poster).visibility(GigVisibility.PUBLIC).status(JobStatus.OPEN)
+            .stillOpenAskedAt(java.time.LocalDateTime.now()).build();
+        when(jobRepository.findByIdForUpdate(9L)).thenReturn(Optional.of(job));
+
+        assertNull(controller.toDto(job, other).getOwnerPrompt());
+        assertEquals("STILL_NEEDED", controller.toDto(job, poster).getOwnerPrompt());
+
+        when(currentUser.requireNonAdmin()).thenReturn(other);
+        assertEquals(403, assertThrows(ResponseStatusException.class, () -> controller.stillOpen(9L)).getStatusCode().value());
+        when(currentUser.requireNonAdmin()).thenReturn(poster);
+        controller.stillOpen(9L);
+        assertNull(job.getStillOpenAskedAt());
+
+        job.setNoApplicantsAt(java.time.LocalDateTime.now());
+        assertEquals("NO_APPLICANTS", controller.toDto(job, poster).getOwnerPrompt());
+
+        job.setStatus(JobStatus.CANCELLED);
+        assertEquals(409, assertThrows(ResponseStatusException.class, () -> controller.stillOpen(9L)).getStatusCode().value());
+    }
+
+    @Test
     void quoteBelowMinimumGigRateIsRefused() {
         JobPostRepository jobRepository = mock(JobPostRepository.class);
         ApplicationRepository applicationRepository = mock(ApplicationRepository.class);

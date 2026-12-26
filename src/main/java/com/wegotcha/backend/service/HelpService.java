@@ -57,6 +57,8 @@ public class HelpService {
         Map.entry("order-store", "how to order, buy food or products from a store"),
         Map.entry("delivery-fee", "delivery fee, rider fee, how far a store delivers"),
         Map.entry("post-gig", "post a gig or job, find someone to do work"),
+        Map.entry("gig-closed", "why a gig closed by itself, keep a gig open"),
+        Map.entry("no-applicants", "nobody applied to my gig, raise the pay"),
         Map.entry("hire", "choose an applicant, hire, book or invite a gigster"),
         Map.entry("apply-gig", "apply to a gig, application status, waiting for the client"),
         Map.entry("book-service", "book a home service such as cleaning, repair, aircon or plumbing"),

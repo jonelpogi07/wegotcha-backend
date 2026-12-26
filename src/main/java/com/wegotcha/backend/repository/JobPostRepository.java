@@ -15,6 +15,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Modifying;
 
 public interface JobPostRepository extends JpaRepository<JobPost, Long> {
     List<JobPost> findByPosterIdAndStatus(Long posterId, JobStatus status);
@@ -26,6 +27,23 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
     List<JobPost> findStarting(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
     List<JobPost> findByStatusAndScheduledAtBefore(JobStatus status, LocalDateTime before);
+
+    /** Open public gigs that may need a "still need help?" or "no applicants yet" alert, or closing. Bookings and gigs with someone in screening or holding an offer are left alone. */
+    @Query("SELECT j.id FROM JobPost j WHERE j.status = com.wegotcha.backend.domain.JobStatus.OPEN " +
+            "AND (j.visibility IS NULL OR j.visibility = com.wegotcha.backend.domain.GigVisibility.PUBLIC) " +
+            "AND (j.sourceType IS NULL OR j.sourceType = com.wegotcha.backend.domain.GigSourceType.STANDARD) " +
+            "AND j.createdAt < :before " +
+            "AND NOT EXISTS (SELECT 1 FROM Application a WHERE a.job = j AND a.status IN (" +
+            "  com.wegotcha.backend.domain.ApplicationStatus.SCREENING, com.wegotcha.backend.domain.ApplicationStatus.OFFERED))")
+    List<Long> findQuietOpenGigIds(@Param("before") LocalDateTime before);
+
+    /** Screening someone or sending an offer answers "still need help?", so that ask no longer counts down. */
+    @org.springframework.transaction.annotation.Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE JobPost j SET j.stillOpenAt = :now, j.stillOpenAskedAt = NULL WHERE j.stillOpenAskedAt IS NOT NULL " +
+            "AND EXISTS (SELECT 1 FROM Application a WHERE a.job = j AND a.status IN (" +
+            "  com.wegotcha.backend.domain.ApplicationStatus.SCREENING, com.wegotcha.backend.domain.ApplicationStatus.OFFERED))")
+    void clearAnsweredAsks(@Param("now") LocalDateTime now);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT j FROM JobPost j WHERE j.id = :jobId")
@@ -142,7 +160,10 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
             "  OR j.scheduledAt IS NULL OR j.scheduledAt >= :now) " +
             "AND (j.visibility IS NULL OR j.visibility = com.wegotcha.backend.domain.GigVisibility.PUBLIC " +
             "  OR :isAdmin = true OR j.poster.id = :viewerId " +
-            "  OR (:providerId IS NOT NULL AND j.targetProviderId = :providerId))")
+            "  OR (:providerId IS NOT NULL AND j.targetProviderId = :providerId)) " +
+            // timing is saved as text, so sorting by the column itself would put FLEXIBLE first.
+            "ORDER BY CASE j.timing WHEN com.wegotcha.backend.domain.JobTiming.URGENT THEN 0 " +
+            "  WHEN com.wegotcha.backend.domain.JobTiming.SCHEDULED THEN 1 ELSE 2 END, j.createdAt DESC, j.id DESC")
     Page<JobPost> searchOpenJobs(@Param("q") String q,
                                  @Param("category") com.wegotcha.backend.domain.JobCategory category,
                                  @Param("barangay") String barangay,

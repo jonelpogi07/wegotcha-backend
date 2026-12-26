@@ -54,6 +54,8 @@ public interface ServiceProviderRepository extends JpaRepository<ServiceProvider
             "AND (:barangay = '' OR LOWER(TRIM(p.barangay)) = LOWER(TRIM(:barangay))) " +
             "AND (:city = '' OR LOWER(TRIM(p.city)) = LOWER(TRIM(:city))) " +
             "AND (:isAvailable IS NULL OR p.isAvailable = :isAvailable) " +
+            // Nothing to book yet: the owner sees why on their service page.
+            "AND EXISTS (SELECT 1 FROM ServicePackage sp WHERE sp.provider = p AND sp.isActive = true) " +
             "AND p.owner.id NOT IN :hiddenOwnerIds")
     Page<ServiceProvider> search(@Param("q") String q,
                                  @Param("category") ServiceCategory category,
