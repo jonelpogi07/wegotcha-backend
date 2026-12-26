@@ -4,6 +4,7 @@ import com.wegotcha.backend.common.UploadUrl;
 import com.wegotcha.backend.common.CurrentUser;
 import com.wegotcha.backend.common.GeoUtil;
 import com.wegotcha.backend.common.ManilaTime;
+import com.wegotcha.backend.domain.BusinessKind;
 import com.wegotcha.backend.domain.Merchant;
 import com.wegotcha.backend.domain.MerchantCategory;
 import com.wegotcha.backend.domain.MerchantProduct;
@@ -37,6 +38,7 @@ public class MerchantController {
     private final CurrentUser currentUser;
     private final SystemSettingsService systemSettingsService;
     private final com.wegotcha.backend.service.BlockService blockService;
+    private final com.wegotcha.backend.service.BusinessStaffService staff;
 
     @GetMapping
     public Page<MerchantDTO> search(
@@ -161,6 +163,7 @@ public class MerchantController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
         merchantRepo.delete(getOwnedMerchant(id));
+        staff.forget(BusinessKind.MERCHANT, id);
     }
 
     @PostMapping("/{id}/products")
@@ -200,7 +203,11 @@ public class MerchantController {
     @Transactional
     public MerchantProductDTO setStock(@PathVariable Long id, @PathVariable Long productId,
                                         @RequestBody(required = false) java.util.Map<String, Boolean> body) {
-        Merchant merchant = getOwnedMerchant(id);
+        User caller = currentUser.requireNonAdmin();
+        Merchant merchant = merchantRepo.findById(id).orElseThrow();
+        if (staff.actFor(caller, BusinessKind.MERCHANT, id, merchant.getOwner(), false) == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the owner can manage this merchant");
+        }
         Boolean inStock = body != null ? body.get("inStock") : null;
         if (inStock == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "inStock is required");
@@ -208,6 +215,9 @@ public class MerchantController {
         MerchantProduct product = productRepo.findByIdAndMerchantId(productId, merchant.getId()).orElseThrow();
         product.setInStock(inStock);
         product.setUpdatedAt(ManilaTime.now());
+        String name = product.getName() == null ? "" : product.getName();
+        staff.log(caller, BusinessKind.MERCHANT, id, merchant.getOwner(),
+            "Marked " + name.substring(0, Math.min(name.length(), 120)) + (inStock ? " in stock" : " out of stock"));
         return MerchantMapper.toProductDto(productRepo.save(product));
     }
 

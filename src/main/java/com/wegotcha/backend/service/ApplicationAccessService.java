@@ -19,6 +19,7 @@ public class ApplicationAccessService {
     private final ApplicationRepository appRepo;
     private final JobPostRepository jobRepo;
     private final CurrentUser currentUser;
+    private final BusinessStaffService staff;
 
     public Application getApplicationForApplicant(Long applicationId) {
         User u = currentUser.requireNonAdmin();
@@ -36,6 +37,21 @@ public class ApplicationAccessService {
             throw new ResponseStatusException(FORBIDDEN, "Only the applicant can access this application");
         }
         return a;
+    }
+
+    /** For answering a request: the applicant, or for a service booking the provider's staff. */
+    public Application getRequestToAnswerForUpdate(Long applicationId) {
+        User u = currentUser.requireNonAdmin();
+        Application a = appRepo.findByIdForUpdate(applicationId).orElseThrow();
+        if (!a.getApplicant().getId().equals(u.getId()) && staff.serviceOwner(u, a.getJob()) == null) {
+            throw new ResponseStatusException(FORBIDDEN, "Only the applicant can access this application");
+        }
+        return a;
+    }
+
+    /** True when the caller answers for a provider they work for. */
+    public boolean isStaffFor(Application a) {
+        return !a.getApplicant().getId().equals(currentUser.requireNonAdmin().getId());
     }
 
     public Application getApplicationForPoster(Long applicationId) {

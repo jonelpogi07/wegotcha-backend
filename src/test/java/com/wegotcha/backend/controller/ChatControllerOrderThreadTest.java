@@ -30,7 +30,7 @@ class ChatControllerOrderThreadTest {
             mock(JobPostRepository.class), mock(ReportRepository.class), mock(AppealRepository.class), currentUser,
             mock(ReportService.class), new ObjectMapper(), stayRepo, mock(ApplicationAccessService.class),
             mock(org.springframework.context.ApplicationEventPublisher.class), blocks,
-            new OrderChatService(merchantRepo));
+            new OrderChatService(merchantRepo), com.wegotcha.backend.support.TestStaff.none());
 
     private final User client = User.builder().id(1L).build();
     private final User riderUser = User.builder().id(2L).build();

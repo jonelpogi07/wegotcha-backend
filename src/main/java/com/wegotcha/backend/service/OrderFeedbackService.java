@@ -32,6 +32,7 @@ public class OrderFeedbackService {
     private final ChatMessageRepository chatMessageRepo;
     private final CurrentUser currentUser;
     private final ReportService reports;
+    private final BusinessStaffService staff;
 
     /** What the client may act on: the rider's user, whether the order was delivered, and whether a report is allowed. */
     private record Target(User client, User rider, boolean delivered, boolean reportable, long threadId) {}
@@ -72,6 +73,7 @@ public class OrderFeedbackService {
             throw new ResponseStatusException(CONFLICT, "You already rated this store");
         }
         Merchant store = merchantRepo.findById(id).orElseThrow(OrderFeedbackService::notFound).getMerchant();
+        staff.refuseOwnWorkplace(BusinessKind.MERCHANT, store.getId(), caller);
         ReviewDTO saved = saveReview(caller, store.getOwner(), type, id, req);
         // The store is managed, so these are written when the transaction ends.
         List<Object[]> stats = reviewRepo.storeRatingStats(store.getId());

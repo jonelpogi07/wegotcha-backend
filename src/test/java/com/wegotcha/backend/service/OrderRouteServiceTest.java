@@ -21,7 +21,7 @@ class OrderRouteServiceTest {
     private final MerchantOrderRepository orderRepo = mock(MerchantOrderRepository.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
     private final HttpClient http = mock(HttpClient.class);
-    private final OrderRouteService service = new OrderRouteService(orderRepo, currentUser, new ObjectMapper(), http);
+    private final OrderRouteService service = new OrderRouteService(orderRepo, currentUser, new ObjectMapper(), http, com.wegotcha.backend.support.TestStaff.none());
 
     private final User owner = User.builder().id(5L).role(Role.USER).build();
     private final User client = User.builder().id(9L).role(Role.USER).build();

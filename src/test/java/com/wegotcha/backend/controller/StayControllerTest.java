@@ -21,7 +21,7 @@ class StayControllerTest {
     private final StayLifecycleService lifecycle = mock(StayLifecycleService.class);
     private final StayBookingRepository bookingRepo = mock(StayBookingRepository.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
-    private final StayController controller = new StayController(bookingService, lifecycle, bookingRepo, currentUser);
+    private final StayController controller = new StayController(bookingService, lifecycle, bookingRepo, currentUser, com.wegotcha.backend.support.TestStaff.none(), org.mockito.Mockito.mock(com.wegotcha.backend.repository.PropertyRepository.class));
 
     private final User owner = User.builder().id(7L).firstName("Olive").build();
     private final User otherOwner = User.builder().id(17L).firstName("Ben").build();

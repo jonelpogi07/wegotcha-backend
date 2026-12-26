@@ -34,7 +34,7 @@ class MerchantControllerTest {
     private final MerchantRepository repo = mock(MerchantRepository.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
     private final MerchantController controller = new MerchantController(
-        repo, mock(MerchantProductRepository.class), currentUser, mock(SystemSettingsService.class), mock(com.wegotcha.backend.service.BlockService.class));
+        repo, mock(MerchantProductRepository.class), currentUser, mock(SystemSettingsService.class), mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none());
     private final User owner = User.builder().id(5L).idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now()).build();
 
     MerchantControllerTest() {

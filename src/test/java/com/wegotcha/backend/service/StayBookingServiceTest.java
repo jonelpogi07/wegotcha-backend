@@ -32,7 +32,7 @@ class StayBookingServiceTest {
     private final ChatNotificationService chatNotifications = mock(ChatNotificationService.class);
     private final BlockService blocks = mock(BlockService.class);
     private final LowBalanceNotifier lowBalance = mock(LowBalanceNotifier.class);
-    private final StayBookingService service = new StayBookingService(roomRepo, bookingRepo, availability, settings, chatNotifications, blocks, lowBalance);
+    private final StayBookingService service = new StayBookingService(roomRepo, bookingRepo, availability, settings, chatNotifications, blocks, lowBalance, com.wegotcha.backend.support.TestStaff.none());
 
     private static final LocalDate TODAY = ManilaTime.today();
     private final User owner = User.builder().id(7L).firstName("Olive").phone("09170000007").build();

@@ -30,6 +30,7 @@ public class RiderOrderTimeoutService {
     private final MerchantOrderService merchantOrders;
     private final CurrentUser currentUser;
     private final com.wegotcha.backend.repository.UserRepository userRepo;
+    private final BusinessStaffService staff;
 
     /** PENDING_MERCHANT past the store's deadline -> EXPIRED; tells the client and the store. */
     @Transactional
@@ -43,8 +44,8 @@ public class RiderOrderTimeoutService {
             String name = o.getMerchant().getName() == null || o.getMerchant().getName().isBlank() ? "The store" : o.getMerchant().getName();
             notifications.notify(o.getClient(), null, NotificationType.ORDER, "Order expired",
                     name + " didn't respond in time, so your order expired.", "/orders/" + o.getId(), "order-expired:" + o.getId());
-            notifications.notify(o.getMerchant().getOwner(), null, NotificationType.ORDER, "Order expired",
-                    "Order #" + o.getId() + " expired because you didn't respond in time.", "/merchant-orders", "order-expired-store:" + o.getId());
+            tellStore(o, "Order expired",
+                    "Order #" + o.getId() + " expired because you didn't respond in time.", "order-expired-store:" + o.getId());
             n++;
         }
         return n;
@@ -61,8 +62,8 @@ public class RiderOrderTimeoutService {
             o.setStatusChangedAt(ManilaTime.now());
             merchantRepo.save(o);
             noRider(o.getClient(), "/orders/" + o.getId(), "order-expired:" + o.getId());
-            notifications.notify(o.getMerchant().getOwner(), null, NotificationType.ORDER, "Order expired",
-                    "Order #" + o.getId() + " expired: no rider was found in time.", "/merchant-orders", "order-expired:" + o.getId());
+            tellStore(o, "Order expired",
+                    "Order #" + o.getId() + " expired: no rider was found in time.", "order-expired:" + o.getId());
             n++;
         }
         return n;
@@ -155,10 +156,9 @@ public class RiderOrderTimeoutService {
             o.setFlagReason(RIDER_FEE_UNPAID);
             merchantRepo.save(o);
             String key = "order-fee-owed:" + o.getId();
-            notifications.notify(o.getMerchant().getOwner(), null, NotificationType.ORDER,
+            tellStore(o,
                     "Hand the delivery fee to the rider",
-                    "Order #" + o.getId() + " is waiting for its delivery fee. The rider needs the cash at pickup.",
-                    "/merchant-orders", key);
+                    "Order #" + o.getId() + " is waiting for its delivery fee. The rider needs the cash at pickup.", key);
             for (User admin : userRepo.findByRole(Role.ADMIN)) {
                 notifications.notify(admin, null, NotificationType.ORDER, "Delivery fee not handed over",
                         "Order #" + o.getId() + ": the store has not paid the rider's delivery fee.",
@@ -179,11 +179,16 @@ public class RiderOrderTimeoutService {
     private void released(MerchantOrder o, PartnerRider rider, String key) {
         notifications.notify(o.getClient(), null, NotificationType.ORDER, "Finding a new rider",
                 "Your payment window passed, so we're finding another rider.", "/orders/" + o.getId(), key + ":client");
-        notifications.notify(o.getMerchant().getOwner(), null, NotificationType.ORDER, "Finding a new rider",
-                "The customer didn't pay in time for order #" + o.getId() + ", so we're finding another rider.", "/merchant-orders", key + ":store");
+        tellStore(o, "Finding a new rider",
+                "The customer didn't pay in time for order #" + o.getId() + ", so we're finding another rider.", key + ":store");
         if (rider != null) {
             notifications.notify(rider.getUser(), null, NotificationType.ORDER, "Order released",
                     "The customer didn't pay in time, so the order went back to the pool.", "/rider", key + ":rider");
         }
+    }
+
+    private void tellStore(MerchantOrder o, String title, String body, String key) {
+        notifications.notify(o.getMerchant().getOwner(), null, NotificationType.ORDER, title, body, "/merchant-orders", key);
+        staff.alertStaff(BusinessKind.MERCHANT, o.getMerchant().getId(), null, NotificationType.ORDER, title, body, key);
     }
 }

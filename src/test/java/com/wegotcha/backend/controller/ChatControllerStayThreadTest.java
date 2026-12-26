@@ -31,7 +31,7 @@ class ChatControllerStayThreadTest {
     private final ChatController controller = new ChatController(msgRepo, appRepo, jobRepo, reportRepo, appealRepo,
             currentUser, reportService, new ObjectMapper(), stayRepo, mock(ApplicationAccessService.class),
             mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class),
-            mock(com.wegotcha.backend.service.OrderChatService.class));
+            mock(com.wegotcha.backend.service.OrderChatService.class), com.wegotcha.backend.support.TestStaff.none());
 
     private final User owner = User.builder().id(7L).build();
     private final User guest = User.builder().id(8L).build();

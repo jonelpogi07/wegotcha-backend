@@ -29,7 +29,7 @@ class OrderFeedbackServiceTest {
             userRepo, reportRepo, mock(ChatMessageRepository.class), currentUser, new ReportService(reportRepo, userRepo,
             mock(JobPostRepository.class), mock(ApplicationRepository.class), mock(ChatMessageRepository.class),
             mock(ChatNotificationService.class), mock(MerchantRepository.class), mock(ServiceProviderRepository.class),
-            mock(PropertyRepository.class)));
+            mock(PropertyRepository.class)), com.wegotcha.backend.support.TestStaff.none());
 
     private final User client = User.builder().id(1L).build();
     private final User riderUser = User.builder().id(2L).build();

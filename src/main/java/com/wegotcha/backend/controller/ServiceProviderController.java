@@ -4,6 +4,7 @@ import com.wegotcha.backend.common.UploadUrl;
 import com.wegotcha.backend.common.CurrentUser;
 import com.wegotcha.backend.common.GeoUtil;
 import com.wegotcha.backend.common.ManilaTime;
+import com.wegotcha.backend.domain.BusinessKind;
 import com.wegotcha.backend.domain.ServicePackage;
 import com.wegotcha.backend.domain.ServiceProvider;
 import com.wegotcha.backend.domain.Role;
@@ -32,6 +33,7 @@ public class ServiceProviderController {
     private final CurrentUser currentUser;
     private final SystemSettingsService systemSettingsService;
     private final com.wegotcha.backend.service.BlockService blockService;
+    private final com.wegotcha.backend.service.BusinessStaffService staff;
 
     @GetMapping
     public Page<ServiceProviderDTO> search(
@@ -129,6 +131,7 @@ public class ServiceProviderController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
         providerRepo.delete(getOwnedProvider(id));
+        staff.forget(BusinessKind.SERVICE, id);
     }
 
     @PostMapping("/{id}/packages")

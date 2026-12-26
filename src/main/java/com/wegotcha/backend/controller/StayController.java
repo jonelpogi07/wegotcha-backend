@@ -1,6 +1,8 @@
 package com.wegotcha.backend.controller;
 
 import com.wegotcha.backend.common.CurrentUser;
+import com.wegotcha.backend.domain.Property;
+import com.wegotcha.backend.domain.BusinessKind;
 import com.wegotcha.backend.domain.Role;
 import com.wegotcha.backend.domain.StayBooking;
 import com.wegotcha.backend.domain.StayStatus;
@@ -31,6 +33,8 @@ public class StayController {
     private final StayLifecycleService lifecycleService;
     private final StayBookingRepository bookingRepo;
     private final CurrentUser currentUser;
+    private final com.wegotcha.backend.service.BusinessStaffService staff;
+    private final com.wegotcha.backend.repository.PropertyRepository propertyRepo;
 
     @PostMapping
     public StayBookingDTO book(@Valid @RequestBody CreateStayRequest request) {
@@ -51,13 +55,23 @@ public class StayController {
                 .map(b -> StayMapper.toDto(b, user)).toList();
     }
 
+    /** One property's stays, for its owner or staff, soonest check-in first. */
+    @GetMapping("/property/{propertyId}")
+    @Transactional(readOnly = true)
+    public List<StayBookingDTO> forProperty(@PathVariable Long propertyId) {
+        Property p = propertyRepo.findById(propertyId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        User owner = staff.actFor(currentUser.requireNonAdmin(), BusinessKind.PROPERTY, propertyId, p.getOwner(), false);
+        if (owner == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not work at this property");
+        return bookingRepo.findByPropertyIdOrderByCheckInAsc(propertyId).stream().map(b -> StayMapper.toDto(b, owner)).toList();
+    }
+
     @GetMapping("/{id}")
     @Transactional(readOnly = true)
     public StayBookingDTO get(@PathVariable Long id) {
         StayBooking booking = bookingRepo.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         User viewer = currentUser.get();
         if (viewer.getRole() != Role.ADMIN && !viewer.getId().equals(booking.getGuest().getId())
-                && !viewer.getId().equals(booking.getProperty().getOwner().getId())) {
+                && staff.actFor(viewer, BusinessKind.PROPERTY, booking.getProperty().getId(), booking.getProperty().getOwner(), false) == null) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         return StayMapper.toDto(booking, viewer);

@@ -46,14 +46,16 @@ public class OrderRouteService {
     private final CurrentUser currentUser;
     private final ObjectMapper mapper;
     private final HttpClient http;
+    private final BusinessStaffService staff;
     private final ConcurrentHashMap<String, Cached> cache = new ConcurrentHashMap<>();
 
     @Autowired
-    public OrderRouteService(MerchantOrderRepository orderRepo, CurrentUser currentUser, ObjectMapper mapper) {
-        this(orderRepo, currentUser, mapper, HttpClient.newBuilder().connectTimeout(TIMEOUT).build());
+    public OrderRouteService(MerchantOrderRepository orderRepo, CurrentUser currentUser, ObjectMapper mapper, BusinessStaffService staff) {
+        this(orderRepo, currentUser, mapper, HttpClient.newBuilder().connectTimeout(TIMEOUT).build(), staff);
     }
 
-    OrderRouteService(MerchantOrderRepository orderRepo, CurrentUser currentUser, ObjectMapper mapper, HttpClient http) {
+    OrderRouteService(MerchantOrderRepository orderRepo, CurrentUser currentUser, ObjectMapper mapper, HttpClient http, BusinessStaffService staff) {
+        this.staff = staff;
         this.orderRepo = orderRepo;
         this.currentUser = currentUser;
         this.mapper = mapper;
@@ -68,6 +70,7 @@ public class OrderRouteService {
         boolean allowed = viewer.getRole() == Role.ADMIN
                 || o.getClient().getId().equals(viewer.getId())
                 || o.getMerchant().getOwner().getId().equals(viewer.getId())
+                || staff.works(BusinessKind.MERCHANT, o.getMerchant().getId(), viewer)
                 || (rider != null && rider.getUser().getId().equals(viewer.getId()));
         if (!allowed) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your order");
 

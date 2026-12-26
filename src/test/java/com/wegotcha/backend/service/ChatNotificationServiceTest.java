@@ -25,7 +25,7 @@ import static org.mockito.Mockito.*;
 class ChatNotificationServiceTest {
     private final ChatMessageRepository repository = mock(ChatMessageRepository.class);
     private final NotificationService notifications = mock(NotificationService.class);
-    private final ChatNotificationService service = new ChatNotificationService(repository, new ObjectMapper(), notifications);
+    private final ChatNotificationService service = new ChatNotificationService(repository, new ObjectMapper(), notifications, com.wegotcha.backend.support.TestStaff.none());
 
     private final User poster = User.builder().id(7L).firstName("Ana").lastName("Reyes").build();
     private final User gigster = User.builder().id(15L).firstName("Kai").lastName("Santos").build();

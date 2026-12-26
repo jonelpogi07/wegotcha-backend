@@ -30,6 +30,7 @@ public class StayBookingService {
     private final ChatNotificationService chatNotifications;
     private final BlockService blockService;
     private final LowBalanceNotifier lowBalance;
+    private final BusinessStaffService staff;
 
     @Transactional
     public StayBookingDTO book(User guest, CreateStayRequest req) {
@@ -55,6 +56,7 @@ public class StayBookingService {
         if (property.getOwner().getId().equals(guest.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot book your own property");
         }
+        staff.refuseOwnWorkplace(BusinessKind.PROPERTY, property.getId(), guest);
         if (blockService.isBlocked(guest.getId(), property.getOwner().getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot do this with a user you blocked, or who blocked you");
         }

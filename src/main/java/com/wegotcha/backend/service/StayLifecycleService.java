@@ -28,6 +28,7 @@ public class StayLifecycleService {
     private final ChatNotificationService chatNotifications;
     private final StayAutoCompleteStep completionStep;
     private final com.wegotcha.backend.repository.ReportRepository reportRepo;
+    private final BusinessStaffService staff;
 
     /** One entry point for both sides: the guest cancels their booking, the owner cancels with a reason. */
     @Transactional
@@ -72,8 +73,11 @@ public class StayLifecycleService {
     @Transactional
     public void confirm(User owner, Long bookingId) {
         StayBooking booking = locked(bookingId);
-        requireOwner(booking, owner);
+        requireHost(booking, owner, false, "Accepted");
         requirePending(booking, "Only a pending request can be confirmed");
+        if (booking.getCounterParty() == StayCounterParty.GUEST && !isOwner(booking, owner)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The guest offered another price. Only the owner can agree to it.");
+        }
         if (booking.getCounterParty() == StayCounterParty.OWNER) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Waiting for the guest to reply to your price");
         }
@@ -162,7 +166,7 @@ public class StayLifecycleService {
     @Transactional
     public void downpaymentReceived(User owner, Long bookingId) {
         StayBooking booking = locked(bookingId);
-        requireSentDownpayment(booking, owner);
+        requireSentDownpayment(booking, owner, "Confirmed the downpayment of");
         booking.setPaymentConfirmedAt(ManilaTime.now());
         booking.setStatus(StayStatus.CONFIRMED);
         booking.setUpdatedAt(ManilaTime.now());
@@ -174,7 +178,7 @@ public class StayLifecycleService {
     @Transactional
     public void downpaymentNotReceived(User owner, Long bookingId) {
         StayBooking booking = locked(bookingId);
-        requireSentDownpayment(booking, owner);
+        requireSentDownpayment(booking, owner, "Said the downpayment did not arrive for");
         waitForPayment(booking);
         booking.setUpdatedAt(ManilaTime.now());
         bookingRepo.save(booking);
@@ -188,8 +192,8 @@ public class StayLifecycleService {
         }
     }
 
-    private static void requireSentDownpayment(StayBooking booking, User owner) {
-        requireOwner(booking, owner);
+    private void requireSentDownpayment(StayBooking booking, User owner, String action) {
+        requireHost(booking, owner, true, action);
         requireAwaiting(booking);
         if (booking.getPaymentSubmittedAt() == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The guest has not sent the downpayment yet");
@@ -277,12 +281,12 @@ public class StayLifecycleService {
     @Transactional
     public void decline(User owner, Long bookingId, String reason) {
         StayBooking booking = locked(bookingId);
-        requireOwner(booking, owner);
+        requireHost(booking, owner, false, "Declined");
         requirePending(booking, "Only a pending request can be declined");
         if (reason == null || reason.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A reason is required");
         }
-        cancelBooking(booking, owner, reason.trim(), false);
+        cancelBooking(booking, booking.getProperty().getOwner(), reason.trim(), false);
         chatNotifications.postStayNotice(booking, "The property declined your request: " + reason.trim(),
                 booking.getGuest());
     }
@@ -290,7 +294,7 @@ public class StayLifecycleService {
     @Transactional
     public void checkIn(User owner, Long bookingId) {
         StayBooking booking = locked(bookingId);
-        requireOwner(booking, owner);
+        requireHost(booking, owner, false, "Checked in");
         if (booking.getStatus() != StayStatus.CONFIRMED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a confirmed stay can be checked in");
         }
@@ -306,7 +310,7 @@ public class StayLifecycleService {
     @Transactional
     public void complete(User owner, Long bookingId) {
         StayBooking booking = locked(bookingId);
-        requireOwner(booking, owner);
+        requireHost(booking, owner, false, "Completed");
         if (booking.getStatus() == StayStatus.COMPLETED) return; // idempotent: a repeated press is not an error
         if (booking.getStatus() != StayStatus.CHECKED_IN) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a checked-in stay can be completed");
@@ -320,7 +324,7 @@ public class StayLifecycleService {
     @Transactional
     public void noShow(User owner, Long bookingId) {
         StayBooking booking = locked(bookingId);
-        requireOwner(booking, owner);
+        requireHost(booking, owner, false, "Marked as no-show:");
         if (booking.getStatus() != StayStatus.CONFIRMED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a confirmed stay can be marked as a no-show");
         }
@@ -432,10 +436,18 @@ public class StayLifecycleService {
         }
     }
 
-    private static void requireOwner(StayBooking booking, User user) {
-        if (!booking.getProperty().getOwner().getId().equals(user.getId())) {
+    private static boolean isOwner(StayBooking booking, User user) {
+        return booking.getProperty().getOwner().getId().equals(user.getId());
+    }
+
+    /** The owner, or staff of this property. What staff did is recorded, and rolled back if the action is refused. */
+    private void requireHost(StayBooking booking, User user, boolean payment, String action) {
+        Property p = booking.getProperty();
+        if (staff.actFor(user, BusinessKind.PROPERTY, p.getId(), p.getOwner(), payment, booking.getGuest()) == null) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the property owner can do this");
         }
+        if (action.equals("Completed") && booking.getStatus() == StayStatus.COMPLETED) return; // a repeated press
+        staff.log(user, BusinessKind.PROPERTY, p.getId(), p.getOwner(), action + " stay #" + booking.getId());
     }
 
     private static String fullName(User user) {

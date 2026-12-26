@@ -19,6 +19,7 @@ public class RiderDispatchNotifier {
 
     private final PartnerRiderRepository riders;
     private final NotificationService notifications;
+    private final BusinessStaffService staff;
 
     /** Call whenever an order enters SEARCHING_RIDER (first time or released back). */
     public void dispatch(MerchantOrder o) {
@@ -33,12 +34,13 @@ public class RiderDispatchNotifier {
     private void push(MerchantOrder o) {
         Merchant m = o.getMerchant();
         Long clientId = o.getClient().getId(), ownerId = m.getOwner().getId();
+        var staffIds = staff.activeStaff(com.wegotcha.backend.domain.BusinessKind.MERCHANT, m.getId()).stream().map(u -> u.getId()).toList();
         String title = "New delivery job nearby";
         String body = (m.getName() == null ? "" : m.getName().trim())
                 + (o.getDeliveryFee() == null ? "" : " · ₱" + o.getDeliveryFee() + " fee");
         for (PartnerRider r : riders.findByStatusAndIsAvailableTrue(PartnerRiderStatus.APPROVED)) {
             Long uid = r.getUser().getId();
-            if (Objects.equals(uid, clientId) || Objects.equals(uid, ownerId)) continue;
+            if (Objects.equals(uid, clientId) || Objects.equals(uid, ownerId) || staffIds.contains(uid)) continue;
             // The search start is in the key so a job released back to search notifies again.
             // Both waves share the key, so the second dispatch cannot double-notify.
             notifications.notify(r.getUser(), null, NotificationType.RIDER_JOB, title, body, "/rider",

@@ -29,8 +29,9 @@ public class MerchantOrderController {
 
     @GetMapping("/store")
     public Page<MerchantOrderDTO> store(@RequestParam(defaultValue = "0") int page,
-                                        @RequestParam(defaultValue = "20") int size) {
-        return orderService.merchantOrders(page, size);
+                                        @RequestParam(defaultValue = "20") int size,
+                                        @RequestParam(required = false) Long merchantId) {
+        return orderService.merchantOrders(page, size, merchantId);
     }
 
     @GetMapping("/{id}")

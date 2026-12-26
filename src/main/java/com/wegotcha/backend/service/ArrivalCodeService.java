@@ -31,6 +31,7 @@ public class ArrivalCodeService {
     private final CurrentUser currentUser;
     private final NotificationService notifications;
     private final EntityManager entityManager;
+    private final BusinessStaffService staff;
 
     private record Meeting(User shows, User enters, boolean open) {}
 
@@ -55,6 +56,23 @@ public class ArrivalCodeService {
         };
     }
 
+    /** The person themself, or staff standing in for the store that shows a code or the host or provider that enters one. */
+    private boolean on(User caller, ArrivalCode.Kind kind, Long id, User side) {
+        if (same(caller, side)) return true;
+        return switch (kind) {
+            case GIG -> staff.serviceOwner(caller, jobRepo.findById(id).orElseThrow(ArrivalCodeService::notFound)) != null;
+            case PICKUP -> {
+                MerchantOrder o = orderRepo.findById(id).orElseThrow(ArrivalCodeService::notFound);
+                yield staff.actFor(caller, BusinessKind.MERCHANT, o.getMerchant().getId(), o.getMerchant().getOwner(), false, o.getClient(), rider(o)) != null;
+            }
+            case STAY -> {
+                StayBooking b = stayRepo.findById(id).orElseThrow(ArrivalCodeService::notFound);
+                yield staff.actFor(caller, BusinessKind.PROPERTY, b.getProperty().getId(), b.getProperty().getOwner(), false, b.getGuest()) != null;
+            }
+            case DELIVERY -> false;
+        };
+    }
+
     private User hired(JobPost j) {
         return j.getAcceptedApplicationId() == null ? null
                 : applicationRepo.findById(j.getAcceptedApplicationId()).map(Application::getApplicant).orElse(null);
@@ -67,7 +85,8 @@ public class ArrivalCodeService {
     public String show(ArrivalCode.Kind kind, Long id) {
         User caller = currentUser.get();
         Meeting m = meeting(kind, id);
-        if (caller.getRole() != Role.ADMIN && !same(caller, m.shows())) throw notFound();
+        boolean shows = kind == ArrivalCode.Kind.PICKUP ? on(caller, kind, id, m.shows()) : same(caller, m.shows());
+        if (caller.getRole() != Role.ADMIN && !shows) throw notFound();
         if (!m.open()) throw conflict("There is no code to show right now");
         codes.createIfMissing(kind.name(), id, String.format("%04d", RANDOM.nextInt(10_000)));
         return codes.findByKindAndRefId(kind, id).orElseThrow().getPin();
@@ -78,7 +97,8 @@ public class ArrivalCodeService {
     public void check(ArrivalCode.Kind kind, Long id, String pin) {
         User caller = currentUser.requireNonAdmin();
         Meeting m = meeting(kind, id);
-        if (!same(caller, m.enters())) throw notFound(); // before counting, so a stranger cannot lock the code
+        boolean enters = kind == ArrivalCode.Kind.PICKUP ? same(caller, m.enters()) : on(caller, kind, id, m.enters());
+        if (!enters) throw notFound(); // before counting, so a stranger cannot lock the code
         if (!m.open()) throw conflict("This code was already used or is not ready yet");
         ArrivalCode code = codes.findForUpdate(kind, id)
                 .orElseThrow(() -> conflict(notOpenedYet(kind)));
@@ -111,6 +131,10 @@ public class ArrivalCodeService {
         if (j.getStatus() != JobStatus.IN_PROGRESS) throw conflict("This gig is no longer in progress");
         j.setArrivedAt(ManilaTime.now());
         jobRepo.save(j);
+        User caller = currentUser.requireNonAdmin();
+        if (staff.serviceOwner(caller, j) != null) {
+            staff.log(caller, BusinessKind.SERVICE, j.getTargetProviderId(), hired(j), "Used the arrival code for \"" + j.getTitle() + "\"");
+        }
         notifications.notify(j.getPoster(), hired(j), NotificationType.GIG, "Arrival confirmed",
                 "Your code for \"" + j.getTitle() + "\" was used. Mark the gig as completed when the work is done.",
                 "/jobs/" + jobId, "arrived:" + jobId);

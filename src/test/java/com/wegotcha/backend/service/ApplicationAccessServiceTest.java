@@ -12,7 +12,7 @@ class ApplicationAccessServiceTest {
 
     @Test
     void chatOpenWhileOffered() {
-        ApplicationAccessService access = new ApplicationAccessService(null, null, null);
+        ApplicationAccessService access = new ApplicationAccessService(null, null, null, com.wegotcha.backend.support.TestStaff.none());
         EnumSet<ApplicationStatus> open = EnumSet.of(ApplicationStatus.SCREENING, ApplicationStatus.OFFERED, ApplicationStatus.ACCEPTED);
         for (ApplicationStatus s : ApplicationStatus.values()) {
             assertEquals(open.contains(s), access.canChat(Application.builder().status(s).build()), s.name());

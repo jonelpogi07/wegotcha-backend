@@ -31,7 +31,7 @@ class PropertyPublicReadTest {
     private final SystemSettingsService settings = mock(SystemSettingsService.class);
     private final com.wegotcha.backend.service.BlockService blocks = mock(com.wegotcha.backend.service.BlockService.class);
     private final PropertyController controller = new PropertyController(propertyRepo, roomRepo,
-            mock(RoomBlockRepository.class), mock(StayBookingRepository.class), availability, currentUser, settings, blocks);
+            mock(RoomBlockRepository.class), mock(StayBookingRepository.class), availability, currentUser, settings, blocks, com.wegotcha.backend.support.TestStaff.none());
 
     private final User owner = User.builder().id(7L).role(Role.USER).build();
     private final User stranger = User.builder().id(8L).role(Role.USER).build();

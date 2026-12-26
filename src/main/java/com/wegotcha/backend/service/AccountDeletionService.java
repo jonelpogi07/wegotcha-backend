@@ -51,6 +51,7 @@ public class AccountDeletionService {
     private final PropertyRepository propertyRepo;
     private final GigsterServiceRepository gigsterServiceRepo;
     private final IdCheckService idChecks;
+    private final BusinessStaffService staff;
 
     @Transactional
     public void delete(User u, String password, boolean forfeitGigCoins) {
@@ -89,6 +90,7 @@ public class AccountDeletionService {
                 "Forfeited on account deletion", null, "account-deletion");
         }
         deactivateListings(userId);
+        staff.forgetPerson(userId);
         idChecks.accountDeleted(u);
         // Each user gets its own placeholder address so the unique email column never collides.
         u.setEmail("deleted-" + userId + "@deleted.invalid");
@@ -126,11 +128,12 @@ public class AccountDeletionService {
 
     /** A disabled owner cannot serve customers, so their storefronts leave search and ordering. */
     private void deactivateListings(Long userId) {
-        merchantRepo.findByOwnerId(userId).ifPresent(m -> { m.setIsActive(false); merchantRepo.save(m); });
-        serviceProviderRepo.findByOwnerId(userId).ifPresent(p -> { p.setIsActive(false); serviceProviderRepo.save(p); });
+        merchantRepo.findByOwnerId(userId).ifPresent(m -> { m.setIsActive(false); merchantRepo.save(m); staff.forget(BusinessKind.MERCHANT, m.getId()); });
+        serviceProviderRepo.findByOwnerId(userId).ifPresent(p -> { p.setIsActive(false); serviceProviderRepo.save(p); staff.forget(BusinessKind.SERVICE, p.getId()); });
         for (Property p : propertyRepo.findByOwnerIdOrderByIdDesc(userId)) {
             p.setIsActive(false);
             propertyRepo.save(p);
+            staff.forget(BusinessKind.PROPERTY, p.getId());
         }
         for (GigsterService g : gigsterServiceRepo.findByOwnerIdOrderBySortOrderAscIdAsc(userId)) {
             g.setIsActive(false);

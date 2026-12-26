@@ -23,6 +23,8 @@ public class ChatMessage {
     @Builder.Default
     private LocalDateTime createdAt = ManilaTime.now();
     private LocalDateTime readAt;
+    /** Staff reply under the owner's name (sender); this is who really typed it. */
+    private Long sentById;
     /** "text" for normal messages, or "report" / "appeal" / "system" for notification cards. */
     private String type;
     /** JSON payload for report/appeal/system notification cards. */

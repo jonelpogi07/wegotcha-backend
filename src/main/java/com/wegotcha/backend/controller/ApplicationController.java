@@ -32,6 +32,8 @@ public class ApplicationController {
     private final com.wegotcha.backend.service.GigCoinLedgerService ledger;
     private final com.wegotcha.backend.service.SystemSettingsService settings;
     private final com.wegotcha.backend.service.LowBalanceNotifier lowBalance;
+    private final com.wegotcha.backend.service.BusinessStaffService staff;
+    private final com.wegotcha.backend.repository.ServiceProviderRepository providerRepo;
 
     @GetMapping("/mine")
     public Page<ApplicationDTO> mine(
@@ -40,6 +42,26 @@ public class ApplicationController {
         Long uid = accessService.currentUser().getId();
         Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(size, 50), Sort.by(Sort.Order.desc("createdAt")));
         return appRepo.findByApplicantId(uid, pageable).map(this::toDto);
+    }
+
+    /** One provider's bookings, for its owner or staff. shortcut: the 100 newest only, page it when a provider has more open at once. */
+    @GetMapping("/provider/{providerId}")
+    @Transactional(readOnly = true)
+    public List<ApplicationDTO> byProvider(@PathVariable Long providerId) {
+        User me = accessService.currentUser();
+        ServiceProvider p = providerRepo.findById(providerId).orElseThrow();
+        if (staff.actFor(me, BusinessKind.SERVICE, providerId, p.getOwner(), false) == null) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.FORBIDDEN, "You do not work for this service");
+        }
+        return appRepo.findByJobSourceTypeAndJobTargetProviderIdOrderByIdDesc(GigSourceType.SERVICE, providerId, PageRequest.of(0, 100))
+            .stream().map(a -> forStaff(a, toDto(a))).toList();
+    }
+
+    /** Staff never get the owner's number or GCash. */
+    private ApplicationDTO forStaff(Application a, ApplicationDTO dto) {
+        if (accessService.isStaffFor(a)) dto.setApplicantContact(null);
+        return dto;
     }
 
     @GetMapping("/job/{jobId}")
@@ -409,7 +431,7 @@ public class ApplicationController {
     @Transactional
     @PostMapping("/{id}/respond-invitation")
     public ApplicationDTO respondInvitation(@PathVariable Long id, @RequestBody java.util.Map<String, String> body) {
-        Application a = accessService.getApplicationForApplicantForUpdate(id);
+        Application a = accessService.getRequestToAnswerForUpdate(id);
         // INVITED = invited to apply (accepting joins the applicant pool);
         // OFFERED = poster picked this gigster (accepting hires them).
         boolean isOffer = a.getStatus() == ApplicationStatus.OFFERED;
@@ -459,7 +481,11 @@ public class ApplicationController {
             throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.BAD_REQUEST, "response must be 'accept' or 'decline'");
         }
-        return toDto(a);
+        if (accessService.isStaffFor(a)) {
+            staff.log(accessService.currentUser(), BusinessKind.SERVICE, gig.getTargetProviderId(), a.getApplicant(),
+                ("accept".equalsIgnoreCase(response) ? "Accepted" : "Declined") + " the booking \"" + gig.getTitle() + "\"");
+        }
+        return forStaff(a, toDto(a));
     }
 
 @Transactional

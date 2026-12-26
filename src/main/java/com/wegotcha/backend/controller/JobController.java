@@ -68,6 +68,7 @@ public class JobController {
     private final com.wegotcha.backend.service.JobCompletionService jobCompletionService;
     private final org.springframework.context.ApplicationEventPublisher publisher;
     private final com.wegotcha.backend.service.BlockService blockService;
+    private final com.wegotcha.backend.service.BusinessStaffService staff;
 
     @GetMapping
     public Page<JobPostDTO> search(
@@ -207,6 +208,7 @@ public class JobController {
         if (provider.getOwner().getId().equals(currentUser.requireNonAdmin().getId())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You cannot book your own service profile");
         }
+        staff.refuseOwnWorkplace(BusinessKind.SERVICE, provider.getId(), currentUser.requireNonAdmin());
         requireNotBlocked(currentUser.requireNonAdmin().getId(), provider.getOwner().getId());
         Map<Long, ServicePackage> packagesById = provider.getPackages().stream()
             .collect(Collectors.toMap(ServicePackage::getId, item -> item));
@@ -475,14 +477,24 @@ public class JobController {
         if (!authorized && j.getTargetGigsterId() != null) {
             authorized = j.getTargetGigsterId().equals(viewer.getId());
         }
+        User actor = viewer;
+        if (!authorized) {
+            User owner = staff.serviceOwner(viewer, j);
+            if (owner != null) {
+                staff.log(viewer, BusinessKind.SERVICE, j.getTargetProviderId(), owner, "Completed \"" + j.getTitle() + "\"");
+                authorized = true;
+                actor = owner; // the client sees the business, not who pressed the button
+            }
+        }
         if (!authorized) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the poster, assigned provider, or admin can complete this gig");
         }
         boolean first = j.getStatus() != JobStatus.COMPLETED;
         jobCompletionService.complete(j, viewer);
         if (first && j.getAcceptedApplicationId() != null) {
+            User by = actor;
             applicationRepo.findById(j.getAcceptedApplicationId())
-                .ifPresent(a -> chatNotificationService.postGigCompletedNotice(a, viewer));
+                .ifPresent(a -> chatNotificationService.postGigCompletedNotice(a, by));
         }
         return toDto(j);
     }
@@ -822,7 +834,8 @@ public class JobController {
         if (viewer.getRole() == Role.ADMIN || job.getPoster().getId().equals(viewer.getId())) return true;
         if (job.getTargetGigsterId() != null && job.getTargetGigsterId().equals(viewer.getId())) return true;
         return job.getTargetProviderId() != null
-            && serviceProviderRepo.existsByIdAndOwnerId(job.getTargetProviderId(), viewer.getId());
+            && (serviceProviderRepo.existsByIdAndOwnerId(job.getTargetProviderId(), viewer.getId())
+                || staff.serviceOwner(viewer, job) != null);
     }
 
     private static String truncateTitle(String title) {

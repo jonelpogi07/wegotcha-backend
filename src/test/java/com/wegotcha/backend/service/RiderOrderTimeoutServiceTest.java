@@ -32,7 +32,7 @@ class RiderOrderTimeoutServiceTest {
     private final com.wegotcha.backend.repository.UserRepository userRepo =
         mock(com.wegotcha.backend.repository.UserRepository.class);
     private final RiderOrderTimeoutService service = new RiderOrderTimeoutService(merchantRepo, settings,
-        dispatch, notifications, merchantOrders, currentUser, userRepo);
+        dispatch, notifications, merchantOrders, currentUser, userRepo, com.wegotcha.backend.support.TestStaff.none());
 
     private final User client = User.builder().id(9L).build();
     private final PartnerRider rider = PartnerRider.builder().id(3L).user(User.builder().id(31L).build()).build();

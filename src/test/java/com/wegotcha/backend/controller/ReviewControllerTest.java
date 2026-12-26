@@ -29,7 +29,7 @@ class ReviewControllerTest {
     private final PropertyRepository properties = mock(PropertyRepository.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
     private final ReviewController controller =
-        new ReviewController(reviews, users, jobs, apps, providers, merchants, stays, properties, currentUser);
+        new ReviewController(reviews, users, jobs, apps, providers, merchants, stays, properties, currentUser, com.wegotcha.backend.support.TestStaff.none());
 
     private final User client = User.builder().id(1L).firstName("Ron").build();
     private final User worker = User.builder().id(42L).firstName("Jonel").build();

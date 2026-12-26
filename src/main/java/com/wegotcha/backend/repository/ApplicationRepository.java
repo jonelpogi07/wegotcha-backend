@@ -34,6 +34,9 @@ public interface ApplicationRepository extends JpaRepository<Application, Long>,
     Optional<Application> findFirstByJobIdAndApplicantIdAndStatusInOrderByCreatedAtDesc(
             Long jobId, Long applicantId, Collection<ApplicationStatus> statuses);
     List<Application> findByApplicantId(Long applicantId);
+    /** A provider's own bookings, newest first. */
+    @EntityGraph(attributePaths = {"job", "job.poster", "applicant"})
+    List<Application> findByJobSourceTypeAndJobTargetProviderIdOrderByIdDesc(com.wegotcha.backend.domain.GigSourceType type, Long providerId, Pageable pageable);
     List<Application> findByApplicantIdOrJobPosterId(Long applicantId, Long posterId);
 
     @EntityGraph(attributePaths = {"job", "applicant", "job.poster"})

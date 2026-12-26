@@ -28,7 +28,7 @@ class ArrivalCodeServiceTest {
     private final CurrentUser currentUser = mock(CurrentUser.class);
     private final NotificationService notifications = mock(NotificationService.class);
     private final EntityManager em = mock(EntityManager.class);
-    private final ArrivalCodeService service = new ArrivalCodeService(codes, jobs, apps, orders, stays, currentUser, notifications, em);
+    private final ArrivalCodeService service = new ArrivalCodeService(codes, jobs, apps, orders, stays, currentUser, notifications, em, com.wegotcha.backend.support.TestStaff.none());
 
     private final User client = User.builder().id(1L).role(Role.USER).build();
     private final User worker = User.builder().id(2L).role(Role.USER).build();
@@ -186,7 +186,7 @@ class ArrivalCodeServiceTest {
         MerchantOrderService orderService = mock(MerchantOrderService.class);
         StayLifecycleService stayService = mock(StayLifecycleService.class);
         var oc = new MerchantOrderController(orderService, mock(OrderRouteService.class));
-        var sc = new StayController(mock(StayBookingService.class), stayService, stays, currentUser);
+        var sc = new StayController(mock(StayBookingService.class), stayService, stays, currentUser, com.wegotcha.backend.support.TestStaff.none(), org.mockito.Mockito.mock(com.wegotcha.backend.repository.PropertyRepository.class));
         refused(409, "QR code or PIN", () -> oc.pickedUp(50L));
         refused(409, "QR code or PIN", () -> oc.delivered(50L));
         refused(409, "QR code or PIN", () -> sc.checkIn(12L));

@@ -30,7 +30,7 @@ class OrderNotificationMatrixTest {
     private final RiderDispatchNotifier dispatch = mock(RiderDispatchNotifier.class);
     private final MerchantOrderService service = new MerchantOrderService(orderRepo, mock(MerchantRepository.class), currentUser,
         settings, mock(DeliveryFeeCalculator.class), riders, mock(CodPolicy.class), mock(GigCoinLedgerService.class), userRepo,
-        mock(BlockService.class), notifications, mock(LowBalanceNotifier.class), dispatch, mock(ReviewRepository.class));
+        mock(BlockService.class), notifications, mock(LowBalanceNotifier.class), dispatch, mock(ReviewRepository.class), com.wegotcha.backend.support.TestStaff.none());
 
     private final User owner = User.builder().id(5L).role(Role.USER).build();
     private final User client = User.builder().id(9L).role(Role.USER).build();
@@ -176,7 +176,7 @@ class OrderNotificationMatrixTest {
     // ---- timeouts / system actor ----
 
     private final RiderOrderTimeoutService timeouts = new RiderOrderTimeoutService(orderRepo, settings, dispatch,
-        notifications, service, currentUser, userRepo);
+        notifications, service, currentUser, userRepo, com.wegotcha.backend.support.TestStaff.none());
 
     @Test void merchantSilentExpiryNotifiesClientAndStore() {
         order.setStatus(MerchantOrderStatus.PENDING_MERCHANT);
@@ -206,7 +206,7 @@ class OrderNotificationMatrixTest {
         order.setRider(rider);
         when(orderRepo.findByRiderIdAndStatusAndPaymentSubmittedAtIsNull(3L, MerchantOrderStatus.PENDING_PAYMENT))
             .thenReturn(List.of(order));
-        new RiderOrderReleaserImpl(orderRepo, dispatch, notifications).releasePrePayment(3L);
+        new RiderOrderReleaserImpl(orderRepo, dispatch, notifications, com.wegotcha.backend.support.TestStaff.none()).releasePrePayment(3L);
         assertEquals("CS", recipients(User.builder().id(0L).build()));
     }
 }

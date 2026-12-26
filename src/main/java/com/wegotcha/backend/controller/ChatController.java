@@ -35,6 +35,7 @@ public class ChatController {
     private final org.springframework.context.ApplicationEventPublisher publisher;
     private final com.wegotcha.backend.service.BlockService blockService;
     private final com.wegotcha.backend.service.OrderChatService orderChat;
+    private final com.wegotcha.backend.service.BusinessStaffService staff;
 
     @GetMapping("/threads")
     public List<ChatThreadDTO> threads() {
@@ -63,6 +64,19 @@ public class ChatController {
         if (stays.size() > 100) stays = new ArrayList<>(stays.subList(0, 100));
         for (StayBooking b : stays) addIfPresent(threads, stayThread(b, u, true));
 
+        // Customers of the places this person works at, seen from the owner's side
+        org.springframework.data.domain.Pageable newest = org.springframework.data.domain.PageRequest.of(0, 100);
+        for (Long id : staff.workplaces(u, BusinessKind.SERVICE)) {
+            for (Application a : appRepo.findByJobSourceTypeAndJobTargetProviderIdOrderByIdDesc(GigSourceType.SERVICE, id, newest)) {
+                if (!a.getJob().getPoster().getId().equals(u.getId())) addIfPresent(threads, appThread(a, a.getApplicant(), true));
+            }
+        }
+        for (Long id : staff.workplaces(u, BusinessKind.PROPERTY)) {
+            for (StayBooking b : stayRepo.findByPropertyIdOrderByCheckInDesc(id).stream().limit(100).toList()) {
+                if (!b.getGuest().getId().equals(u.getId())) addIfPresent(threads, stayThread(b, b.getProperty().getOwner(), true));
+            }
+        }
+
         // Delivery order threads: the client and their rider
         for (com.wegotcha.backend.service.OrderChatService.OrderThread ot : orderChat.forUser(u.getId())) {
             addIfPresent(threads, orderThread(ot, u, true));
@@ -81,12 +95,13 @@ public class ChatController {
         Application application = requireParticipant(threadId, u);
         requireScreeningUnlockedForPoster(application, u);
         ChatThreadDTO t = null;
+        User me = side(threadId, application, u);
         if (application != null) {
-            t = appThread(application, u, false);
+            t = appThread(application, me, false);
         } else if (isOrderThread(threadId)) {
             t = orderChat.find(threadId).map(ot -> orderThread(ot, u, false)).orElse(null);
         } else if (com.wegotcha.backend.service.ChatNotificationService.isStayThread(threadId)) {
-            t = stayThread(stayRepo.findById(stayBookingId(threadId)).orElseThrow(), u, false);
+            t = stayThread(stayRepo.findById(stayBookingId(threadId)).orElseThrow(), me, false);
         } else if (!com.wegotcha.backend.service.ChatNotificationService.isGigThread(threadId)) {
             t = reportThread(reportRepo.findById(-threadId).orElseThrow(), u);
         }
@@ -234,6 +249,7 @@ public class ChatController {
         User user = currentUser.requireNonAdmin();
         Application application = requireParticipant(threadId, user);
         requireScreeningUnlockedForPoster(application, user);
+        User me = side(threadId, application, user);
         org.springframework.data.domain.Pageable page = org.springframework.data.domain.PageRequest.of(0, 200);
         List<ChatMessage> list;
         if (afterId != null) {
@@ -255,7 +271,8 @@ public class ChatController {
             ChatMessageDTO d = new ChatMessageDTO();
             d.setId(m.getId()); 
             d.setThreadId(m.getThreadId()); 
-            d.setSenderId(m.getSender() != null ? m.getSender().getId() : 0L);
+            // Staff see the business's messages as their own side.
+            d.setSenderId(m.getSender() == null ? 0L : m.getSender().getId().equals(me.getId()) ? user.getId() : m.getSender().getId());
             d.setBody(m.getBody()); 
             d.setCreatedAt(m.getCreatedAt()); 
             d.setReadAt(m.getReadAt()); 
@@ -313,20 +330,26 @@ public class ChatController {
                 org.springframework.http.HttpStatus.CONFLICT, "This order chat is closed");
         }
         // The thread stays readable, but a block stops new messages in both directions.
-        User recipient = otherParticipant(threadId, u, application);
-        if (recipient != null && blockService.isBlocked(u.getId(), recipient.getId())) {
+        User me = side(threadId, application, u);
+        User recipient = otherParticipant(threadId, me, application);
+        if (recipient != null && (blockService.isBlocked(me.getId(), recipient.getId())
+                || (me != u && blockService.isBlocked(u.getId(), recipient.getId())))) {
             throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.FORBIDDEN,
                 "You cannot send messages to this user. Unblock them first.");
         }
 
-        ChatMessage m = ChatMessage.builder().threadId(threadId).sender(u).body(body.getBody().trim()).build();
+        ChatMessage m = ChatMessage.builder().threadId(threadId).sender(me).sentById(me == u ? null : u.getId()).body(body.getBody().trim()).build();
         msgRepo.save(m);
         if (recipient != null) {
-            String name = ((u.getFirstName() != null ? u.getFirstName() : "") + " "
-                + (u.getLastName() != null ? u.getLastName() : "")).trim();
-            publisher.publishEvent(new com.wegotcha.backend.service.ChatMessageSentEvent(
-                threadId, m.getId(), u.getId(), name, recipient.getId(), m.getBody(), m.getType()));
+            String name = ((me.getFirstName() != null ? me.getFirstName() : "") + " "
+                + (me.getLastName() != null ? me.getLastName() : "")).trim();
+            List<User> to = new ArrayList<>(List.of(recipient));
+            to.addAll(staffBeside(threadId, application, recipient));
+            for (User r : to) {
+                publisher.publishEvent(new com.wegotcha.backend.service.ChatMessageSentEvent(
+                    threadId, m.getId(), u.getId(), name, r.getId(), m.getBody(), m.getType()));
+            }
         }
         ChatMessageDTO d = new ChatMessageDTO();
         d.setId(m.getId()); 
@@ -343,13 +366,14 @@ public class ChatController {
         User u = currentUser.requireNonAdmin();
         Application application = requireParticipant(threadId, u);
         requireScreeningUnlockedForPoster(application, u);
+        User me = side(threadId, application, u);
         Long lastReadId = body != null ? body.get("lastReadId") : null;
         
         if (lastReadId != null) {
             List<ChatMessage> unreadMessages = msgRepo.findByThreadIdAndIdGreaterThan(threadId, 0L)
                 .stream()
                 .filter(m -> m.getId() <= lastReadId && m.getReadAt() == null
-                    && (m.getSender() == null || !m.getSender().getId().equals(u.getId())))
+                    && (m.getSender() == null || !m.getSender().getId().equals(me.getId())))
                 .toList();
             for (ChatMessage m : unreadMessages) {
                 m.setReadAt(ManilaTime.now());
@@ -365,6 +389,33 @@ public class ChatController {
         return reportService.createChatReport(currentUser.requireNonAdmin(), threadId, request);
     }
 
+    /** Who the caller speaks as: themself, or the owner when they are staff there. Null when they have no part in a gig or stay chat. */
+    private User side(Long threadId, Application application, User u) {
+        if (application != null) {
+            if (application.getApplicant().getId().equals(u.getId()) || application.getJob().getPoster().getId().equals(u.getId())) return u;
+            return staff.serviceOwner(u, application.getJob());
+        }
+        if (com.wegotcha.backend.service.ChatNotificationService.isStayThread(threadId)) {
+            StayBooking b = stayRepo.findById(stayBookingId(threadId)).orElseThrow();
+            if (b.getGuest().getId().equals(u.getId()) || b.getProperty().getOwner().getId().equals(u.getId())) return u;
+            return staff.actFor(u, BusinessKind.PROPERTY, b.getProperty().getId(), b.getProperty().getOwner(), false);
+        }
+        return u;
+    }
+
+    /** Staff who should also hear a customer's message to the owner. */
+    private List<User> staffBeside(Long threadId, Application application, User recipient) {
+        if (application != null) {
+            JobPost j = application.getJob();
+            return j.getSourceType() == GigSourceType.SERVICE && j.getTargetProviderId() != null
+                && recipient.getId().equals(application.getApplicant().getId())
+                ? staff.activeStaff(BusinessKind.SERVICE, j.getTargetProviderId()) : List.of();
+        }
+        if (!com.wegotcha.backend.service.ChatNotificationService.isStayThread(threadId)) return List.of();
+        Property p = stayRepo.findById(stayBookingId(threadId)).orElseThrow().getProperty();
+        return recipient.getId().equals(p.getOwner().getId()) ? staff.activeStaff(BusinessKind.PROPERTY, p.getId()) : List.of();
+    }
+
     private Application requireParticipant(Long threadId, User user) {
         if (threadId == 0) {
             throw new org.springframework.web.server.ResponseStatusException(
@@ -372,9 +423,7 @@ public class ChatController {
         }
         if (threadId > 0) {
             Application application = appRepo.findById(threadId).orElseThrow();
-            boolean participant = application.getApplicant().getId().equals(user.getId())
-                || application.getJob().getPoster().getId().equals(user.getId());
-            if (!participant) {
+            if (side(threadId, application, user) == null) {
                 throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.FORBIDDEN, "Not a participant in this thread");
             }
@@ -389,11 +438,7 @@ public class ChatController {
             return null;
         }
         if (com.wegotcha.backend.service.ChatNotificationService.isStayThread(threadId)) {
-            long bookingId = -threadId - com.wegotcha.backend.service.ChatNotificationService.STAY_THREAD_BASE;
-            StayBooking booking = stayRepo.findById(bookingId).orElseThrow();
-            boolean participant = booking.getGuest().getId().equals(user.getId())
-                || booking.getProperty().getOwner().getId().equals(user.getId());
-            if (!participant) {
+            if (side(threadId, null, user) == null) {
                 throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.FORBIDDEN, "Not a participant in this thread");
             }

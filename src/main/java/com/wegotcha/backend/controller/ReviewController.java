@@ -23,6 +23,7 @@ public class ReviewController {
     private final StayBookingRepository stayBookingRepo;
     private final PropertyRepository propertyRepo;
     private final CurrentUser currentUser;
+    private final com.wegotcha.backend.service.BusinessStaffService staff;
 
     /**
      * Unified rating endpoint: rate the counterparty for any completed work item.
@@ -133,6 +134,10 @@ public class ReviewController {
             }
         }
 
+        if (ratedJob.getSourceType() == GigSourceType.SERVICE) {
+            staff.refuseOwnWorkplace(BusinessKind.SERVICE, ratedJob.getTargetProviderId(), rater);
+        }
+
         // Idempotent: upsert the review
         // Job-keyed reviews may have been saved under the other job work type (or for the wrong person) by older code.
         Review existing = (workType == Review.WorkType.INVITE
@@ -185,6 +190,7 @@ public class ReviewController {
         boolean guestRated;
         User reviewee;
         if (booking.getGuest().getId().equals(rater.getId())) {
+            staff.refuseOwnWorkplace(BusinessKind.PROPERTY, booking.getProperty().getId(), rater);
             reviewee = booking.getProperty().getOwner();
             guestRated = true;
         } else if (booking.getProperty().getOwner().getId().equals(rater.getId())) {

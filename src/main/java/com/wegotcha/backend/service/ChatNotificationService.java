@@ -56,6 +56,14 @@ public class ChatNotificationService {
     private final ChatMessageRepository msgRepo;
     private final ObjectMapper objectMapper;
     private final NotificationService notifications;
+    private final BusinessStaffService staff;
+
+    /** A service provider's staff get a copy of the booking alerts the provider gets. */
+    private void alertProviderStaff(Application a, User actor, NotificationType type, String title, String body, String key) {
+        JobPost job = a.getJob();
+        if (job == null || job.getSourceType() != GigSourceType.SERVICE) return;
+        staff.alertStaff(BusinessKind.SERVICE, job.getTargetProviderId(), actor, type, title, body, key);
+    }
 
     @Transactional
     public void postReportNotice(Report report, String reporterRole) {
@@ -174,6 +182,7 @@ public class ChatNotificationService {
         boolean gigsterBooking = application.getJob() != null && application.getJob().getTargetGigsterId() != null;
         notifications.notify(application.getApplicant(), client, NotificationType.SERVICE, "Service request", body,
             gigsterBooking ? "/explore?tab=gigsters&pill=incoming" : "/my-gigs?tab=direct", "direct-service-request:" + threadId);
+        alertProviderStaff(application, client, NotificationType.SERVICE, "Service request", body, "direct-service-request:" + threadId);
     }
 
     @Transactional
@@ -212,6 +221,8 @@ public class ChatNotificationService {
         notifications.notify(to, actor, NotificationType.GIG, "Gig completed",
             fullName(actor) + " marked \"" + jobTitle(job) + "\" as completed. Open it to leave a rating.",
             "/jobs/" + jobId(job), "gig-completed:" + application.getId());
+        if (to != poster) alertProviderStaff(application, actor, NotificationType.GIG, "Booking completed",
+            fullName(actor) + " marked \"" + jobTitle(job) + "\" as completed.", "gig-completed:" + application.getId());
     }
 
     /** The provider or gigster declined a direct booking, which closed it; refund is what went back to the client. */
@@ -363,6 +374,8 @@ public class ChatNotificationService {
         notifications.notify(application.getApplicant(), null, NotificationType.GIG, "Gig cancelled",
             "\"" + jobTitle(job) + "\" was cancelled.",
             "/jobs/" + jobId(job), "gig-cancelled:" + application.getId());
+        alertProviderStaff(application, null, NotificationType.GIG, "Booking cancelled",
+            "\"" + jobTitle(job) + "\" was cancelled.", "gig-cancelled:" + application.getId());
     }
 
     /** Stay update for {@code recipient}; null notifies both the guest and the property owner. */
@@ -388,6 +401,9 @@ public class ChatNotificationService {
         String eventKey = "stay:" + booking.getId() + ":" + status
             + (status == StayStatus.AWAITING_PAYMENT ? ":d" + booking.getDownpaymentRound() : "")
             + (booking.getCounterParty() == null ? "" : ":c" + booking.getCounterRound());
+        if (!toGuest && booking.getProperty() != null) {
+            staff.alertStaff(BusinessKind.PROPERTY, booking.getProperty().getId(), null, NotificationType.STAY, title, body, eventKey);
+        }
         if (recipient != null) {
             notifications.notify(recipient, null, NotificationType.STAY, title, body, link, eventKey);
             return;

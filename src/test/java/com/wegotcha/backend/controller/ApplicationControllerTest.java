@@ -32,7 +32,7 @@ class ApplicationControllerTest {
         final com.wegotcha.backend.service.LowBalanceNotifier lowBalance = mock(com.wegotcha.backend.service.LowBalanceNotifier.class);
         final ApplicationController controller = new ApplicationController(
             applications, jobs, mock(UserRepository.class), mock(ReportRepository.class),
-            mock(ReviewRepository.class), access, notifications, gigsterServices, ledger, settings, lowBalance);
+            mock(ReviewRepository.class), access, notifications, gigsterServices, ledger, settings, lowBalance, com.wegotcha.backend.support.TestStaff.none(), org.mockito.Mockito.mock(com.wegotcha.backend.repository.ServiceProviderRepository.class));
         final JobPost job = JobPost.builder()
             .id(8L).title("Garden cleanup").poster(poster)
             .status(JobStatus.OPEN).isScreened(true).amount(1500.0).build();
@@ -56,6 +56,7 @@ class ApplicationControllerTest {
             application.setQuoteAmount(1800.0);
             application.setAgreedFromAmount(1500.0);
             when(access.getApplicationForApplicantForUpdate(45L)).thenReturn(application);
+            when(access.getRequestToAnswerForUpdate(45L)).thenReturn(application);
             when(access.getApplicationForPoster(45L)).thenReturn(application);
             when(access.currentUser()).thenReturn(gigster);
             when(jobs.findByIdForUpdate(8L)).thenReturn(java.util.Optional.of(job));
@@ -73,6 +74,7 @@ class ApplicationControllerTest {
     void acceptingAnInvitationJoinsTheScreeningPoolWithoutHiring() {
         Fixture f = new Fixture(ApplicationStatus.INVITED);
         when(f.access.getApplicationForApplicantForUpdate(45L)).thenReturn(f.application);
+        when(f.access.getRequestToAnswerForUpdate(45L)).thenReturn(f.application);
 
         f.controller.respondInvitation(45L, Map.of("response", "accept"));
 
@@ -89,6 +91,7 @@ class ApplicationControllerTest {
         f.job.setGigPostCost(25);
         f.job.setIsScreened(false);
         when(f.access.getApplicationForApplicantForUpdate(45L)).thenReturn(f.application);
+        when(f.access.getRequestToAnswerForUpdate(45L)).thenReturn(f.application);
         return f;
     }
 
@@ -156,6 +159,7 @@ class ApplicationControllerTest {
     void decliningAGigsterBookingClosesItAndTellsTheClient() {
         Fixture f = gigsterBooking(gigster);
         when(f.access.getApplicationForApplicantForUpdate(45L)).thenReturn(f.application);
+        when(f.access.getRequestToAnswerForUpdate(45L)).thenReturn(f.application);
 
         f.controller.respondInvitation(45L, Map.of("response", "decline"));
 
@@ -178,6 +182,7 @@ class ApplicationControllerTest {
     void decliningAnInvitationToAPublicGigLeavesItOpen() {
         Fixture f = new Fixture(ApplicationStatus.INVITED);
         when(f.access.getApplicationForApplicantForUpdate(45L)).thenReturn(f.application);
+        when(f.access.getRequestToAnswerForUpdate(45L)).thenReturn(f.application);
 
         f.controller.respondInvitation(45L, Map.of("response", "decline"));
 

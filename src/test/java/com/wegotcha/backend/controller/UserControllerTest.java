@@ -103,7 +103,7 @@ class UserControllerTest {
         when(cu.requireNonAdmin()).thenReturn(owner);
         when(repo.findByOwnerId(2L)).thenReturn(Optional.empty());
         MerchantController mc = new MerchantController(repo, mock(MerchantProductRepository.class), cu,
-            mock(SystemSettingsService.class), mock(com.wegotcha.backend.service.BlockService.class));
+            mock(SystemSettingsService.class), mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none());
         CreateMerchantRequest req = new CreateMerchantRequest();
         req.setName("Shop");
         req.setCategories(List.of(MerchantCategory.FOOD));
@@ -131,7 +131,7 @@ class UserControllerTest {
         when(repo.findById(9L)).thenReturn(Optional.of(m));
         when(repo.save(m)).thenReturn(m);
         MerchantController mc = new MerchantController(repo, mock(MerchantProductRepository.class), cu,
-            mock(SystemSettingsService.class), mock(com.wegotcha.backend.service.BlockService.class));
+            mock(SystemSettingsService.class), mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none());
         UpdateMerchantRequest req = new UpdateMerchantRequest();
         req.setName("S");
         req.setCategories(List.of(MerchantCategory.FOOD));

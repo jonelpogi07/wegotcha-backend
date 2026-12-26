@@ -32,7 +32,7 @@ class PropertyControllerTest {
     private final CurrentUser currentUser = mock(CurrentUser.class);
     private final PropertyController controller = new PropertyController(
             propertyRepo, roomRepo, blockRepo, bookingRepo, availability, currentUser,
-            mock(com.wegotcha.backend.service.SystemSettingsService.class), mock(com.wegotcha.backend.service.BlockService.class));
+            mock(com.wegotcha.backend.service.SystemSettingsService.class), mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none());
 
     private final User owner = User.builder().id(7L).idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now()).build();
     private final Property property = Property.builder().id(3L).owner(owner).build();

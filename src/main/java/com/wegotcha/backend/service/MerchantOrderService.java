@@ -44,6 +44,7 @@ public class MerchantOrderService {
     private final LowBalanceNotifier lowBalance;
     private final RiderDispatchNotifier dispatch;
     private final ReviewRepository reviewRepo;
+    private final BusinessStaffService staff;
 
     // ---- client ----
 
@@ -58,6 +59,7 @@ public class MerchantOrderService {
         if (merchant.getOwner().getId().equals(client.getId())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You cannot order from your own store");
         }
+        staff.refuseOwnWorkplace(BusinessKind.MERCHANT, merchant.getId(), client);
         if (blockService.isBlocked(client.getId(), merchant.getOwner().getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot do this with a user you blocked, or who blocked you");
         }
@@ -154,7 +156,7 @@ public class MerchantOrderService {
 
     @Transactional
     public MerchantOrderDTO confirm(Long id) {
-        MerchantOrder o = lockOwned(id);
+        MerchantOrder o = lockOwned(id, false, "Accepted");
         // The map alone would let PENDING_PAYMENT -> SEARCHING_RIDER through (that edge is for release only).
         requirePendingMerchant(o);
         if (o.getMerchantDeadline() != null && !ManilaTime.now().isBefore(o.getMerchantDeadline())) {
@@ -166,27 +168,27 @@ public class MerchantOrderService {
         notifyClient(o, owner(o), "Order accepted", merchantName(o) + " accepted your order. We're finding a rider.",
                 "order-searching:" + o.getId());
         dispatch.dispatch(o);
-        return toDto(orderRepo.save(o), currentUser.get());
+        return toDto(orderRepo.save(o), owner(o));
     }
 
     @Transactional
     public MerchantOrderDTO reject(Long id, String reason) {
-        MerchantOrder o = lockOwned(id);
+        MerchantOrder o = lockOwned(id, false, "Declined");
         requirePendingMerchant(o);
         move(o, REJECTED_BY_MERCHANT);
         o.setDeclineReason(reason.trim());
         notifyClient(o, owner(o), "Order declined", merchantName(o) + " declined your order: " + o.getDeclineReason(),
                 "order-rejected:" + o.getId());
-        return toDto(orderRepo.save(o), currentUser.get());
+        return toDto(orderRepo.save(o), owner(o));
     }
 
     @Transactional
     public MerchantOrderDTO ready(Long id) {
-        MerchantOrder o = lockOwned(id);
+        MerchantOrder o = lockOwned(id, false, "Marked ready:");
         move(o, READY_FOR_PICKUP);
         notifyRider(o, owner(o), "Order ready", "Order #" + o.getId() + " is ready for rider pickup.", "order-ready:" + o.getId());
         notifyClient(o, owner(o), "Order ready", merchantName(o) + " finished your order. Your rider is picking it up.", "order-ready:" + o.getId());
-        return toDto(orderRepo.save(o), currentUser.get());
+        return toDto(orderRepo.save(o), owner(o));
     }
 
     // ---- rider ----
@@ -200,6 +202,7 @@ public class MerchantOrderService {
         if (o.getClient().getId().equals(user.getId()) || o.getMerchant().getOwner().getId().equals(user.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can't take your own order");
         }
+        staff.refuseOwnWorkplace(BusinessKind.MERCHANT, o.getMerchant().getId(), user);
         SystemSettings s = settings.getOrCreate();
         // shortcut: count-then-claim can let one rider's two simultaneous accepts both pass; a per-rider lock if that matters.
         if (orderRepo.countActiveForRider(rider.getId()) >= s.getRiderMaxActiveOrders()) {
@@ -245,7 +248,7 @@ public class MerchantOrderService {
     /** The store confirms the client's money arrived. That is what starts cooking. */
     @Transactional
     public MerchantOrderDTO confirmPayment(Long id) {
-        MerchantOrder o = lockOwned(id);
+        MerchantOrder o = lockOwned(id, true, "Confirmed the payment of");
         requirePaymentSubmitted(o);
         move(o, PREPARING);
         User user = currentUser.get();
@@ -254,13 +257,13 @@ public class MerchantOrderService {
         notifyMerchant(o, user, "Start preparing", "Payment confirmed for order #" + id + ". Start preparing it.",
                 "order-prepare:" + id);
         notifyClient(o, user, "Payment confirmed", merchantName(o) + " is preparing your order.", "order-preparing:" + id);
-        return toDto(orderRepo.save(o), user);
+        return toDto(orderRepo.save(o), owner(o));
     }
 
     /** The store says the client's money did not arrive. Same rules as before, new actor. */
     @Transactional
     public MerchantOrderDTO notReceived(Long id) {
-        MerchantOrder o = lockOwned(id);
+        MerchantOrder o = lockOwned(id, true, "Said the payment did not arrive for");
         requirePaymentSubmitted(o);
         User user = currentUser.get();
         int count = (o.getNotReceivedCount() == null ? 0 : o.getNotReceivedCount()) + 1;
@@ -285,7 +288,7 @@ public class MerchantOrderService {
                     "Order #" + id + " was cancelled. The client says they paid, but " + merchantName(o) + " did not receive it.",
                     "order-payment-dispute:" + id);
         }
-        return toDto(orderRepo.save(o), user);
+        return toDto(orderRepo.save(o), owner(o));
     }
 
     @Transactional
@@ -362,7 +365,8 @@ public class MerchantOrderService {
         User caller = currentUser.requireNonAdmin();
         MerchantOrder o = lock(id);
         boolean isRider = o.getRider() != null && o.getRider().getUser().getId().equals(caller.getId());
-        if (!isRider && !owner(o).getId().equals(caller.getId())) throw notFound();
+        User store = isRider ? null : staff.actFor(caller, BusinessKind.MERCHANT, o.getMerchant().getId(), owner(o), false, o.getClient());
+        if (!isRider && store == null) throw notFound();
         String reason;
         if (o.getStatus() == READY_FOR_PICKUP) reason = isRider ? STORE_NOT_THERE : RIDER_NOT_THERE;
         else if (o.getStatus() == PICKED_UP && isRider) reason = CLIENT_NOT_THERE;
@@ -376,8 +380,9 @@ public class MerchantOrderService {
             notifyMerchant(o, caller, "Order problem", body, key);
             notifyRider(o, caller, "Order problem", body, key);
             notifyAdmins(NotificationType.ORDER, "Order problem", body, key);
+            if (store != null) logStaff(o, caller, "Reported the rider as not there for");
         }
-        return toDto(orderRepo.save(o), caller);
+        return toDto(orderRepo.save(o), store != null ? store : caller);
     }
 
     @Transactional
@@ -444,7 +449,7 @@ public class MerchantOrderService {
     /** The store confirms it handed the delivery fee to the rider in cash. */
     @Transactional
     public MerchantOrderDTO riderFeePaid(Long id) {
-        MerchantOrder o = lockOwned(id);
+        MerchantOrder o = lockOwned(id, false, "Handed the delivery fee to the rider for");
         if (o.getPaymentMethod() == RiderPaymentMethod.COD) throw conflict("The rider collects cash on delivery for this order");
         if (o.getStatus() != READY_FOR_PICKUP) throw conflict("Hand the fee over when the rider collects the order");
         if (o.getRiderFeePaidAt() == null) {
@@ -453,7 +458,7 @@ public class MerchantOrderService {
             notifyRider(o, owner(o), "Delivery fee handed over",
                     "The store handed you the delivery fee for order #" + o.getId() + ".", "order-fee-paid:" + o.getId());
         }
-        return toDto(orderRepo.save(o), currentUser.get());
+        return toDto(orderRepo.save(o), owner(o));
     }
 
     /** The rider says the store did not hand the fee over. The food still moves; admin is told. */
@@ -535,16 +540,21 @@ public class MerchantOrderService {
         MerchantOrder o = orderRepo.findById(id).orElseThrow(this::notFound);
         boolean allowed = viewer.getRole() == Role.ADMIN
                 || o.getClient().getId().equals(viewer.getId())
-                || o.getMerchant().getOwner().getId().equals(viewer.getId())
                 || (o.getRider() != null && o.getRider().getUser().getId().equals(viewer.getId()));
-        if (!allowed) throw notFound();
-        return toDto(o, viewer);
+        if (allowed) return toDto(o, viewer);
+        User store = staff.actFor(viewer, BusinessKind.MERCHANT, o.getMerchant().getId(), owner(o), false);
+        if (store == null) throw notFound();
+        return toDto(o, store);
     }
 
     @Transactional(readOnly = true)
-    public Page<MerchantOrderDTO> merchantOrders(int page, int size) {
-        User owner = currentUser.requireNonAdmin();
-        Merchant m = merchantRepo.findByOwnerId(owner.getId()).orElse(null);
+    /** The caller's own store, or with an id the store they work at. */
+    public Page<MerchantOrderDTO> merchantOrders(int page, int size, Long merchantId) {
+        User caller = currentUser.requireNonAdmin();
+        Merchant m = merchantId == null ? merchantRepo.findByOwnerId(caller.getId()).orElse(null)
+                : merchantRepo.findById(merchantId).orElseThrow(this::notFound);
+        User owner = m == null ? null : staff.actFor(caller, BusinessKind.MERCHANT, m.getId(), m.getOwner(), false);
+        if (m != null && owner == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not work at this store");
         PageRequest paging = PageRequest.of(page, Math.min(size, 50));
         if (m == null) return Page.empty(paging); // unpaged Page.empty() cannot be serialized (500)
         return orderRepo.findByMerchantIdOrderByCreatedAtDesc(m.getId(), paging)
@@ -679,13 +689,20 @@ public class MerchantOrderService {
 
     private MerchantOrder lock(Long id) { return orderRepo.findByIdForUpdate(id).orElseThrow(this::notFound); }
 
-    private MerchantOrder lockOwned(Long id) {
+    /** The store's side of an order: the owner, or staff. What staff did is recorded, and rolled back if the action is refused. */
+    private MerchantOrder lockOwned(Long id, boolean payment, String action) {
         User caller = currentUser.requireNonAdmin();
         MerchantOrder o = lock(id);
-        if (!o.getMerchant().getOwner().getId().equals(caller.getId())) {
+        if (staff.actFor(caller, BusinessKind.MERCHANT, o.getMerchant().getId(), owner(o), payment,
+                o.getClient(), o.getRider() == null ? null : o.getRider().getUser()) == null) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the store owner can do this");
         }
+        logStaff(o, caller, action);
         return o;
+    }
+
+    private void logStaff(MerchantOrder o, User caller, String action) {
+        staff.log(caller, BusinessKind.MERCHANT, o.getMerchant().getId(), owner(o), action + " order #" + o.getId());
     }
 
     private MerchantOrder lockRiderOrder(Long id, User user) {
@@ -717,6 +734,7 @@ public class MerchantOrderService {
 
     private void notifyMerchant(MerchantOrder o, User actor, String title, String body, String key) {
         notifications.notify(owner(o), actor, NotificationType.ORDER, title, body, "/merchant-orders", key);
+        staff.alertStaff(BusinessKind.MERCHANT, o.getMerchant().getId(), actor, NotificationType.ORDER, title, body, key);
     }
 
     private void notifyRider(MerchantOrder o, User actor, String title, String body, String key) {

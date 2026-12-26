@@ -16,6 +16,7 @@ class RiderOrderReleaserImpl implements RiderOrderReleaser {
     private final MerchantOrderRepository orderRepo;
     private final RiderDispatchNotifier dispatch;
     private final NotificationService notifications;
+    private final BusinessStaffService staff;
 
     @Override
     @Transactional
@@ -28,8 +29,9 @@ class RiderOrderReleaserImpl implements RiderOrderReleaser {
             String key = "order-released:rider:" + o.getId() + ":" + o.getStatusChangedAt();
             notifications.notify(o.getClient(), null, NotificationType.ORDER, "Finding a new rider",
                     "Your rider is no longer available, so we're finding another one.", "/orders/" + o.getId(), key);
-            notifications.notify(o.getMerchant().getOwner(), null, NotificationType.ORDER, "Finding a new rider",
-                    "The rider left order #" + o.getId() + ", so we're finding another one.", "/merchant-orders", key);
+            String left = "The rider left order #" + o.getId() + ", so we're finding another one.";
+            notifications.notify(o.getMerchant().getOwner(), null, NotificationType.ORDER, "Finding a new rider", left, "/merchant-orders", key);
+            staff.alertStaff(com.wegotcha.backend.domain.BusinessKind.MERCHANT, o.getMerchant().getId(), null, NotificationType.ORDER, "Finding a new rider", left, key);
         }
     }
 

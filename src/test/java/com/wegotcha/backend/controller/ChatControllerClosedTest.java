@@ -34,7 +34,7 @@ class ChatControllerClosedTest {
             mock(ReportRepository.class), mock(AppealRepository.class), currentUser, mock(ReportService.class),
             new ObjectMapper(), mock(StayBookingRepository.class), access,
             mock(org.springframework.context.ApplicationEventPublisher.class), mock(BlockService.class),
-            mock(OrderChatService.class));
+            mock(OrderChatService.class), com.wegotcha.backend.support.TestStaff.none());
 
     private final User poster = User.builder().id(7L).firstName("Pia").build();
     private final User applicant = User.builder().id(8L).firstName("Ali").build();

@@ -13,7 +13,7 @@ import static org.mockito.Mockito.*;
 class RiderDispatchNotifierTest {
     private final PartnerRiderRepository riders = mock(PartnerRiderRepository.class);
     private final NotificationService notifications = mock(NotificationService.class);
-    private final RiderDispatchNotifier notifier = new RiderDispatchNotifier(riders, notifications);
+    private final RiderDispatchNotifier notifier = new RiderDispatchNotifier(riders, notifications, com.wegotcha.backend.support.TestStaff.none());
 
     private PartnerRider riderAt(long userId, double lat) {
         return PartnerRider.builder().id(userId).user(User.builder().id(userId).build()).lastLat(lat).lastLng(121.0).build();

@@ -31,6 +31,7 @@ public class RiderJobFeedService {
     private final MerchantOrderRepository merchantRepo;
     private final PartnerRiderService riders;
     private final CurrentUser currentUser;
+    private final BusinessStaffService staff;
 
     /**
      * Every open delivery, oldest first; nearest pickup first when the rider's pin is known (then stored as their last location).
@@ -49,11 +50,12 @@ public class RiderJobFeedService {
             riders.updateLocation(lat, lng);
         }
 
+        Set<Long> worksAt = staff.workplaces(user, com.wegotcha.backend.domain.BusinessKind.MERCHANT);
         List<RiderJobDTO> out = new ArrayList<>();
         for (MerchantOrder o : merchantRepo.findSearching()) {
             Merchant m = o.getMerchant();
             if (m.getLat() == null || m.getLng() == null) continue;
-            if (isOwn(user, o.getClient()) || isOwn(user, m.getOwner())) continue;
+            if (isOwn(user, o.getClient()) || isOwn(user, m.getOwner()) || worksAt.contains(m.getId())) continue;
             // 0 km means "unknown" (rider's pin not sent); the app hides the distance then.
             out.add(merchantJob(o, located ? GeoUtil.haversineKm(lat, lng, m.getLat(), m.getLng()) : 0));
         }

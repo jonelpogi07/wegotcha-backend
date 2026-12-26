@@ -44,6 +44,7 @@ public class PropertyController {
     private final CurrentUser currentUser;
     private final SystemSettingsService systemSettingsService;
     private final com.wegotcha.backend.service.BlockService blockService;
+    private final com.wegotcha.backend.service.BusinessStaffService staff;
 
     @GetMapping
     @Transactional(readOnly = true)
@@ -140,6 +141,7 @@ public class PropertyController {
     public void delete(@PathVariable Long id) {
         Property property = getOwnedProperty(id);
         requireNoFutureBookings(bookingRepo.existsFutureByPropertyId(id, ManilaTime.today()));
+        staff.forget(BusinessKind.PROPERTY, id);
         if (bookingRepo.existsByPropertyId(id)) { // FKs cascade, so a hard delete would erase booking history
             property.setIsActive(false);
             property.setUpdatedAt(ManilaTime.now());
@@ -197,7 +199,7 @@ public class PropertyController {
     @GetMapping("/{id}/rooms/{roomId}/blocks")
     @Transactional(readOnly = true)
     public List<RoomBlockDTO> blocks(@PathVariable Long id, @PathVariable Long roomId) {
-        getOwnedRoom(id, roomId);
+        getWorkedRoom(id, roomId);
         return blockRepo.findByRoomTypeIdOrderByStartDateAsc(roomId).stream().map(PropertyMapper::toBlockDto).toList();
     }
 
@@ -205,7 +207,9 @@ public class PropertyController {
     @Transactional
     public RoomBlockDTO createBlock(@PathVariable Long id, @PathVariable Long roomId,
                                     @Valid @RequestBody RoomBlockRequest request) {
-        RoomType room = getOwnedRoomForUpdate(id, roomId);
+        RoomType room = roomRepo.findByIdForUpdate(roomId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        getWorkedRoom(id, roomId);
         if (!request.getStartDate().isBefore(request.getEndDate())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate must be before endDate");
         }
@@ -215,6 +219,7 @@ public class PropertyController {
                 && availability.maxHeld(room, from, request.getEndDate()) + request.getUnits() > room.getUnitCount()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Not enough free units to block on those nights");
         }
+        logStaff(room.getProperty(), "Blocked " + room.getName() + ", " + request.getStartDate() + " to " + request.getEndDate());
         return PropertyMapper.toBlockDto(blockRepo.save(RoomBlock.builder().roomType(room)
                 .startDate(request.getStartDate()).endDate(request.getEndDate())
                 .units(request.getUnits()).note(request.getNote()).build()));
@@ -224,10 +229,11 @@ public class PropertyController {
     @Transactional
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteBlock(@PathVariable Long id, @PathVariable Long roomId, @PathVariable Long blockId) {
-        getOwnedRoom(id, roomId);
+        RoomType room = getWorkedRoom(id, roomId);
         RoomBlock block = blockRepo.findById(blockId)
                 .filter(k -> k.getRoomType().getId().equals(roomId))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        logStaff(room.getProperty(), "Unblocked " + room.getName() + ", " + block.getStartDate() + " to " + block.getEndDate());
         blockRepo.delete(block);
     }
 
@@ -282,8 +288,16 @@ public class PropertyController {
         return property;
     }
 
-    private RoomType getOwnedRoom(Long id, Long roomId) {
-        getOwnedProperty(id);
+    private void logStaff(Property p, String action) {
+        staff.log(currentUser.requireNonAdmin(), BusinessKind.PROPERTY, p.getId(), p.getOwner(), action);
+    }
+
+    /** For blocking dates: the owner, or staff of this property. */
+    private RoomType getWorkedRoom(Long id, Long roomId) {
+        Property p = propertyRepo.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (staff.actFor(currentUser.requireNonAdmin(), BusinessKind.PROPERTY, id, p.getOwner(), false) == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the owner can manage this property");
+        }
         return roomRepo.findById(roomId)
                 .filter(r -> r.getProperty().getId().equals(id))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));

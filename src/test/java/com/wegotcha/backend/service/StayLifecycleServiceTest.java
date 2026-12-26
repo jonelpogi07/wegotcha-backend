@@ -26,7 +26,7 @@ class StayLifecycleServiceTest {
     private final jakarta.persistence.EntityManager em = mock(jakarta.persistence.EntityManager.class);
     private final com.wegotcha.backend.repository.ReportRepository reports = mock(com.wegotcha.backend.repository.ReportRepository.class);
     private final StayAutoCompleteStep step = new StayAutoCompleteStep(bookingRepo, userRepo, ledger, chat, em, reports);
-    private final StayLifecycleService service = new StayLifecycleService(bookingRepo, chat, step, reports);
+    private final StayLifecycleService service = new StayLifecycleService(bookingRepo, chat, step, reports, com.wegotcha.backend.support.TestStaff.none());
 
     private static final LocalDate TODAY = ManilaTime.today();
     private final User owner = User.builder().id(7L).firstName("Olive").build();
@@ -255,7 +255,7 @@ class StayLifecycleServiceTest {
     @Test
     void schedulerRunsOneStepPerIdAndNeverLoadsEntities() {
         StayAutoCompleteStep mockStep = mock(StayAutoCompleteStep.class);
-        StayLifecycleService scheduler = new StayLifecycleService(bookingRepo, chat, mockStep, reports);
+        StayLifecycleService scheduler = new StayLifecycleService(bookingRepo, chat, mockStep, reports, com.wegotcha.backend.support.TestStaff.none());
         when(bookingRepo.findDueForAutoCompleteIds(TODAY.minusDays(3))).thenReturn(List.of(1L, 2L, 3L));
         when(mockStep.autoComplete(anyLong(), anyInt())).thenReturn(true);
         when(mockStep.autoComplete(eq(2L), anyInt())).thenReturn(false); // already closed under the lock
@@ -272,7 +272,7 @@ class StayLifecycleServiceTest {
     @Test
     void oneFailingStayDoesNotStopTheBatch() {
         StayAutoCompleteStep mockStep = mock(StayAutoCompleteStep.class);
-        StayLifecycleService scheduler = new StayLifecycleService(bookingRepo, chat, mockStep, reports);
+        StayLifecycleService scheduler = new StayLifecycleService(bookingRepo, chat, mockStep, reports, com.wegotcha.backend.support.TestStaff.none());
         when(bookingRepo.findDueForAutoCompleteIds(TODAY.minusDays(3))).thenReturn(List.of(1L, 2L, 3L));
         when(mockStep.autoComplete(anyLong(), anyInt())).thenReturn(true);
         when(mockStep.autoComplete(eq(2L), anyInt())).thenThrow(new IllegalStateException("chat down"));
@@ -449,7 +449,7 @@ class StayLifecycleServiceTest {
     @Test
     void oneFailingExpiryDoesNotStopTheBatch() {
         StayAutoCompleteStep mockStep = mock(StayAutoCompleteStep.class);
-        StayLifecycleService scheduler = new StayLifecycleService(bookingRepo, chat, mockStep, reports);
+        StayLifecycleService scheduler = new StayLifecycleService(bookingRepo, chat, mockStep, reports, com.wegotcha.backend.support.TestStaff.none());
         when(bookingRepo.findExpiredPendingIds(any(), any())).thenReturn(List.of(12L, 13L));
         when(mockStep.expirePending(12L)).thenThrow(new IllegalStateException("chat down"));
         when(mockStep.expirePending(13L)).thenReturn(true);

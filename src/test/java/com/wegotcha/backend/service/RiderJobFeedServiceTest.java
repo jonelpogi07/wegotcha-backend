@@ -27,7 +27,7 @@ class RiderJobFeedServiceTest {
     private final MerchantOrderRepository merchantRepo = mock(MerchantOrderRepository.class);
     private final PartnerRiderService riders = mock(PartnerRiderService.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
-    private final RiderJobFeedService service = new RiderJobFeedService(merchantRepo, riders, currentUser);
+    private final RiderJobFeedService service = new RiderJobFeedService(merchantRepo, riders, currentUser, com.wegotcha.backend.support.TestStaff.none());
 
     // Rider stands at 14.5000, 121.0000. One degree of latitude is about 111 km.
     private static final double LAT = 14.5, LNG = 121.0;

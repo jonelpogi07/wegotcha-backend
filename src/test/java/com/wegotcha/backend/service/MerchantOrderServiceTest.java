@@ -36,7 +36,7 @@ class MerchantOrderServiceTest {
     private final LowBalanceNotifier lowBalance = mock(LowBalanceNotifier.class);
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final MerchantOrderService service = new MerchantOrderService(orderRepo, merchantRepo, currentUser,
-        settings, calculator, riders, codPolicy, ledger, userRepo, blocks, notifications, lowBalance, dispatch, reviews);
+        settings, calculator, riders, codPolicy, ledger, userRepo, blocks, notifications, lowBalance, dispatch, reviews, com.wegotcha.backend.support.TestStaff.none());
 
     private final User owner = User.builder().id(5L).role(Role.USER)
         .gcashAccountName("Ana Store").gcashNumber("0918").gcashQrUrl("https://res.cloudinary.com/c/qr.jpg").build();
@@ -186,14 +186,14 @@ class MerchantOrderServiceTest {
         when(currentUser.requireNonAdmin()).thenReturn(owner);
         when(merchantRepo.findByOwnerId(5L)).thenReturn(Optional.of(merchant));
         when(orderRepo.findByMerchantIdOrderByCreatedAtDesc(eq(1L), any())).thenReturn(new PageImpl<>(List.of(order)));
-        assertEquals(1, service.merchantOrders(0, 20).getTotalElements());
+        assertEquals(1, service.merchantOrders(0, 20, null).getTotalElements());
     }
 
     @Test
     void merchantOrdersForAUserWithoutAStoreIsAPagedEmptyPage() {
         when(currentUser.requireNonAdmin()).thenReturn(client);
         when(merchantRepo.findByOwnerId(9L)).thenReturn(Optional.empty());
-        var page = service.merchantOrders(0, 20);
+        var page = service.merchantOrders(0, 20, null);
         assertEquals(0, page.getTotalElements());
         assertTrue(page.getPageable().isPaged()); // an unpaged page fails JSON serialization
     }
@@ -694,7 +694,7 @@ class MerchantOrderServiceTest {
         order.setRider(rider);
         when(orderRepo.findByRiderIdAndStatusAndPaymentSubmittedAtIsNull(3L, MerchantOrderStatus.PENDING_PAYMENT))
             .thenReturn(List.of(order));
-        new RiderOrderReleaserImpl(orderRepo, dispatch, notifications).releasePrePayment(3L);
+        new RiderOrderReleaserImpl(orderRepo, dispatch, notifications, com.wegotcha.backend.support.TestStaff.none()).releasePrePayment(3L);
         assertEquals(MerchantOrderStatus.SEARCHING_RIDER, order.getStatus());
         assertNull(order.getRider());
     }
@@ -709,7 +709,7 @@ class MerchantOrderServiceTest {
         order.setRider(rider);
         when(orderRepo.findByRiderIdAndStatusAndPaymentSubmittedAtIsNull(3L, MerchantOrderStatus.PENDING_PAYMENT))
             .thenReturn(List.of());
-        new RiderOrderReleaserImpl(orderRepo, dispatch, notifications).releasePrePayment(3L);
+        new RiderOrderReleaserImpl(orderRepo, dispatch, notifications, com.wegotcha.backend.support.TestStaff.none()).releasePrePayment(3L);
         verify(orderRepo, never()).findById(any());
         verify(orderRepo, never()).save(any());
     }

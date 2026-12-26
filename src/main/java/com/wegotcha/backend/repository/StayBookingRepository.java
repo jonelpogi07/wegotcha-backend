@@ -60,6 +60,9 @@ public interface StayBookingRepository extends JpaRepository<StayBooking, Long> 
 
     List<StayBooking> findByPropertyIdOrderByCheckInDesc(Long propertyId);
 
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"guest", "property", "property.owner", "roomType"})
+    List<StayBooking> findByPropertyIdOrderByCheckInAsc(Long propertyId);
+
     List<StayBooking> findByGuestIdOrderByCheckInDesc(Long guestId);
 
     List<StayBooking> findByGuestIdOrderByCheckInDesc(Long guestId, org.springframework.data.domain.Pageable pageable);
