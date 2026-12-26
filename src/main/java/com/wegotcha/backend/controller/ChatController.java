@@ -68,12 +68,12 @@ public class ChatController {
         org.springframework.data.domain.Pageable newest = org.springframework.data.domain.PageRequest.of(0, 100);
         for (Long id : staff.workplaces(u, BusinessKind.SERVICE)) {
             for (Application a : appRepo.findByJobSourceTypeAndJobTargetProviderIdOrderByIdDesc(GigSourceType.SERVICE, id, newest)) {
-                if (!a.getJob().getPoster().getId().equals(u.getId())) addIfPresent(threads, appThread(a, a.getApplicant(), true));
+                if (!a.getJob().getPoster().getId().equals(u.getId())) addIfPresent(threads, asStaff(appThread(a, a.getApplicant(), true)));
             }
         }
         for (Long id : staff.workplaces(u, BusinessKind.PROPERTY)) {
             for (StayBooking b : stayRepo.findByPropertyIdOrderByCheckInDesc(id).stream().limit(100).toList()) {
-                if (!b.getGuest().getId().equals(u.getId())) addIfPresent(threads, stayThread(b, b.getProperty().getOwner(), true));
+                if (!b.getGuest().getId().equals(u.getId())) addIfPresent(threads, asStaff(stayThread(b, b.getProperty().getOwner(), true)));
             }
         }
 
@@ -109,11 +109,16 @@ public class ChatController {
             throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.NOT_FOUND, "Conversation not found");
         }
-        return t;
+        return me == u ? t : asStaff(t);
     }
 
     private static void addIfPresent(List<ChatThreadDTO> out, ChatThreadDTO t) {
         if (t != null) out.add(t);
+    }
+
+    private static ChatThreadDTO asStaff(ChatThreadDTO t) {
+        if (t != null) t.setAsStaff(true);
+        return t;
     }
 
     private static long stayBookingId(long threadId) {

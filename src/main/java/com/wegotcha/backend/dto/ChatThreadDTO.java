@@ -25,4 +25,6 @@ public class ChatThreadDTO {
     private Boolean hasConversation;
     // Set (to when it closed) once the conversation is read-only, 6 h after its work ended; else null.
     private LocalDateTime closedAt;
+    // True when the caller answers for the business owner; reporting the customer stays with the owner.
+    private Boolean asStaff;
 }

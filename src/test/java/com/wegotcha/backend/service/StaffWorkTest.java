@@ -225,6 +225,8 @@ class StaffWorkTest {
         assertEquals(ana.getId(), chat.messages(a.getId(), null).get(0).getSenderId()); // own side
         ChatThreadDTO t = chat.threads().stream().filter(x -> x.getId().equals(a.getId())).findFirst().orElseThrow();
         assertEquals(customer.getId(), t.getOtherUser().getId());
+        assertEquals(Boolean.TRUE, t.getAsStaff());
+        assertEquals(Boolean.TRUE, chat.thread(a.getId()).getAsStaff());
         assertEquals(0, t.getUnreadCount());
         as(customer);
         assertEquals(owner.getId(), chat.messages(a.getId(), null).get(0).getSenderId());
@@ -234,6 +236,7 @@ class StaffWorkTest {
         as(customer);
         assertEquals(1, chat.thread(a.getId()).getUnreadCount()); // staff opening the chat does not read it for the customer
         as(owner);
+        assertNull(chat.thread(a.getId()).getAsStaff());
         assertEquals(owner.getId(), chat.messages(a.getId(), null).get(0).getSenderId());
         as(user("Stranger"));
         refused(() -> chat.messages(a.getId(), null));
