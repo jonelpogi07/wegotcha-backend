@@ -45,7 +45,7 @@ public class AiPolishService {
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
     );
     private static final Pattern PAYMENT_METHOD_PATTERN = Pattern.compile(
-        "\\b(?:cash|gcash|maya|bank\\s+transfer)\\b",
+        "\\b(?:cash|gcash|bank\\s+transfer)\\b",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
     );
     private static final List<String> LOCATION_NAMES = List.of(
