@@ -191,8 +191,14 @@ class PartnerRiderServiceTest {
         PartnerRider far = PartnerRider.builder().id(3L).user(user).isAvailable(true).lastLat(14.900).lastLng(121.000).build();
         when(repo.findByStatusAndLastLatIsNotNullAndLastLngIsNotNull(PartnerRiderStatus.APPROVED))
                 .thenReturn(List.of(far, offline, near));
+        cfg.setRiderNearRequired(true);
         assertTrue(svc.hasCoverage(14.602, 121.0));
         assertFalse(svc.hasCoverage(15.5, 121.0));
         assertEquals(List.of(near), svc.nearbyAvailable(14.602, 121.0, 5));
+    }
+
+    @Test void withTheCheckOffAStoreNeedsNoRiderNear() {
+        assertFalse(cfg.getRiderNearRequired());
+        assertTrue(svc.hasCoverage(15.5, 121.0));
     }
 }

@@ -109,6 +109,7 @@ public class AdminController {
             if (request.getRiderConfirmMinutes() != null) settings.setRiderConfirmMinutes(request.getRiderConfirmMinutes());
             if (request.getRiderStaleHours() != null) settings.setRiderStaleHours(request.getRiderStaleHours());
             if (request.getRidersEnabled() != null) settings.setRidersEnabled(request.getRidersEnabled());
+            if (request.getRiderNearRequired() != null) settings.setRiderNearRequired(request.getRiderNearRequired());
             if (request.getGigsterBookingFee() != null) settings.setGigsterBookingFee(request.getGigsterBookingFee());
             if (request.getInviteInviterCoins() != null) settings.setInviteInviterCoins(request.getInviteInviterCoins());
             if (request.getInviteFriendCoins() != null) settings.setInviteFriendCoins(request.getInviteFriendCoins());
@@ -354,6 +355,7 @@ public class AdminController {
             .riderConfirmMinutes(settings.getRiderConfirmMinutes())
             .riderStaleHours(settings.getRiderStaleHours())
             .ridersEnabled(Boolean.TRUE.equals(settings.getRidersEnabled()))
+            .riderNearRequired(Boolean.TRUE.equals(settings.getRiderNearRequired()))
             .gigsterBookingFee(settings.getGigsterBookingFee())
             .inviteInviterCoins(settings.getInviteInviterCoins())
             .inviteFriendCoins(settings.getInviteFriendCoins())

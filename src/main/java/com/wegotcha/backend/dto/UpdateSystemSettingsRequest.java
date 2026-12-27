@@ -49,6 +49,7 @@ public class UpdateSystemSettingsRequest {
     @Min(1) @Max(168)
     private Integer riderStaleHours;
     private Boolean ridersEnabled;
+    private Boolean riderNearRequired;
     @Min(0) @Max(1000)
     private Integer gigsterBookingFee;
     @Min(0) @Max(1000)

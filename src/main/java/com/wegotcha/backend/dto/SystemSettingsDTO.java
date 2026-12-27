@@ -31,6 +31,7 @@ public class SystemSettingsDTO {
     int riderConfirmMinutes;
     int riderStaleHours;
     boolean ridersEnabled;
+    boolean riderNearRequired;
     int gigsterBookingFee;
     int inviteInviterCoins;
     int inviteFriendCoins;

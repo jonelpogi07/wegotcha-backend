@@ -93,6 +93,10 @@ public class SystemSettings {
     @Column(nullable = false, columnDefinition = "boolean default true")
     @Builder.Default
     private Boolean ridersEnabled = true;
+    /** On: a store takes orders only while an approved rider is near it. Off while there are no riders yet. */
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    @Builder.Default
+    private Boolean riderNearRequired = false;
 
     /** GigCoins for a finished invite. Both 0 means invites are off. */
     @Column(nullable = false, columnDefinition = "integer default 0")

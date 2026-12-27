@@ -174,8 +174,9 @@ public class PartnerRiderService {
         return (status == null ? riders.findAll(pr) : riders.findByStatus(status, pr)).map(PartnerRiderDTO::from);
     }
 
-    /** True when any approved rider (available or not) last reported within the dispatch radius. */
+    /** True when any approved rider (available or not) last reported within the dispatch radius, or when the admin switched this check off. */
     public boolean hasCoverage(double lat, double lng) {
+        if (!Boolean.TRUE.equals(settings.getOrCreate().getRiderNearRequired())) return true;
         double radius = settings.getOrCreate().getRiderDispatchRadiusKm();
         return riders.findByStatusAndLastLatIsNotNullAndLastLngIsNotNull(PartnerRiderStatus.APPROVED).stream()
                 .anyMatch(r -> GeoUtil.haversineKm(lat, lng, r.getLastLat(), r.getLastLng()) <= radius);
