@@ -52,7 +52,7 @@ public class RiderJobFeedService {
         }
 
         Double fromLat = located ? lat : rider.getLastLat(), fromLng = located ? lng : rider.getLastLng();
-        double maxKm = settings.getOrCreate().getRiderMaxKm();
+        double maxKm = settings.getOrCreate().riderPickupKm();
         Set<Long> worksAt = staff.workplaces(user, com.wegotcha.backend.domain.BusinessKind.MERCHANT);
         List<RiderJobDTO> out = new ArrayList<>();
         for (MerchantOrder o : merchantRepo.findSearching()) {

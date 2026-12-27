@@ -65,6 +65,12 @@ class RiderJobFeedServiceTest {
     }
 
     @Test
+    void aWiderRadiusForStoresWidensWhatRidersSee() {
+        assertEquals(15.0, com.wegotcha.backend.domain.SystemSettings.builder().build().riderPickupKm());
+        assertEquals(30.0, com.wegotcha.backend.domain.SystemSettings.builder().riderDispatchRadiusKm(30.0).build().riderPickupKm());
+    }
+
+    @Test
     void withoutAPinSentTheLastKnownPlaceDecides() {
         rider.setLastLat(LAT);
         rider.setLastLng(LNG);

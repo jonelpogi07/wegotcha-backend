@@ -73,6 +73,11 @@ public class SystemSettings {
     @Column(nullable = false, columnDefinition = "double precision default 5.0")
     @Builder.Default
     private Double riderDispatchRadiusKm = 5.0;
+
+    /** How far a pickup may be for a rider to see it. Never less than the radius that lets a store take orders, or nobody would see them. */
+    public double riderPickupKm() {
+        return Math.max(riderMaxKm, riderDispatchRadiusKm);
+    }
     @Column(nullable = false, columnDefinition = "integer default 2")
     @Builder.Default
     private Integer riderDispatchExclusiveMinutes = 2;

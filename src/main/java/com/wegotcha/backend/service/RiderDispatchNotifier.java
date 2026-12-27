@@ -40,7 +40,7 @@ public class RiderDispatchNotifier {
         String title = "New delivery job nearby";
         String body = (m.getName() == null ? "" : m.getName().trim())
                 + (o.getDeliveryFee() == null ? "" : " · ₱" + o.getDeliveryFee() + " fee");
-        double maxKm = settings.getOrCreate().getRiderMaxKm();
+        double maxKm = settings.getOrCreate().riderPickupKm();
         for (PartnerRider r : riders.findByStatusAndIsAvailableTrue(PartnerRiderStatus.APPROVED)) {
             Long uid = r.getUser().getId();
             if (Objects.equals(uid, clientId) || Objects.equals(uid, ownerId) || staffIds.contains(uid)) continue;
