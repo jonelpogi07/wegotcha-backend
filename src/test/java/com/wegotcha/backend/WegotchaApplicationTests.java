@@ -114,6 +114,12 @@ class WegotchaApplicationTests {
 		assertTrue(allLocations.stream().anyMatch(user -> user.getId().equals(sanNicolasGigster.getId())));
 		assertTrue(anupulOnly.stream().anyMatch(user -> user.getId().equals(anupulGigster.getId())));
 		assertTrue(anupulOnly.stream().noneMatch(user -> user.getId().equals(sanNicolasGigster.getId())));
+
+		// Deleted and turned-off accounts cannot be hired.
+		anupulGigster.setEnabled(false);
+		userRepository.saveAndFlush(anupulGigster);
+		assertTrue(userRepository.findNearbyByBarangayAndCity("", "", -1L, true).stream().noneMatch(user -> user.getId().equals(anupulGigster.getId())));
+		assertTrue(userRepository.findNearbyByBarangayAndCity("Anupul", "Bamban, Tarlac", -1L, false).stream().noneMatch(user -> user.getId().equals(anupulGigster.getId())));
 	}
 
 	@Test
