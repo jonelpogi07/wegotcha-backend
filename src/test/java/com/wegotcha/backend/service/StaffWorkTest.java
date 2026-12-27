@@ -229,7 +229,10 @@ class StaffWorkTest {
         as(ana);
         assertEquals(List.of(request.getId()), applications.byProvider(cleaner.getId()).stream().map(ApplicationDTO::getId).toList());
         refused(() -> applications.respondInvitation(own.getId(), Map.of("response", "accept")));
+        request.getJob().setLocationLat(14.0); request.getJob().setLocationLng(121.0); em.flush();
+        assertNull(jobs.get(request.getJob().getId()).getLocation(), "not before the booking is accepted");
         ApplicationDTO accepted = applications.respondInvitation(request.getId(), Map.of("response", "accept"));
+        assertNotNull(jobs.get(request.getJob().getId()).getLocation(), "staff need to find the place");
         assertEquals(ApplicationStatus.ACCEPTED, accepted.getStatus());
         assertNull(accepted.getApplicantContact());
         assertNull(applications.byProvider(cleaner.getId()).get(0).getApplicantContact());

@@ -783,7 +783,7 @@ class JobControllerTest {
     }
 
     @Test
-    void landmarkOfAPublicGigIsOnlyForThoseWhoSeeThePin() {
+    void landmarkIsOnlyForThoseWhoSeeThePin() {
         JobController controller = controller(mock(JobPostRepository.class), mock(ServiceProviderRepository.class), mock(CurrentUser.class));
         User poster = User.builder().id(21L).phone("09170000021").firstName("Jonel").lastName("Ramos").build();
         JobPost gig = JobPost.builder().id(9L).title("Linis").poster(poster).landmark("Green gate")
@@ -792,7 +792,7 @@ class JobControllerTest {
         assertEquals("", controller.toDto(gig, User.builder().id(40L).build()).getLandmark(), "someone browsing");
         assertEquals("Green gate", controller.toDto(gig, poster).getLandmark(), "poster");
         gig.setVisibility(com.wegotcha.backend.domain.GigVisibility.DIRECT);
-        assertEquals("Green gate", controller.toDto(gig, User.builder().id(40L).build()).getLandmark(), "direct booking");
+        assertEquals("", controller.toDto(gig, User.builder().id(40L).build()).getLandmark(), "booked but not accepted yet");
     }
 
     @Test

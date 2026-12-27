@@ -39,9 +39,9 @@ public class ApplicationController {
     public Page<ApplicationDTO> mine(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        Long uid = accessService.currentUser().getId();
+        User me = accessService.currentUser();
         Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(size, 50), Sort.by(Sort.Order.desc("createdAt")));
-        return appRepo.findByApplicantId(uid, pageable).map(this::toDto);
+        return appRepo.findByApplicantId(me.getId(), pageable).map(a -> withDistance(a, toDto(a), me));
     }
 
     /** One provider's bookings, for its owner or staff. shortcut: the 100 newest only, page it when a provider has more open at once. */
@@ -55,7 +55,14 @@ public class ApplicationController {
                 org.springframework.http.HttpStatus.FORBIDDEN, "You do not work for this service");
         }
         return appRepo.findByJobSourceTypeAndJobTargetProviderIdOrderByIdDesc(GigSourceType.SERVICE, providerId, PageRequest.of(0, 100))
-            .stream().map(a -> forStaff(a, toDto(a))).toList();
+            .stream().map(a -> forStaff(a, withDistance(a, toDto(a), me))).toList();
+    }
+
+    /** How far the work is from the person reading their own requests. */
+    private static ApplicationDTO withDistance(Application a, ApplicationDTO dto, User me) {
+        dto.getJob().setDistanceKm(com.wegotcha.backend.common.GeoUtil.approxKm(
+            me.getHomeLat(), me.getHomeLng(), a.getJob().getLocationLat(), a.getJob().getLocationLng()));
+        return dto;
     }
 
     /** Staff never get the owner's number or GCash. */

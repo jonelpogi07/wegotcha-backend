@@ -898,11 +898,9 @@ public class JobController {
         
         boolean seesPlace = canSeeVenue(j, viewer);
         boolean seesVenue = j.getLocationLat() != null && seesPlace;
-        // Apps fill the landmark in from last time, so a public gig must not show it to everyone.
-        boolean seesLandmark = seesPlace || j.getVisibility() == GigVisibility.DIRECT;
         return JobPostDTO.builder().id(j.getId()).title(j.getTitle()).description(j.getDescription())
             .category(j.getCategory()).compensationType(j.getCompensationType()).amount(j.getAmount())
-            .paymentMethods(j.getPaymentMethods()).barangay(j.getBarangay()).city(j.getCity()).landmark(seesLandmark ? j.getLandmark() : "")
+            .paymentMethods(j.getPaymentMethods()).barangay(j.getBarangay()).city(j.getCity()).landmark(seesPlace ? j.getLandmark() : "")
             .timing(j.getTiming())
             .scheduledAt(j.getScheduledAt()).estimatedDuration(j.getEstimatedDuration()).status(j.getStatus())
             .poster(poster).applicantCount((int) applicationRepo.countByJobIdAndStatusNotIn(j.getId(), java.util.List.of(ApplicationStatus.CANCELLED, ApplicationStatus.REJECTED))).acceptedApplicationId(j.getAcceptedApplicationId())
@@ -948,14 +946,16 @@ public class JobController {
 
     /**
      * The exact venue is for the poster, an admin, and the gigster or provider whose
-     * application was accepted by both sides (set only in ApplicationController.hire).
+     * application was accepted by both sides (set only in ApplicationController.hire), or that provider's staff.
+     * The landmark follows the same rule.
      */
     private boolean canSeeVenue(JobPost j, User viewer) {
         if (viewer == null) return false;
         if (viewer.getRole() == Role.ADMIN || j.getPoster().getId().equals(viewer.getId())) return true;
         Long accepted = j.getAcceptedApplicationId();
         return accepted != null && applicationRepo.findById(accepted)
-            .map(a -> a.getStatus() == ApplicationStatus.ACCEPTED && a.getApplicant().getId().equals(viewer.getId()))
+            .map(a -> a.getStatus() == ApplicationStatus.ACCEPTED
+                && (a.getApplicant().getId().equals(viewer.getId()) || staff.serviceOwner(viewer, j) != null))
             .orElse(false);
     }
 }

@@ -40,6 +40,12 @@ public final class ApplicationMapper {
             job.setArrivedAt(jp.getArrivedAt());
             job.setBarangay(jp.getBarangay());
             job.setCity(jp.getCity());
+            job.setHasPlace(jp.getLocationLat() != null);
+            // The exact place opens with the phone numbers: once both sides accepted.
+            if (a.getStatus() == ApplicationStatus.ACCEPTED) {
+                job.setLandmark(jp.getLandmark());
+                if (jp.getLocationLat() != null) job.setLocation(new PinDTO(jp.getLocationLat(), jp.getLocationLng(), null));
+            }
             job.setSourceType(jp.getSourceType());
             job.setVisibility(jp.getVisibility());
             job.setTargetProviderId(jp.getTargetProviderId());

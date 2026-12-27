@@ -31,6 +31,19 @@ class ApplicationMapperTest {
     }
 
     @Test
+    void theExactPlaceOpensOnlyAfterBothAccept() {
+        JobPost job = JobPost.builder().id(9L).poster(User.builder().id(21L).build()).landmark("Green gate")
+            .locationLat(15.27).locationLng(120.56).build();
+        for (ApplicationStatus s : ApplicationStatus.values()) {
+            var dto = ApplicationMapper.toDto(Application.builder().id(77L).job(job)
+                .applicant(User.builder().id(40L).build()).status(s).build()).getJob();
+            assertTrue(dto.getHasPlace(), s.name());
+            assertEquals(s == ApplicationStatus.ACCEPTED, dto.getLocation() != null, s + " pin");
+            assertEquals(s == ApplicationStatus.ACCEPTED, "Green gate".equals(dto.getLandmark()), s + " landmark");
+        }
+    }
+
+    @Test
     void gcashIsSharedOnlyWhileTheHiredPersonIsWorking() {
         User poster = User.builder().id(21L).build();
         User gigster = User.builder().id(40L).gcashAccountName("Ana C").gcashNumber("09170000002").gcashQrUrl("qr").build();
