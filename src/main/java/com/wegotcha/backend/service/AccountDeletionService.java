@@ -128,6 +128,7 @@ public class AccountDeletionService {
         u.setViberNumber(null);
         u.setWhatsappNumber(null);
         u.setMessengerUsername(null);
+        u.setTelegram(null);
         u.setAvailableDays(null);
         u.setEnabled(false);
         u.setAcceptedTermsVersion(null);

@@ -25,6 +25,16 @@ class ContactHandleTest {
         assertNull(ContactHandle.messenger("  "));
     }
 
+    @Test void telegramTakesAUsernameALinkOrANumber() {
+        for (String raw : List.of("juan_dc", "@juan_dc", " https://t.me/juan_dc/ ", "t.me/juan_dc?start=1", "https://telegram.me/juan_dc"))
+            assertEquals("juan_dc", ContactHandle.telegram(raw), raw);
+        for (String raw : List.of("09171234567", "+63 917 123 4567", "https://t.me/+639171234567"))
+            assertEquals("09171234567", ContactHandle.telegram(raw), raw);
+        assertNull(ContactHandle.telegram(" "));
+        for (String raw : List.of("Juan Cruz", "https://t.me/+AbCdEf123", "https://t.me/joinchat/AbC", "https://evil.example/juan", "https://t.me/", "12345"))
+            assertThrows(ResponseStatusException.class, () -> ContactHandle.telegram(raw), raw);
+    }
+
     @Test void messengerRefusesNamesAndOtherLinks() {
         for (String raw : List.of("Juan Dela Cruz", "https://evil.example/juan", "https://www.facebook.com/share/1AbC/", "https://www.facebook.com/profile.php",
                 "https://www.facebook.com/", "juan/../x", "javascript:alert(1)", "ab"))

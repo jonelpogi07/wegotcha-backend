@@ -157,10 +157,12 @@ class UserControllerTest {
         req.setViberNumber("+63 917 123 4567");
         req.setWhatsappNumber("09181234567");
         req.setMessengerUsername("https://m.me/juan.dc");
+        req.setTelegram("@juan_dc");
         UserDTO dto = controller.update(req);
         assertEquals("09171234567", dto.getViberNumber());
         assertEquals("09181234567", dto.getWhatsappNumber());
         assertEquals("juan.dc", dto.getMessengerUsername());
+        assertEquals("juan_dc", dto.getTelegram());
 
         UpdateUserRequest older = new UpdateUserRequest();
         older.setBio("hi");

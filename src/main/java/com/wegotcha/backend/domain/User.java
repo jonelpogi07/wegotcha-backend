@@ -59,6 +59,8 @@ public class User {
     private String viberNumber;
     private String whatsappNumber;
     private String messengerUsername;
+    /** A username, or a mobile number that starts with 09. */
+    private String telegram;
 
     @Enumerated(EnumType.STRING)
     private GigsterRateType rateType;

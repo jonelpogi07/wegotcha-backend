@@ -6,7 +6,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Cleans the Viber, WhatsApp and Messenger contacts people type, because they end up inside links. Empty means removed. */
+/** Cleans the Viber, WhatsApp, Messenger and Telegram contacts people type, because they end up inside links. Empty means removed. */
 public final class ContactHandle {
     private static final Pattern FACEBOOK = Pattern.compile("^(?:https?://)?(?:[a-z]+\\.)?(?:m\\.me|messenger\\.com/t|facebook\\.com|fb\\.com|fb\\.me)/(.*)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern PROFILE_ID = Pattern.compile("^profile\\.php\\?(?:.*&)?id=(\\d+).*$", Pattern.CASE_INSENSITIVE);
@@ -34,6 +34,16 @@ public final class ContactHandle {
         if (!name.matches("[A-Za-z0-9.-]{3,60}") || name.equalsIgnoreCase("profile.php")) {
             throw bad("Enter your Messenger username, or paste the link to your Facebook profile");
         }
+        return name;
+    }
+
+    /** A username, a pasted t.me link, or a mobile number, since many people have no username. */
+    public static String telegram(String raw) {
+        String name = raw.trim().replaceFirst("(?i)^(https?://)?(www\\.)?(t|telegram)\\.me/", "").replaceFirst("[?#].*$", "").replaceFirst("/+$", "");
+        if (raw.isBlank()) return null;
+        if (name.matches("[+0-9][0-9\\s().-]*")) return mobile(name, "Telegram");
+        name = name.replaceFirst("^@", "");
+        if (!name.matches("[A-Za-z][A-Za-z0-9_]{3,31}")) throw bad("Enter your Telegram username or the mobile number you use there");
         return name;
     }
 

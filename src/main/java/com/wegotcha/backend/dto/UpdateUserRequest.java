@@ -20,6 +20,7 @@ public class UpdateUserRequest {
     private String viberNumber;
     private String whatsappNumber;
     private String messengerUsername;
+    private String telegram;
     private List<String> availableDays;
     private GigsterRateType rateType;
     private Boolean isNegotiable;

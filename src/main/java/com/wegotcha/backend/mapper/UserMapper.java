@@ -25,6 +25,7 @@ public final class UserMapper {
         d.setViberNumber(u.getViberNumber());
         d.setWhatsappNumber(u.getWhatsappNumber());
         d.setMessengerUsername(u.getMessengerUsername());
+        d.setTelegram(u.getTelegram());
         d.setRateType(u.getRateType());
         d.setAvailableDays(u.getAvailableDays());
         d.setCompletedGigs(u.getCompletedGigs());

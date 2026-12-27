@@ -39,6 +39,7 @@ public class AccountExportService {
         profile.put("viberNumber", u.getViberNumber());
         profile.put("whatsappNumber", u.getWhatsappNumber());
         profile.put("messengerUsername", u.getMessengerUsername());
+        profile.put("telegram", u.getTelegram());
         profile.put("barangay", u.getBarangay());
         profile.put("city", u.getCity());
         profile.put("bio", u.getBio());

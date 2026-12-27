@@ -25,6 +25,7 @@ public class UserDTO {
     private String viberNumber;
     private String whatsappNumber;
     private String messengerUsername;
+    private String telegram;
     private GigsterRateType rateType;
     private List<String> skills;
     private List<String> availableDays;
