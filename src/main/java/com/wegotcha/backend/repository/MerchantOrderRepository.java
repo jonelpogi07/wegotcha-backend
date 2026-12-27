@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Optional;
 
 public interface MerchantOrderRepository extends JpaRepository<MerchantOrder, Long> {
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
     /** Orders whose next step is counted in minutes. A flagged payment waits for a person, not for the clock. */
     @Query("SELECT COUNT(o) > 0 FROM MerchantOrder o WHERE o.status IN ("
             + "com.wegotcha.backend.domain.MerchantOrderStatus.PENDING_MERCHANT, "
@@ -25,6 +24,7 @@ public interface MerchantOrderRepository extends JpaRepository<MerchantOrder, Lo
             + "AND (o.paymentSubmittedAt IS NULL OR o.flaggedAt IS NULL))")
     boolean hasOrderWithDeadline();
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT o FROM MerchantOrder o WHERE o.id = :id")
     Optional<MerchantOrder> findByIdForUpdate(@Param("id") Long id);
 
