@@ -63,8 +63,9 @@ public class NearbyGigNotifier {
         Double lat = job.getLocationLat();
         Double lng = job.getLocationLng();
         User poster = job.getPoster();
+        Map.Entry<String, String> area = area(job);
         String body = body(job);
-        List<User> nearby = nearbyCandidates(lat, lng, job.getBarangay(), job.getCity()).stream()
+        List<User> nearby = nearbyCandidates(lat, lng, area.getKey(), area.getValue()).stream()
                 .filter(u -> poster == null || !Objects.equals(u.getId(), poster.getId())).toList();
         if (nearby.isEmpty()) return;
         Map<Long, Set<JobCategory>> skills = services
@@ -101,6 +102,15 @@ public class NearbyGigNotifier {
         LocalDate date = job.getTiming() == JobTiming.URGENT ? ManilaTime.today()
                 : job.getTiming() == JobTiming.SCHEDULED && job.getScheduledAt() != null ? job.getScheduledAt().toLocalDate() : null;
         return date == null ? null : DAYS.get(date.getDayOfWeek().ordinal());
+    }
+
+    /** Barangay and city used to reach people without a home pin: the poster's address, when the work is there or has no fixed place. */
+    private static Map.Entry<String, String> area(JobPost job) {
+        if (job.getBarangay() != null && !job.getBarangay().isBlank()) return Map.entry(job.getBarangay(), Objects.requireNonNullElse(job.getCity(), ""));
+        User p = job.getPoster();
+        boolean atHome = p != null && (job.getLocationLat() == null
+                || Objects.equals(job.getLocationLat(), p.getHomeLat()) && Objects.equals(job.getLocationLng(), p.getHomeLng()));
+        return atHome && p.getBarangay() != null && p.getCity() != null ? Map.entry(p.getBarangay(), p.getCity()) : Map.entry("", "");
     }
 
     /** Users with a home pin within the radius, plus users without one in the same barangay and city. */

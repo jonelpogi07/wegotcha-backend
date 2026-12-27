@@ -48,7 +48,7 @@ public final class ServiceProviderMapper {
                 .updatedAt(provider.getUpdatedAt())
                 .packages(packages)
                 .distanceKm(viewer == null ? null
-                        : GeoUtil.roundedKm(viewer.getHomeLat(), viewer.getHomeLng(), provider.getLat(), provider.getLng()))
+                        : GeoUtil.approxKm(viewer.getHomeLat(), viewer.getHomeLng(), provider.getLat(), provider.getLng()))
                 .build();
     }
 

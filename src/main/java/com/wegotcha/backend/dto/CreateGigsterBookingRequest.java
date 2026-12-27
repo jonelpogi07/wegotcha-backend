@@ -15,8 +15,9 @@ public class CreateGigsterBookingRequest {
     @NotNull private Long gigsterId;
     @NotEmpty private List<@NotNull Long> serviceIds;
     @NotEmpty private List<PaymentMethod> paymentMethods;
-    @NotBlank private String barangay;
-    @NotBlank private String city;
+    /** Only older apps send these. The place is the pin; barangay and city belong to a person's profile. */
+    private String barangay;
+    private String city;
     private String landmark;
     /** Venue pin: where the gig happens. Defaults to the poster's home pin. */
     private Double locationLat;

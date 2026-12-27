@@ -95,15 +95,15 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
     @Query("SELECT COUNT(DISTINCT j.poster.id) FROM JobPost j WHERE j.poster.role = com.wegotcha.backend.domain.Role.USER")
     long countDistinctClients();
 
-    @Query("SELECT j.barangay, j.city, COUNT(j) FROM JobPost j " +
-           "WHERE j.barangay IS NOT NULL AND j.barangay <> '' " +
-           "GROUP BY j.barangay, j.city ORDER BY COUNT(j) DESC")
+    @Query("SELECT j.poster.barangay, j.poster.city, COUNT(j) FROM JobPost j " +
+           "WHERE j.poster.barangay IS NOT NULL AND j.poster.barangay <> '' " +
+           "GROUP BY j.poster.barangay, j.poster.city ORDER BY COUNT(j) DESC")
     List<Object[]> topBarangayGigCounts();
 
-    @Query("SELECT j.barangay, j.city, COUNT(j) FROM JobPost j " +
+    @Query("SELECT j.poster.barangay, j.poster.city, COUNT(j) FROM JobPost j " +
            "WHERE j.status = com.wegotcha.backend.domain.JobStatus.COMPLETED " +
-           "AND j.barangay IS NOT NULL AND j.barangay <> '' " +
-           "GROUP BY j.barangay, j.city")
+           "AND j.poster.barangay IS NOT NULL AND j.poster.barangay <> '' " +
+           "GROUP BY j.poster.barangay, j.poster.city")
     List<Object[]> topBarangayCompletedCounts();
 
     @Query("SELECT j FROM JobPost j WHERE " +

@@ -352,6 +352,33 @@ class JobControllerTest {
     }
 
     @Test
+    void searchWithinADistancePagesOnlyWhatIsNearAndNeverSendsThePin() {
+        JobPostRepository jobRepository = mock(JobPostRepository.class);
+        CurrentUser currentUser = mock(CurrentUser.class);
+        JobController controller = controller(jobRepository, mock(ServiceProviderRepository.class), currentUser);
+        when(currentUser.getOrNull()).thenReturn(User.builder().id(40L).homeLat(15.275).homeLng(120.565).build());
+        User poster = User.builder().id(21L).firstName("Ron").build();
+        List<JobPost> open = new java.util.ArrayList<>();
+        for (long i = 1; i <= 3; i++) open.add(JobPost.builder().id(i).poster(poster).locationLat(15.285).locationLng(120.565).build());
+        open.add(JobPost.builder().id(4L).poster(poster).locationLat(15.40).locationLng(120.565).build());
+        open.add(JobPost.builder().id(5L).poster(poster).build());
+        when(jobRepository.searchOpenJobs(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+            .thenReturn(new org.springframework.data.domain.PageImpl<>(open));
+
+        var first = controller.search(null, null, null, null, null, null, null, null, 3.0, 0, 2);
+        var second = controller.search(null, null, null, null, null, null, null, null, 3.0, 1, 2);
+        var any = controller.search(null, null, null, null, null, null, null, null, null, 0, 20);
+
+        assertEquals(List.of(1L, 2L), first.getContent().stream().map(JobPostDTO::getId).toList());
+        assertEquals(List.of(3L), second.getContent().stream().map(JobPostDTO::getId).toList());
+        assertEquals(3, first.getTotalElements());
+        assertEquals(1.0, first.getContent().get(0).getDistanceKm());
+        assertNull(first.getContent().get(0).getLocation());
+        assertEquals(5, any.getContent().size());
+        assertEquals(false, any.getContent().get(4).getHasPlace());
+    }
+
+    @Test
     void searchPassesScheduleNegotiableAndNowToRepository() {
         JobPostRepository jobRepository = mock(JobPostRepository.class);
         CurrentUser currentUser = mock(CurrentUser.class);
@@ -359,8 +386,8 @@ class JobControllerTest {
         when(jobRepository.searchOpenJobs(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any()))
             .thenReturn(org.springframework.data.domain.Page.empty());
 
-        controller.search(null, null, null, null, null, null, java.util.List.of(JobTiming.URGENT), true, 0, 20);
-        controller.search(null, null, null, null, null, null, java.util.List.of(), null, 0, 20);
+        controller.search(null, null, null, null, null, null, java.util.List.of(JobTiming.URGENT), true, null, 0, 20);
+        controller.search(null, null, null, null, null, null, java.util.List.of(), null, null, 0, 20);
 
         verify(jobRepository).searchOpenJobs(eq(""), isNull(), eq(""), eq(""), isNull(), isNull(),
             eq(java.util.List.of(JobTiming.URGENT)), eq(true), any(java.time.LocalDateTime.class), isNull(), isNull(), eq(false),
@@ -651,7 +678,7 @@ class JobControllerTest {
     }
 
     @Test
-    void jobDtoHasNoDistanceForMarketplaceGig() {
+    void strangerSeesAWholeKmDistanceButNoPin() {
         JobController controller = controllerWith(mock(JobPostRepository.class), mock(ApplicationRepository.class),
             mock(UserRepository.class), mock(CurrentUser.class), mock(SystemSettingsService.class));
         User poster = User.builder().id(21L).phone("09170000021").firstName("Jonel").lastName("Ramos").build();
@@ -660,7 +687,10 @@ class JobControllerTest {
             .status(JobStatus.OPEN).build();
         User viewer = User.builder().id(40L).homeLat(15.2812).homeLng(120.566).build();
 
-        assertNull(controller.toDto(job, viewer).getDistanceKm());
+        JobPostDTO dto = controller.toDto(job, viewer);
+        assertEquals(1.0, dto.getDistanceKm());
+        assertNull(dto.getLocation());
+        assertNull(controller.toDto(job, null).getDistanceKm());
     }
 
     @Test
@@ -929,7 +959,7 @@ class JobControllerTest {
         UpdateJobPostRequest r = new UpdateJobPostRequest();
         r.setTitle("New title"); r.setDescription("New desc"); r.setCategory(JobCategory.CLEANING);
         r.setCompensationType(CompensationType.FIXED); r.setAmount(99.0);
-        r.setPaymentMethods(List.of(PaymentMethod.CASH)); r.setBarangay("Anupul"); r.setCity("Bamban");
+        r.setPaymentMethods(List.of(PaymentMethod.CASH));
         r.setTiming(JobTiming.FLEXIBLE);
         return r;
     }

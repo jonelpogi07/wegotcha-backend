@@ -15,8 +15,9 @@ public class CreateMerchantOrderRequest {
     @NotNull private Long merchantId;
     @NotEmpty @Valid private List<CreateOrderItemRequest> items;
     @NotNull private RiderPaymentMethod paymentMethod;
-    @NotBlank private String barangay;
-    @NotBlank private String city;
+    /** Only older apps send these. The place is the pin; barangay and city belong to a person's profile. */
+    private String barangay;
+    private String city;
     private String landmark;
     @Valid @NotNull private PinDTO dropoff;
 }

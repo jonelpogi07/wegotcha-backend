@@ -18,10 +18,18 @@ public final class GeoUtil {
         return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(a));
     }
 
-    /** Straight-line km rounded to 0.1, or null when any coordinate is missing. */
-    public static Double roundedKm(Double lat1, Double lng1, Double lat2, Double lng2) {
-        if (lat1 == null || lng1 == null || lat2 == null || lng2 == null) return null;
-        return Math.round(haversineKm(lat1, lng1, lat2, lng2) * 10) / 10.0;
+    /**
+     * Whole km from the viewer to someone's private pin, or null when either is missing. The private pin is moved to
+     * the middle of its grid square (about 500 m) first: rounding alone would let a viewer move their own pin and
+     * narrow down the exact house.
+     */
+    public static Double approxKm(Double viewerLat, Double viewerLng, Double privateLat, Double privateLng) {
+        if (viewerLat == null || viewerLng == null || privateLat == null || privateLng == null) return null;
+        return (double) Math.round(haversineKm(viewerLat, viewerLng, gridMiddle(privateLat), gridMiddle(privateLng)));
+    }
+
+    private static double gridMiddle(double degrees) {
+        return (Math.floor(degrees * 200) + 0.5) / 200;
     }
 
     public static void requireValidPin(Double lat, Double lng, boolean required) {

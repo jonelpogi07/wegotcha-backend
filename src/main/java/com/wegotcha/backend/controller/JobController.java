@@ -80,6 +80,7 @@ public class JobController {
             @RequestParam(required = false) List<CompensationType> compensationTypes,
             @RequestParam(required = false) List<JobTiming> timing,
             @RequestParam(required = false) Boolean isNegotiable,
+            @RequestParam(required = false) Double maxKm,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         Pageable pageable = PageRequest.of(
@@ -102,10 +103,20 @@ public class JobController {
                 viewer != null ? viewer.getId() : null,
                 providerId,
                 isAdmin,
-                pageable)
+                // shortcut: a distance is filtered in memory over at most 200 gigs in feed order; move it into SQL if
+                // open gigs reach the hundreds.
+                maxKm == null ? pageable : PageRequest.of(0, 200))
             .map(j -> toDto(j, viewer));
-        if (viewer == null) return jobPage;
-        java.util.Set<Long> blocked = blockService.blockedEitherWay(viewer.getId());
+        java.util.Set<Long> blocked = viewer == null ? java.util.Set.of() : blockService.blockedEitherWay(viewer.getId());
+        if (maxKm != null) {
+            java.util.List<JobPostDTO> near = jobPage.getContent().stream()
+                .filter(dto -> dto.getDistanceKm() != null && dto.getDistanceKm() <= maxKm)
+                .filter(dto -> dto.getPoster() == null || !blocked.contains(dto.getPoster().getId()))
+                .toList();
+            int from = (int) Math.min(pageable.getOffset(), near.size());
+            return new org.springframework.data.domain.PageImpl<>(
+                near.subList(from, Math.min(from + pageable.getPageSize(), near.size())), pageable, near.size());
+        }
         if (blocked.isEmpty()) return jobPage;
         // shortcut: the block is applied after the page is read, so a filtered page can come back short.
         java.util.List<JobPostDTO> visible = jobPage.getContent().stream()
@@ -176,7 +187,7 @@ public class JobController {
         JobPost j = JobPost.builder()
             .title(req.getTitle()).description(req.getDescription()).category(req.getCategory())
             .compensationType(req.getCompensationType()).amount(req.getAmount()).paymentMethods(req.getPaymentMethods())
-            .barangay(req.getBarangay()).city(req.getCity()).landmark(req.getLandmark())
+            .barangay(trimmed(req.getBarangay())).city(trimmed(req.getCity())).landmark(req.getLandmark())
             .locationLat(venue == null ? null : venue.getLat())
             .locationLng(venue == null ? null : venue.getLng())
             .timing(req.getTiming())
@@ -251,8 +262,8 @@ public class JobController {
             .compensationType(CompensationType.FIXED)
             .amount(serviceFee)
             .paymentMethods(req.getPaymentMethods())
-            .barangay(req.getBarangay().trim())
-            .city(req.getCity().trim())
+            .barangay(trimmed(req.getBarangay()))
+            .city(trimmed(req.getCity()))
             .landmark(req.getLandmark())
             .timing(req.getTiming())
             .scheduledAt(req.getScheduledAt())
@@ -352,8 +363,8 @@ public class JobController {
             .compensationType(CompensationType.FIXED)
             .amount(serviceFee)
             .paymentMethods(req.getPaymentMethods())
-            .barangay(req.getBarangay().trim())
-            .city(req.getCity().trim())
+            .barangay(trimmed(req.getBarangay()))
+            .city(trimmed(req.getCity()))
             .landmark(req.getLandmark())
             .locationLat(venue == null ? null : venue.getLat())
             .locationLng(venue == null ? null : venue.getLng())
@@ -420,7 +431,7 @@ public class JobController {
         }
         j.setTitle(req.getTitle()); j.setDescription(req.getDescription()); j.setCategory(req.getCategory());
         j.setCompensationType(req.getCompensationType()); j.setAmount(req.getAmount()); j.setPaymentMethods(req.getPaymentMethods());
-        j.setBarangay(req.getBarangay()); j.setCity(req.getCity()); j.setLandmark(req.getLandmark());
+        j.setBarangay(trimmed(req.getBarangay())); j.setCity(trimmed(req.getCity())); j.setLandmark(req.getLandmark());
         j.setTiming(req.getTiming());
         j.setScheduledAt(req.getScheduledAt()); j.setEstimatedDuration(req.getEstimatedDuration());
         validateImages(req.getImages());
@@ -431,6 +442,11 @@ public class JobController {
         j.setUpdatedAt(ManilaTime.now());
         jobRepo.save(j);
         return toDto(j);
+    }
+
+    /** Never null: installed apps before pin-only places split the city. */
+    private static String trimmed(String s) {
+        return s == null ? "" : s.trim();
     }
 
     /** The place is fixed once someone applies; omitting both fields keeps the stored place. */
@@ -767,7 +783,7 @@ public class JobController {
                     && service.getSkill().name().equals(normalizeCategoryToken(req.getCategory()))))
             .map(u -> {
                 List<GigsterService> services = servicesByOwner.getOrDefault(u.getId(), List.of());
-                NearbyGigsterDTO dto = toNearbyGigsterDto(u,
+                NearbyGigsterDTO dto = toNearbyGigsterDto(u, current,
                     services.stream().map(GigsterServiceMapper::toDto).toList(),
                     GigsterServiceMapper.skillNames(services));
                 return dto;
@@ -791,7 +807,7 @@ public class JobController {
         return value.trim().toUpperCase().replaceAll("[^A-Z0-9]+", "_");
     }
 
-    private NearbyGigsterDTO toNearbyGigsterDto(User u, List<GigsterServiceDTO> services, List<String> skills) {
+    private NearbyGigsterDTO toNearbyGigsterDto(User u, User viewer, List<GigsterServiceDTO> services, List<String> skills) {
         String fullName = ((u.getFirstName() != null ? u.getFirstName() : "") + " " +
             (u.getLastName() != null ? u.getLastName() : "")).trim();
         return NearbyGigsterDTO.builder()
@@ -801,6 +817,8 @@ public class JobController {
             .bio(u.getBio())
             .barangay(u.getBarangay())
             .city(u.getCity())
+            .distanceKm(viewer == null ? null
+                : GeoUtil.approxKm(viewer.getHomeLat(), viewer.getHomeLng(), u.getHomeLat(), u.getHomeLng()))
             .ratingAverage(u.getRatingAverage() != null ? u.getRatingAverage() : 0.0)
             .ratingCount(u.getRatingCount() != null ? u.getRatingCount() : 0)
             .completedGigs(u.getCompletedGigs() != null ? u.getCompletedGigs() : 0)
@@ -907,6 +925,9 @@ public class JobController {
             .screeningUnlockedAt(j.getScreeningUnlockedAt())
             .ownerPrompt(ownerPrompt(j, viewer))
             .location(seesVenue ? new PinDTO(j.getLocationLat(), j.getLocationLng(), null) : null)
+            .hasPlace(j.getLocationLat() != null)
+            .distanceKm(viewer == null ? null
+                : GeoUtil.approxKm(viewer.getHomeLat(), viewer.getHomeLng(), j.getLocationLat(), j.getLocationLng()))
             .build();
     }
 

@@ -47,7 +47,10 @@ public class JobPostDTO {
     private LocalDateTime screeningUnlockedAt;
     /** Gig pin. Returned only to people who may see pins. */
     private PinDTO location;
+    /** Whole km from the viewer's home pin, measured to a coarse grid square, never to the exact pin. */
     private Double distanceKm;
+    /** False when the poster said the work has no fixed place. */
+    private Boolean hasPlace;
     /** The booked provider or gigster declined this direct booking. */
     private java.time.LocalDateTime declinedAt;
     /** The hired gigster or provider entered the client's arrival code. */

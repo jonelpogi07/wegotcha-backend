@@ -19,6 +19,18 @@ class GeoUtilTest {
     }
 
     @Test
+    void approxKmIsWholeAndHidesWhereInTheSquareThePinIs() {
+        // Two houses about 700 m apart in one square: no viewer position may tell them apart.
+        for (double lat = 15.20; lat < 15.35; lat += 0.0007) {
+            Double a = GeoUtil.approxKm(lat, 120.60, 15.2701, 120.5601);
+            assertEquals(a, GeoUtil.approxKm(lat, 120.60, 15.2749, 120.5649));
+            assertEquals(Math.rint(a), a);
+        }
+        assertEquals(3.0, GeoUtil.approxKm(15.302, 120.565, 15.275, 120.565));
+        assertEquals(null, GeoUtil.approxKm(null, null, 15.27, 120.56));
+    }
+
+    @Test
     void halfPinRejected() {
         assertThrows(ResponseStatusException.class, () -> GeoUtil.requireValidPin(15.0, null, false));
     }

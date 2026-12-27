@@ -74,13 +74,14 @@ public class AdminNumbersService {
          WHERE %s AND u.created_at >= :floor AND u.created_at < :end GROUP BY u.barangay, u.city
          ORDER BY COUNT(*) DESC""".formatted(REAL_USER);
 
+    /** Gigs, services and orders count where the customer lives: they have a pin, not a barangay. */
     private static final String AREA_COMPLETED = """
         SELECT barangay, city, COUNT(*) FROM (
-          SELECT barangay, city FROM job_posts
-            WHERE status = 'COMPLETED' AND completed_at >= :from AND completed_at < :end
+          SELECT u.barangay, u.city FROM job_posts j JOIN users u ON u.id = j.poster_id
+            WHERE j.status = 'COMPLETED' AND j.completed_at >= :from AND j.completed_at < :end
           UNION ALL
-          SELECT barangay, city FROM merchant_orders
-            WHERE status = 'DELIVERED' AND delivered_at >= :from AND delivered_at < :end
+          SELECT u.barangay, u.city FROM merchant_orders o JOIN users u ON u.id = o.client_id
+            WHERE o.status = 'DELIVERED' AND o.delivered_at >= :from AND o.delivered_at < :end
           UNION ALL
           SELECT p.barangay, p.city FROM stay_bookings b JOIN properties p ON p.id = b.property_id
             WHERE b.status = 'COMPLETED' AND b.completed_at >= :from AND b.completed_at < :end

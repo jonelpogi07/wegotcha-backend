@@ -36,7 +36,7 @@ class ServiceProviderMapperTest {
         User noHome = User.builder().id(3L).build();
 
         var dto = ServiceProviderMapper.toDto(pinned, false, withHome);
-        assertEquals(1.1, dto.getDistanceKm());
+        assertEquals(1.0, dto.getDistanceKm());
         assertNull(dto.getLat());
         assertNull(dto.getLng());
         assertNull(ServiceProviderMapper.toDto(pinned, false, null).getDistanceKm());

@@ -232,13 +232,12 @@ class AdminNumbersServiceTest extends LocalDbTest {
     }
 
     @Test
-    void finishedWorkIsCountedWhereItHappened() {
+    void finishedWorkIsCountedWhereTheCustomerLives() {
         JobPost j = gig(GigSourceType.STANDARD, 800, at(5, 9, 0));
-        j.setBarangay("Magugpo");
-        j.setCity("Tagum City");
+        j.getPoster().setBarangay("Magugpo");
+        j.getPoster().setCity("Tagum City");
         var area = january().areas().stream().filter(x -> x.barangay().equals("Magugpo")).findFirst().orElseThrow();
         assertEquals(1, area.completed());
-        assertEquals(0, area.users());
     }
 
     @Test

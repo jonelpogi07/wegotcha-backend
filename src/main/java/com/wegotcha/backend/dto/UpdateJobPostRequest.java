@@ -30,10 +30,8 @@ public class UpdateJobPostRequest {
     @NotEmpty
     private List<PaymentMethod> paymentMethods;
     
-    @NotBlank
+    /** Only older apps send these. The place is the pin; barangay and city belong to a person's profile. */
     private String barangay;
-    
-    @NotBlank
     private String city;
     
     private String landmark;

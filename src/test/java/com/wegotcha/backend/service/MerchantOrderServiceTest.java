@@ -209,7 +209,6 @@ class MerchantOrderServiceTest {
         r.setMerchantId(1L);
         r.setItems(List.of(item));
         r.setPaymentMethod(pm);
-        r.setBarangay("Poblacion");
         r.setCity("Town");
         r.setDropoff(new PinDTO(14.6, 121.0, "Home"));
         return r;

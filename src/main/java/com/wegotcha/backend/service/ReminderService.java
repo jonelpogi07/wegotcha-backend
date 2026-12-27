@@ -64,7 +64,7 @@ public class ReminderService {
         String link = "/jobs/" + j.getId();
         String body = "\"" + j.getTitle() + "\"";
         notifications.notify(j.getPoster(), null, NotificationType.GIG, title, body + " with " + worker.getFirstName() + ". Have your arrival code ready.", link, key);
-        String forWorker = body + " for " + j.getPoster().getFirstName() + (j.getBarangay() == null ? "" : ", " + j.getBarangay()) + ". Ask for the arrival code when you get there.";
+        String forWorker = body + " for " + j.getPoster().getFirstName() + (j.getBarangay() == null || j.getBarangay().isBlank() ? "" : ", " + j.getBarangay()) + ". Ask for the arrival code when you get there.";
         notifications.notify(worker, null, NotificationType.GIG, title, forWorker, link, key);
         if (j.getSourceType() == GigSourceType.SERVICE) {
             staff.alertStaff(BusinessKind.SERVICE, j.getTargetProviderId(), null, NotificationType.SERVICE, title, forWorker, key);

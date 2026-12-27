@@ -10,6 +10,8 @@ public class NearbyGigsterDTO {
     private String bio;
     private String barangay;
     private String city;
+    /** Whole km between the two home pins, measured to a coarse grid square. */
+    private Double distanceKm;
     private Double ratingAverage;
     private Integer ratingCount;
     private Integer completedGigs;

@@ -98,6 +98,33 @@ class NearbyGigNotifierTest {
     }
 
     @Test
+    void gigWithOnlyAPinReachesThePostersBarangayWhenItIsAtTheirHome() {
+        User home = User.builder().id(1L).homeLat(LAT).homeLng(LNG).barangay("San Roque").city("Manila").build();
+        JobPost job = gig(15L);
+        job.setPoster(home);
+        job.setBarangay("");
+        job.setCity("");
+        User local = User.builder().id(6L).build();
+        when(users.findByBarangayAndCityAndHomeLatIsNull("San Roque", "Manila")).thenReturn(List.of(local));
+
+        post(job);
+
+        verify(notifications).notify(eq(local), any(), any(), any(), eq("Fix sink · ₱500"), any(), any());
+    }
+
+    @Test
+    void gigPinnedAwayFromHomeDoesNotUseThePostersBarangay() {
+        JobPost job = gig(16L);
+        job.setPoster(User.builder().id(1L).homeLat(LAT + 1).homeLng(LNG).barangay("San Roque").city("Manila").build());
+        job.setBarangay("");
+        job.setCity("");
+
+        post(job);
+
+        verify(users, never()).findByBarangayAndCityAndHomeLatIsNull(any(), any());
+    }
+
+    @Test
     void userWithoutHomePinInSameBarangayIsNotified() {
         User local = User.builder().id(5L).barangay("San Roque").city("Manila").build();
         when(users.findInBox(anyDouble(), anyDouble(), anyDouble(), anyDouble())).thenReturn(List.of());
