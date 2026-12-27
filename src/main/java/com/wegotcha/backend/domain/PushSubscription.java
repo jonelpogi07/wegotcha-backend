@@ -18,6 +18,9 @@ public class PushSubscription {
     private String endpoint;
     private String p256dh;
     private String auth;
+    /** "tl" for Tagalog; null means English. */
+    @Column(length = 2)
+    private String lang;
     @Builder.Default
     private LocalDateTime createdAt = ManilaTime.now();
 }

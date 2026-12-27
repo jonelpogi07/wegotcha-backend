@@ -42,13 +42,14 @@ class PushDeviceControllerTest {
     void registerCreatesToken() {
         when(tokens.findByToken(VALID_TOKEN)).thenReturn(Optional.empty());
 
-        var res = controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android"));
+        var res = controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android", "tl"));
 
         assertEquals(204, res.getStatusCode().value());
         ArgumentCaptor<DevicePushToken> saved = ArgumentCaptor.forClass(DevicePushToken.class);
         verify(tokens).save(saved.capture());
         assertEquals(VALID_TOKEN, saved.getValue().getToken());
         assertEquals("android", saved.getValue().getPlatform());
+        assertEquals("tl", saved.getValue().getLang());
         assertEquals(7L, saved.getValue().getUser().getId());
         assertNotNull(saved.getValue().getCreatedAt());
         assertNotNull(saved.getValue().getLastSeenAt());
@@ -61,7 +62,7 @@ class PushDeviceControllerTest {
         when(tokens.findByToken(VALID_TOKEN)).thenReturn(Optional.of(existing));
         when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(2L).build());
 
-        controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android"));
+        controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android", "tl"));
 
         ArgumentCaptor<DevicePushToken> saved = ArgumentCaptor.forClass(DevicePushToken.class);
         verify(tokens).save(saved.capture());
@@ -73,10 +74,10 @@ class PushDeviceControllerTest {
     @Test
     void registerRejectsMalformedToken() {
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
-                () -> controller.registerDevice(new PushController.RegisterDeviceRequest("abc", "android")));
+                () -> controller.registerDevice(new PushController.RegisterDeviceRequest("abc", "android", null)));
         assertEquals(HttpStatus.BAD_REQUEST, e.getStatusCode());
         ResponseStatusException p = assertThrows(ResponseStatusException.class,
-                () -> controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "windows")));
+                () -> controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "windows", null)));
         assertEquals(HttpStatus.BAD_REQUEST, p.getStatusCode());
         verify(tokens, never()).save(any());
     }
@@ -152,7 +153,7 @@ class PushDeviceControllerTest {
                 new ResponseStatusException(HttpStatus.FORBIDDEN, "Admin accounts can only use the Admin portal"));
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
-                () -> controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android")));
+                () -> controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android", "tl")));
         assertEquals(HttpStatus.FORBIDDEN, e.getStatusCode());
         assertThrows(ResponseStatusException.class, () -> controller.mutes());
         verifyNoInteractions(tokens, mutes);
@@ -168,7 +169,7 @@ class PushDeviceControllerTest {
         assertEquals("key", assertDoesNotThrow(controller::publicKey).get("publicKey"));
         // Past the sign-in check, a made-up address is refused as such.
         ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> controller.subscribe(
-                new PushController.SubscribeRequest("https://example.test/x", new PushController.Keys("a", "b"))));
+                new PushController.SubscribeRequest("https://example.test/x", new PushController.Keys("a", "b"), null)));
         assertEquals(HttpStatus.BAD_REQUEST, e.getStatusCode());
         assertEquals(204, controller.unsubscribe(new PushController.UnsubscribeRequest("https://example.test/x")).getStatusCode().value());
     }
@@ -180,7 +181,7 @@ class PushDeviceControllerTest {
         when(tokens.save(any())).thenThrow(new org.springframework.dao.DataIntegrityViolationException("duplicate"))
             .thenAnswer(i -> i.getArgument(0));
 
-        var res = controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android"));
+        var res = controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android", "tl"));
 
         assertEquals(204, res.getStatusCode().value());
         assertEquals(7L, winner.getUser().getId());

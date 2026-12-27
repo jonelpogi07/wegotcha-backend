@@ -1,6 +1,7 @@
 package com.wegotcha.backend.controller;
 
 import com.wegotcha.backend.common.CurrentUser;
+import com.wegotcha.backend.common.UploadUrl;
 import com.wegotcha.backend.domain.*;
 import com.wegotcha.backend.dto.*;
 import com.wegotcha.backend.repository.*;
@@ -22,6 +23,8 @@ public class ReviewController {
     private final MerchantRepository merchantRepo;
     private final StayBookingRepository stayBookingRepo;
     private final PropertyRepository propertyRepo;
+    public static final int MAX_REVIEW_PHOTOS = 4;
+
     private final CurrentUser currentUser;
     private final com.wegotcha.backend.service.BusinessStaffService staff;
 
@@ -38,6 +41,7 @@ public class ReviewController {
                 org.springframework.http.HttpStatus.BAD_REQUEST, "Rating must be between 1 and 5");
         }
 
+        List<String> photos = UploadUrl.requirePhotos(req.getPhotos(), MAX_REVIEW_PHOTOS);
         Long jobId;
         Long applicationId = null;
         User reviewer;  // the person doing the rating
@@ -150,6 +154,7 @@ public class ReviewController {
             existing.setRevieweeId(reviewee.getId());
             existing.setRating(req.getRating());
             existing.setComment(req.getComment() != null ? req.getComment() : existing.getComment());
+            if (photos != null) existing.setPhotos(photos);
             reviewRepo.save(existing);
             if (previousReviewee != null && !previousReviewee.equals(reviewee.getId())) updateRatingAggregation(previousReviewee);
         } else {
@@ -160,6 +165,7 @@ public class ReviewController {
                 .revieweeId(reviewee.getId())
                 .rating(req.getRating())
                 .comment(req.getComment())
+                .photos(photos)
                 .build();
             reviewRepo.save(r);
         }
@@ -167,7 +173,7 @@ public class ReviewController {
         // Update reviewee's rating aggregation
         updateRatingAggregation(reviewee.getId());
         if (ratedJob.getPoster().getId().equals(rater.getId())) updateProviderAggregation(ratedJob);
-        return toDto(workType, workId, reviewer, reviewee.getId(), req.getRating(), req.getComment());
+        return toDto(workType, workId, reviewer, reviewee.getId(), req.getRating(), req.getComment(), photos);
     }
 
 
@@ -187,6 +193,7 @@ public class ReviewController {
             throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.CONFLICT, "You can only rate a completed stay");
         }
+        List<String> photos = UploadUrl.requirePhotos(req.getPhotos(), MAX_REVIEW_PHOTOS);
         boolean guestRated;
         User reviewee;
         if (booking.getGuest().getId().equals(rater.getId())) {
@@ -207,6 +214,7 @@ public class ReviewController {
             existing.setRevieweeId(reviewee.getId());
             existing.setRating(req.getRating());
             existing.setComment(req.getComment() != null ? req.getComment() : existing.getComment());
+            if (photos != null) existing.setPhotos(photos);
             reviewRepo.save(existing);
         } else {
             reviewRepo.save(Review.builder()
@@ -216,12 +224,13 @@ public class ReviewController {
                 .revieweeId(reviewee.getId())
                 .rating(req.getRating())
                 .comment(req.getComment())
+                .photos(photos)
                 .build());
         }
 
         updateRatingAggregation(reviewee.getId());
         if (guestRated) updatePropertyAggregation(booking.getProperty());
-        return toDto(Review.WorkType.STAY, id, rater, reviewee.getId(), req.getRating(), req.getComment());
+        return toDto(Review.WorkType.STAY, id, rater, reviewee.getId(), req.getRating(), req.getComment(), photos);
     }
 
     /** A guest's rating also counts toward the property listing. */
@@ -294,7 +303,7 @@ public class ReviewController {
     private static ReviewDTO view(Review r) {
         return ReviewDTO.builder().id(r.getId()).workType(r.getWorkType()).workId(r.getWorkId())
             .reviewer(com.wegotcha.backend.mapper.UserMapper.toSummary(r.getReviewer()))
-            .revieweeId(r.getRevieweeId()).rating(r.getRating()).comment(r.getComment())
+            .revieweeId(r.getRevieweeId()).rating(r.getRating()).comment(r.getComment()).photos(r.getPhotos())
             .createdAt(r.getCreatedAt()).build();
     }
 
@@ -308,7 +317,7 @@ public class ReviewController {
         }
     }
 
-    private ReviewDTO toDto(Review.WorkType workType, Long workId, User reviewer, Long revieweeId, Integer rating, String comment) {
+    private ReviewDTO toDto(Review.WorkType workType, Long workId, User reviewer, Long revieweeId, Integer rating, String comment, List<String> photos) {
         ReviewDTO dto = ReviewDTO.builder()
             .workType(workType)
             .workId(workId)
@@ -327,6 +336,7 @@ public class ReviewController {
             .revieweeId(revieweeId)
             .rating(rating)
             .comment(comment)
+            .photos(photos)
             .createdAt(java.time.LocalDateTime.now())
             .build();
         return dto;

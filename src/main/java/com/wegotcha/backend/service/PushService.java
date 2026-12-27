@@ -20,11 +20,14 @@ import java.security.Security;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
 @Slf4j
 @Service
 public class PushService {
+    static final String NEW_MESSAGE = "New message";
     private static final Pattern TOP_UP_SENTENCE = Pattern.compile("\\s*Top up to keep receiving [^.]+\\.");
 
     private final PushSubscriptionRepository repository;
@@ -86,27 +89,33 @@ public class PushService {
         User user = n.getUser();
         PushCategory category = PushCategory.forType(n.getType());
         if (isMuted(user, category)) return;
-        push(user, Map.of(
-                "title", nz(n.getTitle()),
-                "body", nz(n.getBody()),
+        push(user, lang -> Map.of(
+                "title", in(lang, nz(n.getTitle())),
+                "body", in(lang, nz(n.getBody())),
                 "link", nz(n.getLink())), "notification " + n.getId());
         boolean lowBalance = n.getEventKey() != null && n.getEventKey().startsWith("low-balance:");
         String title = lowBalance ? "Low GigCoin balance" : nz(n.getTitle());
         String body = lowBalance ? neutralBody(n.getBody()) : nz(n.getBody());
-        sendNative(user, category, title, body, Map.of("link", nz(n.getLink())), "notification " + n.getId());
+        sendNative(user, category, lang -> in(lang, title), lang -> in(lang, body), Map.of("link", nz(n.getLink())), "notification " + n.getId());
     }
 
     /** Pushes a chat message to every subscription and device of the recipient; no notifications row. Never throws. */
     public void sendChat(User recipient, String title, String body, String link, String tag) {
         if (isMuted(recipient, PushCategory.CHAT)) return;
-        push(recipient, Map.of(
-                "title", nz(title),
+        // Only our own fallback title is translated, never what a person wrote.
+        UnaryOperator<String> heading = lang -> NEW_MESSAGE.equals(title) ? in(lang, title) : nz(title);
+        push(recipient, lang -> Map.of(
+                "title", heading.apply(lang),
                 "body", nz(body),
                 "link", nz(link),
                 "tag", nz(tag),
                 "kind", "chat"), "chat " + tag);
-        sendNative(recipient, PushCategory.CHAT, nz(title), nz(body),
+        sendNative(recipient, PushCategory.CHAT, heading, lang -> nz(body),
                 Map.of("link", nz(link), "tag", nz(tag)), "chat " + tag);
+    }
+
+    private static String in(String lang, String text) {
+        return "tl".equals(lang) ? NotificationTl.tl(text) : text;
     }
 
     private boolean isMuted(User user, PushCategory category) {
@@ -114,17 +123,16 @@ public class PushService {
                 && mutes.existsByUserIdAndCategory(user.getId(), category.id());
     }
 
-    private void push(User user, Map<String, String> fields, String what) {
+    private void push(User user, Function<String, Map<String, String>> fields, String what) {
         if (!hasKeys()) return; // web push no-ops without a VAPID client; native push still goes out below
         try {
-            String payload = mapper.writeValueAsString(fields);
             for (PushSubscription s : repository.findByUserId(user.getId())) {
                 if (!PushEndpointValidator.isValid(s.getEndpoint())) {
                     log.warn("Skipping push to subscription {}: endpoint not allowed", s.getId());
                     continue;
                 }
                 try {
-                    int status = send(s, payload);
+                    int status = send(s, mapper.writeValueAsString(fields.apply(s.getLang())));
                     // 403: made with an older VAPID key, so it can never work; the website subscribes again by itself.
                     if (status == 403 || status == 404 || status == 410) repository.deleteByEndpoint(s.getEndpoint());
                     else if (status >= 400) log.warn("Push to subscription {} failed with HTTP {}", s.getId(), status);
@@ -137,7 +145,7 @@ public class PushService {
         }
     }
 
-    private void sendNative(User user, PushCategory category, String title, String body,
+    private void sendNative(User user, PushCategory category, UnaryOperator<String> title, UnaryOperator<String> body,
                             Map<String, String> data, String what) {
         try {
             if (user == null || user.getId() == null) return;
@@ -149,7 +157,7 @@ public class PushService {
             List<ExpoPushClient.ExpoMessage> messages = new ArrayList<>();
             for (DevicePushToken t : tokens) {
                 messages.add(new ExpoPushClient.ExpoMessage(
-                        t.getToken(), title, body, category.id(), data, badge, priority,
+                        t.getToken(), title.apply(t.getLang()), body.apply(t.getLang()), category.id(), data, badge, priority,
                         category == PushCategory.CHAT ? "chat" : null));
             }
             // shortcut: Expo push tickets only, no receipt polling; add receipts if delivery errors need tracking.

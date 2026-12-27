@@ -104,6 +104,42 @@ class PushServiceTest {
     }
 
     @Test
+    void everyDeviceGetsItsOwnLanguage() {
+        DevicePushToken tagalog = device();
+        tagalog.setLang("tl");
+        when(devices.findByUserId(7L)).thenReturn(List.of(device(), tagalog));
+        service("", "").sendTo(notification("GIG", null, "New offer", "\"Garden\" was cancelled.", "/x"));
+        List<ExpoPushClient.ExpoMessage> sent = captureExpoMessages();
+        assertEquals(List.of("New offer", "Bagong alok"), sent.stream().map(ExpoPushClient.ExpoMessage::title).toList());
+        assertEquals("Kinansela ang \"Garden\".", sent.get(1).body());
+    }
+
+    @Test
+    void topUpWordsNeverReachTheAppInTagalogEither() {
+        DevicePushToken tagalog = device();
+        tagalog.setLang("tl");
+        when(devices.findByUserId(7L)).thenReturn(List.of(tagalog));
+        service("", "").sendTo(notification("WALLET", "low-balance:1", "Low GigCoin balance",
+                "A client tried to hire you but your GigCoins are not enough to pay the system fee charged on completion. Top up to keep receiving gigs.", "/top-up"));
+        ExpoPushClient.ExpoMessage m = captureExpoMessages().get(0);
+        assertEquals("Kulang ang GigCoins", m.title());
+        assertEquals("May client na gustong kumuha sa iyo pero kulang ang GigCoins mo para sa system fee na kinukuha kapag natapos na.", m.body());
+    }
+
+    @Test
+    void whatAPersonWroteIsNeverTranslated() {
+        User u = new User();
+        u.setId(7L);
+        DevicePushToken tagalog = device();
+        tagalog.setLang("tl");
+        when(devices.findByUserId(7L)).thenReturn(List.of(tagalog));
+        service("", "").sendChat(u, "New message", "New offer", "/messages/1", "chat-1");
+        ExpoPushClient.ExpoMessage m = captureExpoMessages().get(0);
+        assertEquals("Bagong mensahe", m.title());
+        assertEquals("New offer", m.body());
+    }
+
+    @Test
     void sendFailureIsSwallowed() throws Exception {
         PushService s = spy(service("pub", "priv"));
         when(repo.findByUserId(7L)).thenReturn(List.of(sub()));

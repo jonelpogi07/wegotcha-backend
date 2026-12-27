@@ -12,6 +12,8 @@ public class GigsterServiceDTO {
     private com.wegotcha.backend.domain.JobCategory skill;
     private String description;
     private String image;
+    /** More pictures of past work, after the main one. */
+    private java.util.List<String> photos;
     private Double rate;
     private String estimatedDuration;
     private Boolean isActive;

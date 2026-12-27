@@ -46,7 +46,7 @@ class ReviewControllerTest {
     }
 
     private CreateReviewRequest req(int rating) {
-        return new CreateReviewRequest(rating, "ok");
+        return new CreateReviewRequest(rating, "ok", null);
     }
 
     private JobPost job(GigSourceType type, Long providerId, Long acceptedAppId) {
@@ -83,6 +83,34 @@ class ReviewControllerTest {
         when(stays.findById(12L)).thenReturn(Optional.of(booking));
         when(reviews.propertyRatingStats(3L)).thenReturn(List.<Object[]>of(new Object[]{4.0, 2L}));
         return booking;
+    }
+
+    @Test
+    void photosAreKeptWhenAnOlderAppEditsAndClearedWhenAsked() {
+        completedStay();
+        when(currentUser.requireNonAdmin()).thenReturn(client);
+        String photo = "https://res.cloudinary.com/demo/image/upload/a.jpg";
+        com.wegotcha.backend.common.UploadUrl.configure("cloudinary://k:s@demo");
+        assertEquals(List.of(photo), controller.rateStay(12L, new CreateReviewRequest(5, "ok", List.of(photo))).getPhotos());
+
+        Review old = Review.builder().id(1L).photos(List.of(photo)).build();
+        when(reviews.findByReviewerIdAndWorkTypeAndWorkId(1L, Review.WorkType.STAY, 12L)).thenReturn(Optional.of(old));
+        controller.rateStay(12L, req(4));
+        assertEquals(List.of(photo), old.getPhotos());
+        controller.rateStay(12L, new CreateReviewRequest(4, "ok", List.of()));
+        assertEquals(List.of(), old.getPhotos());
+    }
+
+    @Test
+    void photosFromElsewhereOrTooManyAreRefused() {
+        completedStay();
+        when(currentUser.requireNonAdmin()).thenReturn(client);
+        String photo = "https://res.cloudinary.com/demo/image/upload/a.jpg";
+        for (List<String> bad : List.of(List.of("https://evil.test/a.jpg"), List.of(photo, photo, photo, photo, photo))) {
+            assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                () -> controller.rateStay(12L, new CreateReviewRequest(5, "ok", bad))).getStatusCode());
+        }
+        verify(reviews, never()).save(any());
     }
 
     @Test

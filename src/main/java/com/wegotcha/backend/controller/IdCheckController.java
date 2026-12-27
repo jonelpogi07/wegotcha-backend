@@ -58,6 +58,7 @@ public class IdCheckController {
     @PreAuthorize("hasRole('ADMIN')")
     public AdminIdCheckDTO approve(@PathVariable Long id) {
         AdminIdCheckDTO d = service.approve(id);
+        service.sweepSoon();
         audit.record("APPROVE_ID", "USER", d.userId(), "id check " + id);
         return d;
     }
@@ -66,6 +67,7 @@ public class IdCheckController {
     @PreAuthorize("hasRole('ADMIN')")
     public AdminIdCheckDTO reject(@PathVariable Long id, @Valid @RequestBody RejectIdCheckRequest req) {
         AdminIdCheckDTO d = service.reject(id, req.reason());
+        service.sweepSoon();
         audit.record("REJECT_ID", "USER", d.userId(), "id check " + id + ": " + d.reason());
         return d;
     }

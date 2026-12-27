@@ -47,6 +47,14 @@ public class UploadUrl {
         requireUploadUrl(url, required, configuredCloud);
     }
 
+    /** Null means "not sent", so the caller keeps what is there; an empty list clears it. */
+    public static java.util.List<String> requirePhotos(java.util.List<String> urls, int max) {
+        if (urls == null) return null;
+        if (urls.size() > max) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You can add up to " + max + " photos");
+        urls.forEach(u -> requireUploadUrl(u, true));
+        return java.util.List.copyOf(urls);
+    }
+
     /** shortcut: blank cloudName skips only the /<cloud>/ path check (https + host still enforced); in prod it is always set. */
     public static void requireUploadUrl(String url, boolean required, String cloudName) {
         if (url == null || url.isBlank()) {

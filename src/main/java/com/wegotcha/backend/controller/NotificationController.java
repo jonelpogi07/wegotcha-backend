@@ -25,10 +25,11 @@ public class NotificationController {
 
     @GetMapping
     public Page<NotificationDTO> list(@RequestParam(defaultValue = "0") int page,
-                                      @RequestParam(defaultValue = "20") int size) {
+                                      @RequestParam(defaultValue = "20") int size,
+                                      @RequestParam(required = false) String lang) {
         User user = currentUser.requireNonAdmin();
         return repository.findByUserIdOrderByCreatedAtDescIdDesc(user.getId(),
-                PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 50)))).map(NotificationDTO::from);
+                PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 50)))).map(n -> NotificationDTO.from(n, "tl".equals(lang)));
     }
 
     @GetMapping("/unread-count")

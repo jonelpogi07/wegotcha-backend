@@ -14,5 +14,6 @@ public class ReviewDTO {
     private Long revieweeId;
     private Integer rating;
     private String comment;
+    private java.util.List<String> photos;
     private LocalDateTime createdAt;
 }

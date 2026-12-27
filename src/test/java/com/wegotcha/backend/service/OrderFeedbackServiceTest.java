@@ -46,7 +46,7 @@ class OrderFeedbackServiceTest {
         when(reportRepo.save(any(Report.class))).thenAnswer(i -> i.getArgument(0));
     }
 
-    private static CreateReviewRequest rating(int n) { return new CreateReviewRequest(n, "ok"); }
+    private static CreateReviewRequest rating(int n) { return new CreateReviewRequest(n, "ok", null); }
 
     private static CreateTargetReportRequest report() {
         return CreateTargetReportRequest.builder().reason("SCAM").note("went quiet").build();

@@ -14,6 +14,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -184,6 +185,12 @@ public class IdCheckService {
             }
             checks.save(c);
         }
+    }
+
+    /** Right after an answer, without making the admin wait; the half-hour run repeats what fails. */
+    @Async
+    public void sweepSoon() {
+        sweep();
     }
 
     /** The only place that deletes photos, so a failed delete is simply tried again. */

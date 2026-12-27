@@ -27,7 +27,7 @@ public class ChatPushListener {
         users.findById(e.recipientId())
                 .filter(u -> !Boolean.FALSE.equals(u.getEnabled())) // suspended accounts get nothing
                 .ifPresent(u -> pushService.sendChat(u,
-                        e.senderName() == null || e.senderName().isBlank() ? "New message" : e.senderName().trim(),
+                        e.senderName() == null || e.senderName().isBlank() ? PushService.NEW_MESSAGE : e.senderName().trim(),
                         body, "/messages/" + e.threadId(), "chat-" + e.threadId()));
     }
 

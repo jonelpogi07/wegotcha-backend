@@ -27,6 +27,7 @@ public final class GigsterServiceMapper {
                 .skill(service.getSkill())
                 .description(service.getDescription())
                 .image(service.getImage())
+                .photos(service.getPhotos() == null ? List.of() : service.getPhotos())
                 .rate(service.getRate())
                 .estimatedDuration(service.getEstimatedDuration())
                 .isActive(service.getIsActive())

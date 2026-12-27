@@ -85,8 +85,9 @@ public class OrderFeedbackService {
     }
 
     private ReviewDTO saveReview(User caller, User reviewee, Review.WorkType type, Long id, CreateReviewRequest req) {
+        List<String> photos = com.wegotcha.backend.common.UploadUrl.requirePhotos(req.getPhotos(), com.wegotcha.backend.controller.ReviewController.MAX_REVIEW_PHOTOS);
         reviewRepo.save(Review.builder().workType(type).workId(id).reviewer(caller)
-                .revieweeId(reviewee.getId()).rating(req.getRating()).comment(req.getComment()).build());
+                .revieweeId(reviewee.getId()).rating(req.getRating()).comment(req.getComment()).photos(photos).build());
         // Same user-level aggregate the other review flows feed.
         List<Review> all = reviewRepo.findPersonal(reviewee.getId());
         User rated = userRepo.findById(reviewee.getId()).orElse(reviewee);
@@ -94,7 +95,7 @@ public class OrderFeedbackService {
         rated.setRatingCount(all.size());
         userRepo.save(rated);
         return ReviewDTO.builder().workType(type).workId(id).revieweeId(rated.getId())
-                .rating(req.getRating()).comment(req.getComment()).createdAt(ManilaTime.now()).build();
+                .rating(req.getRating()).comment(req.getComment()).photos(photos).createdAt(ManilaTime.now()).build();
     }
 
     @Transactional

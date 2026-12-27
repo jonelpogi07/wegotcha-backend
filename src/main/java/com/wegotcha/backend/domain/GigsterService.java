@@ -3,8 +3,11 @@ package com.wegotcha.backend.domain;
 import com.wegotcha.backend.common.ManilaTime;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Entity
 @Table(name = "gigster_services", indexes = {
@@ -31,6 +34,10 @@ public class GigsterService {
     private String description;
     @Column(length = 1000)
     private String image;
+    /** Up to a few extra pictures; an array column, so lists of people do not ask the database once per row. */
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(columnDefinition = "text[]")
+    private List<String> photos;
     @Column(nullable = false)
     private Double rate;
     @Column(length = 120)

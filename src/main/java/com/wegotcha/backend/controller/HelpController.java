@@ -40,7 +40,7 @@ public class HelpController {
     @GetMapping("/admin/help-requests")
     @PreAuthorize("hasRole('ADMIN')")
     public Page<NotificationDTO> requests(@RequestParam(defaultValue = "0") int page) {
-        return notifications.findHelpRequests(PageRequest.of(Math.max(0, page), 20)).map(NotificationDTO::from);
+        return notifications.findHelpRequests(PageRequest.of(Math.max(0, page), 20)).map(n -> NotificationDTO.from(n, false));
     }
 
     @PostMapping("/admin/help-requests/{id}/answered")

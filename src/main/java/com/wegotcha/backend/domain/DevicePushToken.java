@@ -18,6 +18,9 @@ public class DevicePushToken {
     private String token;
     @Column(length = 10)
     private String platform;
+    /** "tl" for Tagalog; null means English. */
+    @Column(length = 2)
+    private String lang;
     @Builder.Default
     private LocalDateTime createdAt = ManilaTime.now();
     @Builder.Default

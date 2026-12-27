@@ -53,6 +53,7 @@ public class AccountDeletionService {
     private final IdCheckService idChecks;
     private final BusinessStaffService staff;
     private final FavoriteRepository favoriteRepo;
+    private final SavedPinRepository savedPinRepo;
     private final GoogleTokens googleTokens;
 
     @Transactional
@@ -140,6 +141,7 @@ public class AccountDeletionService {
         deviceTokenRepo.deleteByUserId(userId);
         notificationMuteRepo.deleteByUserId(userId);
         favoriteRepo.deleteByUserId(userId);
+        savedPinRepo.deleteByUserId(userId);
         adminAuditService.record("DELETE_ACCOUNT", "USER", userId, "account anonymized and disabled by the owner");
     }
 

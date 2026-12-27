@@ -23,6 +23,7 @@ public class AccountExportService {
     private final GigCoinTransactionRepository ledgerRepo;
     private final ChatMessageRepository chatRepo;
     private final FavoriteRepository favoriteRepo;
+    private final SavedPinRepository savedPinRepo;
     private final InviteService invites;
 
     @Transactional(readOnly = true)
@@ -103,6 +104,7 @@ public class AccountExportService {
 
         out.put("savedPlaces", favoriteRepo.findByUserIdOrderByIdDesc(u.getId()).stream()
             .map(f -> Map.of("kind", f.getKind(), "id", f.getBusinessId(), "savedAt", f.getCreatedAt())).toList());
+        out.put("savedPins", savedPinRepo.findByUserIdOrderByNameAscIdAsc(u.getId()).stream().map(com.wegotcha.backend.dto.SavedPinDTO::from).toList());
         out.put("invitesAndPromoCodes", invites.export(u.getId()));
 
         return out;

@@ -38,9 +38,9 @@ public class PushController {
     private final CurrentUser currentUser;
 
     public record Keys(@NotBlank String p256dh, @NotBlank String auth) {}
-    public record SubscribeRequest(@NotBlank @jakarta.validation.constraints.Size(max = 1000) String endpoint, @Valid @jakarta.validation.constraints.NotNull Keys keys) {}
+    public record SubscribeRequest(@NotBlank @jakarta.validation.constraints.Size(max = 1000) String endpoint, @Valid @jakarta.validation.constraints.NotNull Keys keys, String lang) {}
     public record UnsubscribeRequest(@NotBlank String endpoint) {}
-    public record RegisterDeviceRequest(@NotBlank String token, @NotBlank String platform) {}
+    public record RegisterDeviceRequest(@NotBlank String token, @NotBlank String platform, String lang) {}
     public record UnregisterDeviceRequest(@NotBlank String token) {}
     public record MuteRequest(@NotNull Boolean muted) {}
 
@@ -61,6 +61,7 @@ public class PushController {
         s.setEndpoint(req.endpoint());
         s.setP256dh(req.keys().p256dh());
         s.setAuth(req.keys().auth());
+        s.setLang(lang(req.lang()));
         repository.save(s);
         return ResponseEntity.noContent().build();
     }
@@ -89,11 +90,16 @@ public class PushController {
         return ResponseEntity.noContent().build();
     }
 
+    private static String lang(String asked) {
+        return "tl".equals(asked) ? "tl" : null;
+    }
+
     private void saveDevice(User user, RegisterDeviceRequest req) {
         DevicePushToken t = deviceTokens.findByToken(req.token()).orElseGet(DevicePushToken::new);
         t.setUser(user);
         t.setToken(req.token());
         t.setPlatform(req.platform());
+        t.setLang(lang(req.lang()));
         if (t.getCreatedAt() == null) t.setCreatedAt(ManilaTime.now());
         t.setLastSeenAt(ManilaTime.now());
         deviceTokens.save(t);

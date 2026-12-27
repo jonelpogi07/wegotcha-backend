@@ -32,6 +32,9 @@ import java.util.List;
 @RequestMapping("/api/v1/users")
 @RequiredArgsConstructor
 public class UserController {
+    /** Besides the main picture. */
+    static final int MAX_WORK_PHOTOS = 5;
+
     private final CurrentUser currentUser;
     private final UserRepository userRepository;
     private final ReviewRepository reviewRepository;
@@ -168,6 +171,7 @@ public class UserController {
             .skill(req.getSkill())
             .description(req.getDescription())
             .image(req.getImage())
+            .photos(UploadUrl.requirePhotos(req.getPhotos(), MAX_WORK_PHOTOS))
             .rate(req.getRate())
             .estimatedDuration(req.getEstimatedDuration())
             .isActive(req.getIsActive() != null ? req.getIsActive() : true)
@@ -190,6 +194,8 @@ public class UserController {
         service.setDescription(req.getDescription());
         UploadUrl.requireUploadUrl(req.getImage(), false);
         service.setImage(req.getImage());
+        List<String> photos = UploadUrl.requirePhotos(req.getPhotos(), MAX_WORK_PHOTOS);
+        if (photos != null) service.setPhotos(photos);
         service.setRate(req.getRate());
         service.setEstimatedDuration(req.getEstimatedDuration());
         if (req.getIsActive() != null) service.setIsActive(req.getIsActive());
@@ -255,6 +261,6 @@ public class UserController {
         UserSummaryDTO reviewer = UserMapper.toSummary(u);
 
         return ReviewDTO.builder().id(r.getId()).workType(r.getWorkType()).workId(r.getWorkId()).reviewer(reviewer)
-            .revieweeId(r.getRevieweeId()).rating(r.getRating()).comment(r.getComment()).createdAt(r.getCreatedAt()).build();
+            .revieweeId(r.getRevieweeId()).rating(r.getRating()).comment(r.getComment()).photos(r.getPhotos()).createdAt(r.getCreatedAt()).build();
     }
 }

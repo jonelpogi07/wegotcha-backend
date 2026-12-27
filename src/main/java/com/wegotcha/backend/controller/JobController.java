@@ -81,11 +81,13 @@ public class JobController {
             @RequestParam(required = false) List<JobTiming> timing,
             @RequestParam(required = false) Boolean isNegotiable,
             @RequestParam(required = false) Double maxKm,
+            @RequestParam(required = false) String sort,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         Pageable pageable = PageRequest.of(
             Math.max(0, page),
             Math.min(size, 50)); // searchOpenJobs sorts: urgent, dated, flexible, newest first
+        boolean nearest = "nearest".equals(sort);
         User viewer = currentUser.getOrNull();
         boolean isAdmin = viewer != null && viewer.getRole() == Role.ADMIN;
         Long providerId = viewer == null ? null : serviceProviderRepo.findByOwnerId(viewer.getId())
@@ -103,15 +105,17 @@ public class JobController {
                 viewer != null ? viewer.getId() : null,
                 providerId,
                 isAdmin,
-                // shortcut: a distance is filtered in memory over at most 200 gigs in feed order; move it into SQL if
+                // shortcut: distance is filtered and sorted in memory over at most 200 gigs in feed order; move it into SQL if
                 // open gigs reach the hundreds.
-                maxKm == null ? pageable : PageRequest.of(0, 200))
+                maxKm == null && !nearest ? pageable : PageRequest.of(0, 200))
             .map(j -> toDto(j, viewer));
         java.util.Set<Long> blocked = viewer == null ? java.util.Set.of() : blockService.blockedEitherWay(viewer.getId());
-        if (maxKm != null) {
+        if (maxKm != null || nearest) {
             java.util.List<JobPostDTO> near = jobPage.getContent().stream()
-                .filter(dto -> dto.getDistanceKm() != null && dto.getDistanceKm() <= maxKm)
+                .filter(dto -> maxKm == null || (dto.getDistanceKm() != null && dto.getDistanceKm() <= maxKm))
                 .filter(dto -> dto.getPoster() == null || !blocked.contains(dto.getPoster().getId()))
+                // A gig without a distance goes last; equal distances keep the feed order.
+                .sorted(nearest ? java.util.Comparator.comparing(JobPostDTO::getDistanceKm, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())) : (a, b) -> 0)
                 .toList();
             int from = (int) Math.min(pageable.getOffset(), near.size());
             return new org.springframework.data.domain.PageImpl<>(

@@ -59,11 +59,20 @@ class NotificationControllerTest {
     }
 
     @Test
+    void theListIsTagalogWhenThePhoneAsksForIt() {
+        when(repo.findByUserIdOrderByCreatedAtDescIdDesc(eq(7L), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(Notification.builder().id(1L).title("New offer").body("Something else").build())));
+        assertEquals("Bagong alok", controller.list(0, 20, "tl").getContent().get(0).title());
+        assertEquals("Something else", controller.list(0, 20, "tl").getContent().get(0).body());
+        assertEquals("New offer", controller.list(0, 20, null).getContent().get(0).title());
+    }
+
+    @Test
     void pageSizeIsClamped() {
         when(repo.findByUserIdOrderByCreatedAtDescIdDesc(eq(7L), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 50), 0));
-        controller.list(-1, 10_000);
-        controller.list(0, 0);
+        controller.list(-1, 10_000, null);
+        controller.list(0, 0, null);
         var cap = org.mockito.ArgumentCaptor.forClass(Pageable.class);
         verify(repo, times(2)).findByUserIdOrderByCreatedAtDescIdDesc(eq(7L), cap.capture());
         assertEquals(50, cap.getAllValues().get(0).getPageSize());
