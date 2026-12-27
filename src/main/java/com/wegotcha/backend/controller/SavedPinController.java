@@ -27,7 +27,7 @@ public class SavedPinController {
     private final CurrentUser currentUser;
     private final SavedPinRepository pins;
 
-    public record Request(@NotBlank @Size(max = 40) String name, Double lat, Double lng, @Size(max = 255) String landmark) {}
+    public record Request(@NotBlank @Size(max = 40) String name, Double lat, Double lng) {}
 
     @GetMapping
     public List<SavedPinDTO> mine() {
@@ -41,9 +41,8 @@ public class SavedPinController {
         if (pins.countByUserId(me) >= MAX) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You can save up to " + MAX + " places. Remove one first.");
         }
-        String landmark = req.landmark() == null || req.landmark().isBlank() ? null : req.landmark().trim();
         return SavedPinDTO.from(pins.save(SavedPin.builder().userId(me).name(req.name().trim())
-                .lat(req.lat()).lng(req.lng()).landmark(landmark).createdAt(ManilaTime.now()).build()));
+                .lat(req.lat()).lng(req.lng()).createdAt(ManilaTime.now()).build()));
     }
 
     @DeleteMapping("/{id}")

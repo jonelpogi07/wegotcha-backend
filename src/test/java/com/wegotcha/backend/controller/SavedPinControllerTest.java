@@ -25,9 +25,8 @@ class SavedPinControllerTest {
 
     @Test
     void savesForTheCallerOnly() {
-        var saved = controller.add(new SavedPinController.Request(" Work ", 15.48, 120.59, " "));
+        var saved = controller.add(new SavedPinController.Request(" Work ", 15.48, 120.59));
         assertEquals("Work", saved.name());
-        assertNull(saved.landmark());
         verify(pins).save(argThat((SavedPin p) -> p.getUserId() == 7L));
         controller.remove(3L);
         verify(pins).deleteByIdAndUserId(3L, 7L);
@@ -35,9 +34,9 @@ class SavedPinControllerTest {
 
     @Test
     void needsARealPinAndStopsAtTheLimit() {
-        assertThrows(ResponseStatusException.class, () -> controller.add(new SavedPinController.Request("Work", 15.48, null, null)));
+        assertThrows(ResponseStatusException.class, () -> controller.add(new SavedPinController.Request("Work", 15.48, null)));
         when(pins.countByUserId(7L)).thenReturn((long) SavedPinController.MAX);
-        assertThrows(ResponseStatusException.class, () -> controller.add(new SavedPinController.Request("Work", 15.48, 120.59, null)));
+        assertThrows(ResponseStatusException.class, () -> controller.add(new SavedPinController.Request("Work", 15.48, 120.59)));
         verify(pins, never()).save(any());
     }
 }

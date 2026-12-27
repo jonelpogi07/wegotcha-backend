@@ -6,7 +6,6 @@ CREATE TABLE IF NOT EXISTS public.saved_pins (
     name VARCHAR(40) NOT NULL,
     lat DOUBLE PRECISION NOT NULL,
     lng DOUBLE PRECISION NOT NULL,
-    landmark VARCHAR(255),
     created_at TIMESTAMP NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_saved_pins_user ON public.saved_pins (user_id);

@@ -20,7 +20,6 @@ public class SavedPin {
     private Double lat;
     @Column(nullable = false)
     private Double lng;
-    private String landmark;
     @Column(nullable = false)
     private LocalDateTime createdAt;
 }
