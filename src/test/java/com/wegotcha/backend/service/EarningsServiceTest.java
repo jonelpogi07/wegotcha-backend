@@ -162,6 +162,12 @@ class EarningsServiceTest {
         assertEquals(LocalTime.of(14, 0), in.time());
         assertEquals("Deluxe · 2 nights", in.detail());
         assertEquals(List.of("DELIVERY_READY_FOR_PICKUP"), service.schedule(rider.getId()).stream().map(EarningsDTO.Event::event).toList());
+        assertEquals("Bakery to a", service.schedule(rider.getId()).get(0).detail());
+        MerchantOrder pinOnly = orders.findAll().stream().filter(o -> partnerRider.equals(o.getRider()) && o.getStatus() == MerchantOrderStatus.READY_FOR_PICKUP).findFirst().orElseThrow();
+        pinOnly.setBarangay(""); pinOnly.setLandmark("Green gate"); orders.saveAndFlush(pinOnly);
+        assertEquals("Bakery to Green gate", service.schedule(rider.getId()).get(0).detail());
+        pinOnly.setLandmark(null); orders.saveAndFlush(pinOnly);
+        assertEquals("Bakery", service.schedule(rider.getId()).get(0).detail());
         assertTrue(service.schedule(customer.getId()).isEmpty());
     }
 

@@ -100,7 +100,7 @@ public class EarningsService {
            WHERE m.owner_id = :me AND o.status IN ('PENDING_MERCHANT', 'SEARCHING_RIDER', 'PENDING_PAYMENT', 'PREPARING', 'READY_FOR_PICKUP', 'PICKED_UP')
           UNION ALL
           SELECT 'DELIVERY', o.id, 'DELIVERY_' || o.status, FALSE, NULL, NULL,
-                 'Order #' || o.id, concat_ws(' ', u.first_name, u.last_name), m.name || ' to ' || o.barangay, o.delivery_fee, 0
+                 'Order #' || o.id, concat_ws(' ', u.first_name, u.last_name), concat_ws(' to ', m.name, COALESCE(NULLIF(o.landmark, ''), NULLIF(o.barangay, ''))), o.delivery_fee, 0
             FROM merchant_orders o JOIN partner_riders r ON r.id = o.rider_id JOIN merchants m ON m.id = o.merchant_id JOIN users u ON u.id = o.client_id
            WHERE r.user_id = :me AND o.status IN ('PENDING_PAYMENT', 'PREPARING', 'READY_FOR_PICKUP', 'PICKED_UP')
           UNION ALL
