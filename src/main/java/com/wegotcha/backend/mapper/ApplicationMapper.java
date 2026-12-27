@@ -71,6 +71,7 @@ public final class ApplicationMapper {
             applicantContact = new ContactInfoDTO();
             applicantContact.setPhoneNumber(applicant.getPhone());
             applicantContact.setViberNumber(applicant.getViberNumber());
+            applicantContact.setWhatsappNumber(applicant.getWhatsappNumber());
             applicantContact.setMessengerUsername(applicant.getMessengerUsername());
             if (a.getJob().getStatus() == JobStatus.IN_PROGRESS && applicant.hasGcash()) {
                 applicantContact.setGcashAccountName(applicant.getGcashAccountName());
@@ -81,6 +82,7 @@ public final class ApplicationMapper {
             posterContact = new ContactInfoDTO();
             posterContact.setPhoneNumber(poster.getPhone());
             posterContact.setViberNumber(poster.getViberNumber());
+            posterContact.setWhatsappNumber(poster.getWhatsappNumber());
             posterContact.setMessengerUsername(poster.getMessengerUsername());
         }
 

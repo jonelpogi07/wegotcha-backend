@@ -1,6 +1,7 @@
 package com.wegotcha.backend.controller;
 
 import com.wegotcha.backend.common.UploadUrl;
+import com.wegotcha.backend.common.ContactHandle;
 import com.wegotcha.backend.common.CurrentUser;
 import com.wegotcha.backend.common.LegalConstants;
 import com.wegotcha.backend.service.AccountDeletionService;
@@ -82,6 +83,9 @@ public class UserController {
             u.setProfileImage(req.getProfileImage());
         }
         if (req.getBio() != null) u.setBio(req.getBio());
+        if (req.getViberNumber() != null) u.setViberNumber(ContactHandle.mobile(req.getViberNumber(), "Viber"));
+        if (req.getWhatsappNumber() != null) u.setWhatsappNumber(ContactHandle.mobile(req.getWhatsappNumber(), "WhatsApp"));
+        if (req.getMessengerUsername() != null) u.setMessengerUsername(ContactHandle.messenger(req.getMessengerUsername()));
         // Skills are derived from the gigster's services; the legacy request field is ignored.
         if (req.getAvailableDays() != null) u.setAvailableDays(req.getAvailableDays());
         if (req.getRateType() != null) u.setRateType(req.getRateType());
@@ -243,7 +247,7 @@ public class UserController {
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND);
         }
         boolean privileged = viewerIsAdmin || (viewer != null && viewer.getId().equals(user.getId()));
-        // Contact details (email/phone/Viber/Messenger) are only for the owner and admins.
+        // Contact details (email/phone/Viber/WhatsApp/Messenger) are only for the owner and admins.
         return privileged ? toDto(user) : UserMapper.toSummary(user);
     }
 

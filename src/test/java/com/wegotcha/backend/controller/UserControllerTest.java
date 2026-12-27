@@ -150,6 +150,31 @@ class UserControllerTest {
     }
 
     @Test
+    void contactsAreSavedKeptAndRemoved() {
+        User u = User.builder().id(1L).build();
+        when(currentUser.get()).thenReturn(u);
+        UpdateUserRequest req = new UpdateUserRequest();
+        req.setViberNumber("+63 917 123 4567");
+        req.setWhatsappNumber("09181234567");
+        req.setMessengerUsername("https://m.me/juan.dc");
+        UserDTO dto = controller.update(req);
+        assertEquals("09171234567", dto.getViberNumber());
+        assertEquals("09181234567", dto.getWhatsappNumber());
+        assertEquals("juan.dc", dto.getMessengerUsername());
+
+        UpdateUserRequest older = new UpdateUserRequest();
+        older.setBio("hi");
+        controller.update(older);
+        assertEquals("09181234567", u.getWhatsappNumber());
+
+        UpdateUserRequest clear = new UpdateUserRequest();
+        clear.setWhatsappNumber("");
+        controller.update(clear);
+        assertNull(u.getWhatsappNumber());
+        assertEquals("09171234567", u.getViberNumber());
+    }
+
+    @Test
     void aVerifiedNameCanOnlyBeRespelled() {
         User u = User.builder().id(1L).firstName("Jose").lastName("Peña").idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now()).build();
         when(currentUser.get()).thenReturn(u);

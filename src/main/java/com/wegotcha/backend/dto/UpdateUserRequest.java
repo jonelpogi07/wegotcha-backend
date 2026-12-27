@@ -16,6 +16,10 @@ public class UpdateUserRequest {
     private String city;
     private String profileImage;
     private String bio;
+    /** Contacts for an accepted gig. Empty removes one; missing leaves it as it is. */
+    private String viberNumber;
+    private String whatsappNumber;
+    private String messengerUsername;
     private List<String> availableDays;
     private GigsterRateType rateType;
     private Boolean isNegotiable;

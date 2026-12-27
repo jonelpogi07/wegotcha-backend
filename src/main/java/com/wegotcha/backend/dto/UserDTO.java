@@ -23,6 +23,7 @@ public class UserDTO {
     private Integer gigCoins;
     private LocalDateTime createdAt;
     private String viberNumber;
+    private String whatsappNumber;
     private String messengerUsername;
     private GigsterRateType rateType;
     private List<String> skills;

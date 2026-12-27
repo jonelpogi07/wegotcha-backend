@@ -23,6 +23,7 @@ public final class UserMapper {
         d.setGigCoins(u.getGigCoins() != null ? u.getGigCoins() : 0);
         d.setCreatedAt(u.getCreatedAt());
         d.setViberNumber(u.getViberNumber());
+        d.setWhatsappNumber(u.getWhatsappNumber());
         d.setMessengerUsername(u.getMessengerUsername());
         d.setRateType(u.getRateType());
         d.setAvailableDays(u.getAvailableDays());

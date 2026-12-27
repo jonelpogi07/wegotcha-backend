@@ -57,6 +57,7 @@ public class User {
     private LocalDateTime updatedAt = ManilaTime.now();
 
     private String viberNumber;
+    private String whatsappNumber;
     private String messengerUsername;
 
     @Enumerated(EnumType.STRING)

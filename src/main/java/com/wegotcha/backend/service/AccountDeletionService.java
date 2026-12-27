@@ -126,6 +126,7 @@ public class AccountDeletionService {
         u.setProfileImage(null);
         u.setBio(null);
         u.setViberNumber(null);
+        u.setWhatsappNumber(null);
         u.setMessengerUsername(null);
         u.setAvailableDays(null);
         u.setEnabled(false);
