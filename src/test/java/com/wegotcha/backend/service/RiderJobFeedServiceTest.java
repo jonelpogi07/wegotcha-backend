@@ -1,5 +1,6 @@
 package com.wegotcha.backend.service;
 
+import com.wegotcha.backend.support.TestSettings;
 import com.wegotcha.backend.common.CurrentUser;
 import com.wegotcha.backend.common.ManilaTime;
 import com.wegotcha.backend.domain.*;
@@ -27,7 +28,7 @@ class RiderJobFeedServiceTest {
     private final MerchantOrderRepository merchantRepo = mock(MerchantOrderRepository.class);
     private final PartnerRiderService riders = mock(PartnerRiderService.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
-    private final RiderJobFeedService service = new RiderJobFeedService(merchantRepo, riders, currentUser, com.wegotcha.backend.support.TestStaff.none());
+    private final RiderJobFeedService service = new RiderJobFeedService(merchantRepo, riders, currentUser, com.wegotcha.backend.support.TestStaff.none(), TestSettings.defaults());
 
     // Rider stands at 14.5000, 121.0000. One degree of latitude is about 111 km.
     private static final double LAT = 14.5, LNG = 121.0;
@@ -58,8 +59,17 @@ class RiderJobFeedServiceTest {
     }
 
     @Test
-    void farOrderIsShownRegardlessOfDistance() {
-        assertEquals(1, feed(deliveryAt(60, 0)).size());
+    void onlyPickupsWithinTheDeliveryLimitAreShown() {
+        assertEquals(1, feed(deliveryAt(14, 0)).size());
+        assertEquals(0, feed(deliveryAt(60, 0)).size());
+    }
+
+    @Test
+    void withoutAPinSentTheLastKnownPlaceDecides() {
+        rider.setLastLat(LAT);
+        rider.setLastLng(LNG);
+        when(merchantRepo.findSearching()).thenReturn(List.of(deliveryAt(60, 0), deliveryAt(3, 0)));
+        assertEquals(1, service.available(null, null).size());
     }
 
     @Test

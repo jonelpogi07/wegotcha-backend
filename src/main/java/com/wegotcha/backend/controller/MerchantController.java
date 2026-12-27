@@ -39,6 +39,7 @@ public class MerchantController {
     private final SystemSettingsService systemSettingsService;
     private final com.wegotcha.backend.service.BlockService blockService;
     private final com.wegotcha.backend.service.BusinessStaffService staff;
+    private final com.wegotcha.backend.service.PartnerRiderService riders;
 
     @GetMapping
     public Page<MerchantDTO> search(
@@ -56,10 +57,12 @@ public class MerchantController {
         List<MerchantCategory> selectedCategories = filterByCategory
                 ? categories
                 : List.of(MerchantCategory.values());
+        User viewer = currentUser.getOrNull();
         return merchantRepo.search(
                 clean(q), selectedCategories, filterByCategory, clean(barangay), clean(city), isOpen,
-                blockService.hiddenOwnerIds(currentUser.getOrNull()),
-                PageRequest.of(page, Math.min(size, 50), Sort.by(Sort.Order.asc("name"))))
+                blockService.hiddenOwnerIds(viewer),
+                PageRequest.of(page, Math.min(size, 50), com.wegotcha.backend.common.NearSort.byHome(viewer, "m.lat", "m.lng",
+                        Sort.by(Sort.Order.asc("name"), Sort.Order.asc("id")))))
             .map(merchant -> MerchantMapper.toDto(merchant, false));
     }
 
@@ -81,7 +84,10 @@ public class MerchantController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         blockService.hideIfBlocked(currentUser.getOrNull(), merchant.getOwner().getId());
-        return MerchantMapper.toDto(merchant, true);
+        // The same rule that refuses the order, told before anyone fills a basket.
+        return MerchantMapper.toDto(merchant, true).toBuilder()
+            .ridersNearby(merchant.getLat() != null && merchant.getLng() != null && riders.hasCoverage(merchant.getLat(), merchant.getLng()))
+            .build();
     }
 
     @PostMapping

@@ -134,7 +134,7 @@ class WegotchaApplicationTests {
 		var pastScheduled = jobPostRepository.save(gig(poster, suffix + " past", com.wegotcha.backend.domain.JobTiming.SCHEDULED, now.minusMinutes(1)));
 		var futureScheduled = jobPostRepository.save(gig(poster, suffix + " future", com.wegotcha.backend.domain.JobTiming.SCHEDULED, now.plusDays(1)));
 
-		var ids = jobPostRepository.searchOpenJobs(suffix, null, "", "", null, null, null, null, now, null, null, false,
+		var ids = jobPostRepository.searchOpenJobs(suffix, null, "", "", null, null, null, null, now, null, null, false, 0, 0, 1, com.wegotcha.backend.repository.JobPostRepository.ANYWHERE,
 				PageRequest.of(0, 20)).map(com.wegotcha.backend.domain.JobPost::getId).getContent();
 
 		assertTrue(ids.contains(noTiming.getId()), "a gig with no timing is not past due");
@@ -163,7 +163,7 @@ class WegotchaApplicationTests {
 		var dated = jobPostRepository.save(gig(poster, s + " dated", com.wegotcha.backend.domain.JobTiming.SCHEDULED, now.plusDays(1)));
 		var flexible = jobPostRepository.save(gig(poster, s + " flexible", com.wegotcha.backend.domain.JobTiming.FLEXIBLE, null));
 
-		var ids = jobPostRepository.searchOpenJobs(s, null, "", "", null, null, null, null, now, null, null, false,
+		var ids = jobPostRepository.searchOpenJobs(s, null, "", "", null, null, null, null, now, null, null, false, 0, 0, 1, com.wegotcha.backend.repository.JobPostRepository.ANYWHERE,
 				PageRequest.of(0, 20)).map(com.wegotcha.backend.domain.JobPost::getId).getContent();
 
 		org.junit.jupiter.api.Assertions.assertEquals(List.of(urgentNew.getId(), urgent.getId(), dated.getId(), flexible.getId()), ids);
@@ -176,7 +176,7 @@ class WegotchaApplicationTests {
 		var mine = jobPostRepository.save(gig(me, s + " mine", null, null));
 		var theirs = jobPostRepository.save(gig(other, s + " theirs", null, null));
 		java.util.function.Function<Long, org.springframework.data.domain.Page<com.wegotcha.backend.domain.JobPost>> feed = viewer ->
-			jobPostRepository.searchOpenJobs(s, null, "", "", null, null, null, null, ManilaTime.now(), viewer, null, false, PageRequest.of(0, 1));
+			jobPostRepository.searchOpenJobs(s, null, "", "", null, null, null, null, ManilaTime.now(), viewer, null, false, 0, 0, 1, com.wegotcha.backend.repository.JobPostRepository.ANYWHERE, PageRequest.of(0, 1));
 
 		org.junit.jupiter.api.Assertions.assertEquals(2, feed.apply(null).getTotalElements(), "logged out sees both");
 		org.junit.jupiter.api.Assertions.assertEquals(1, feed.apply(me.getId()).getTotalElements());

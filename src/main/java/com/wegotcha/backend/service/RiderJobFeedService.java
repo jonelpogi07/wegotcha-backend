@@ -32,10 +32,11 @@ public class RiderJobFeedService {
     private final PartnerRiderService riders;
     private final CurrentUser currentUser;
     private final BusinessStaffService staff;
+    private final SystemSettingsService settings;
 
     /**
-     * Every open delivery, oldest first; nearest pickup first when the rider's pin is known (then stored as their last location).
-     * shortcut: no radius or exclusive-ring filter while there is one rider; restore the box/ring check (see git history) when riders multiply.
+     * Open deliveries to pick up within the delivery limit of the rider, nearest first when the pin is sent (then stored as
+     * their last location), else oldest first. A rider whose place was never known sees them all.
      */
     @Transactional
     public List<RiderJobDTO> available(Double lat, Double lng) {
@@ -50,11 +51,14 @@ public class RiderJobFeedService {
             riders.updateLocation(lat, lng);
         }
 
+        Double fromLat = located ? lat : rider.getLastLat(), fromLng = located ? lng : rider.getLastLng();
+        double maxKm = settings.getOrCreate().getRiderMaxKm();
         Set<Long> worksAt = staff.workplaces(user, com.wegotcha.backend.domain.BusinessKind.MERCHANT);
         List<RiderJobDTO> out = new ArrayList<>();
         for (MerchantOrder o : merchantRepo.findSearching()) {
             Merchant m = o.getMerchant();
             if (m.getLat() == null || m.getLng() == null) continue;
+            if (!GeoUtil.maybeWithin(maxKm, fromLat, fromLng, m.getLat(), m.getLng())) continue;
             if (isOwn(user, o.getClient()) || isOwn(user, m.getOwner()) || worksAt.contains(m.getId())) continue;
             // 0 km means "unknown" (rider's pin not sent); the app hides the distance then.
             out.add(merchantJob(o, located ? GeoUtil.haversineKm(lat, lng, m.getLat(), m.getLng()) : 0));

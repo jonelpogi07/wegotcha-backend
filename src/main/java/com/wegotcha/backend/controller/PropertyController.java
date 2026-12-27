@@ -60,16 +60,18 @@ public class PropertyController {
             @RequestParam(defaultValue = "20") int size) {
         requireEnabled();
         boolean dated = hasStayDates(checkIn, checkOut);
-        java.util.Collection<Long> hidden = blockService.hiddenOwnerIds(currentUser.getOrNull());
-        Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 50), Sort.by(Sort.Order.asc("name")));
+        User viewer = currentUser.getOrNull();
+        java.util.Collection<Long> hidden = blockService.hiddenOwnerIds(viewer);
+        Sort order = com.wegotcha.backend.common.NearSort.byHome(viewer, "p.lat", "p.lng", Sort.by(Sort.Order.asc("name"), Sort.Order.asc("id")));
+        Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 50), order);
         if (!dated && guests == null) {
             return propertyRepo.search(clean(q), type, clean(city), clean(barangay), hidden, pageable)
                     .map(p -> publicDto(p, null, null, false));
         }
-        // shortcut: availability is filtered in memory over at most 200 candidates (name, id order), so later matches
+        // shortcut: availability is filtered in memory over at most 200 candidates (nearest first, or by name), so later matches
         // can be missed; move it into SQL if listings reach the hundreds.
         List<PropertyDTO> hits = propertyRepo.search(clean(q), type, clean(city), clean(barangay), hidden,
-                        PageRequest.of(0, 200, Sort.by(Sort.Order.asc("name"), Sort.Order.asc("id"))))
+                        PageRequest.of(0, 200, order))
                 .stream()
                 .map(p -> publicDto(p, dated ? checkIn : null, dated ? checkOut : null, false))
                 .filter(d -> d.getRooms().stream().anyMatch(r -> (guests == null || r.getMaxGuests() >= guests)

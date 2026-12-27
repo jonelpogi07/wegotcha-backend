@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @Getter
-@Builder
+@Builder(toBuilder = true)
 public class MerchantDTO {
     private Long id;
     private Long ownerId;
@@ -41,6 +41,8 @@ public class MerchantDTO {
     private Boolean acceptingOrders;
     /** False while the store has no GCash details; checkout refuses every order until it does. */
     private Boolean canReceivePayment;
+    /** Only on the store's own page (null in lists): a partner rider was last seen close enough to deliver from here. */
+    private Boolean ridersNearby;
     /** Owner-only: the store's GCash, never sent to other viewers or on the public store page. */
     private String gcashAccountName;
     private String gcashNumber;

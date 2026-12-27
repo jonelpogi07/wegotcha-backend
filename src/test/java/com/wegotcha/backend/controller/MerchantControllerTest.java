@@ -32,9 +32,10 @@ class MerchantControllerTest {
     private static final String MSG = "Prep time minimum can't be more than the maximum";
 
     private final MerchantRepository repo = mock(MerchantRepository.class);
+    private final com.wegotcha.backend.service.PartnerRiderService riders = mock(com.wegotcha.backend.service.PartnerRiderService.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
     private final MerchantController controller = new MerchantController(
-        repo, mock(MerchantProductRepository.class), currentUser, mock(SystemSettingsService.class), mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none());
+        repo, mock(MerchantProductRepository.class), currentUser, mock(SystemSettingsService.class), mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), riders);
     private final User owner = User.builder().id(5L).idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now()).build();
 
     MerchantControllerTest() {
@@ -140,5 +141,14 @@ class MerchantControllerTest {
         ArgumentCaptor<Merchant> saved = ArgumentCaptor.forClass(Merchant.class);
         verify(repo).save(saved.capture());
         assertNull(saved.getValue().getGigPostCost());
+    }
+
+    @Test
+    void theStorePageSaysWhenNoRiderIsNear() {
+        Merchant m = Merchant.builder().id(1L).owner(owner).name("Shop").lat(15.2).lng(120.5).isVerified(true).isActive(true).build();
+        when(repo.findWithProductsById(1L)).thenReturn(Optional.of(m));
+        assertEquals(false, controller.get(1L).getRidersNearby());
+        when(riders.hasCoverage(15.2, 120.5)).thenReturn(true);
+        assertEquals(true, controller.get(1L).getRidersNearby());
     }
 }

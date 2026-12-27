@@ -18,6 +18,11 @@ public final class GeoUtil {
         return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(a));
     }
 
+    /** False only when both places are known and farther apart than km: an unknown place is never ruled out. */
+    public static boolean maybeWithin(double km, Double lat1, Double lng1, Double lat2, Double lng2) {
+        return lat1 == null || lng1 == null || lat2 == null || lng2 == null || haversineKm(lat1, lng1, lat2, lng2) <= km;
+    }
+
     /**
      * Whole km from the viewer to someone's private pin, or null when either is missing. The private pin is moved to
      * the middle of its grid square (about 500 m) first: rounding alone would let a viewer move their own pin and

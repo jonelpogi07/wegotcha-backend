@@ -1,5 +1,6 @@
 package com.wegotcha.backend.service;
 
+import com.wegotcha.backend.common.GeoUtil;
 import com.wegotcha.backend.domain.*;
 import com.wegotcha.backend.repository.PartnerRiderRepository;
 import lombok.RequiredArgsConstructor;
@@ -8,8 +9,8 @@ import org.springframework.stereotype.Component;
 import java.util.Objects;
 
 /**
- * Pushes a new open job to every approved rider who is available. The rider's Available tab lists open orders
- * with no distance limit, so the alert uses the same rule; a rider far away can still choose to take it.
+ * Pushes a new open job to every approved rider who is available and near the store: the same rule as the rider's
+ * Available tab (RiderJobFeedService), so an alert always opens a list that has the job.
  * Reads the rider repository directly (not PartnerRiderService) because the rider releaser uses this and
  * PartnerRiderService depends on the releaser.
  */
@@ -20,6 +21,7 @@ public class RiderDispatchNotifier {
     private final PartnerRiderRepository riders;
     private final NotificationService notifications;
     private final BusinessStaffService staff;
+    private final SystemSettingsService settings;
 
     /** Call whenever an order enters SEARCHING_RIDER (first time or released back). */
     public void dispatch(MerchantOrder o) {
@@ -38,9 +40,11 @@ public class RiderDispatchNotifier {
         String title = "New delivery job nearby";
         String body = (m.getName() == null ? "" : m.getName().trim())
                 + (o.getDeliveryFee() == null ? "" : " · ₱" + o.getDeliveryFee() + " fee");
+        double maxKm = settings.getOrCreate().getRiderMaxKm();
         for (PartnerRider r : riders.findByStatusAndIsAvailableTrue(PartnerRiderStatus.APPROVED)) {
             Long uid = r.getUser().getId();
             if (Objects.equals(uid, clientId) || Objects.equals(uid, ownerId) || staffIds.contains(uid)) continue;
+            if (!GeoUtil.maybeWithin(maxKm, r.getLastLat(), r.getLastLng(), m.getLat(), m.getLng())) continue;
             // The search start is in the key so a job released back to search notifies again.
             // Both waves share the key, so the second dispatch cannot double-notify.
             notifications.notify(r.getUser(), null, NotificationType.RIDER_JOB, title, body, "/rider",

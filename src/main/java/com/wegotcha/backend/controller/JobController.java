@@ -4,6 +4,7 @@ import com.wegotcha.backend.common.UploadUrl;
 import com.wegotcha.backend.common.ManilaTime;
 import com.wegotcha.backend.common.CurrentUser;
 import com.wegotcha.backend.common.GeoUtil;
+import com.wegotcha.backend.common.NearSort;
 import com.wegotcha.backend.domain.*;
 import com.wegotcha.backend.dto.*;
 import com.wegotcha.backend.mapper.ApplicationMapper;
@@ -86,12 +87,13 @@ public class JobController {
             @RequestParam(defaultValue = "20") int size) {
         Pageable pageable = PageRequest.of(
             Math.max(0, page),
-            Math.min(size, 50)); // searchOpenJobs sorts: urgent, dated, flexible, newest first
+            Math.min(size, 50)); // searchOpenJobs sorts: near home first, then urgent, dated, flexible, newest first
         boolean nearest = "nearest".equals(sort);
         User viewer = currentUser.getOrNull();
         boolean isAdmin = viewer != null && viewer.getRole() == Role.ADMIN;
         Long providerId = viewer == null ? null : serviceProviderRepo.findByOwnerId(viewer.getId())
             .map(ServiceProvider::getId).orElse(null);
+        boolean hasHome = NearSort.hasHome(viewer);
         Page<JobPostDTO> jobPage = jobRepo.searchOpenJobs(
                 q != null && !q.isBlank() ? q : "",
                 category,
@@ -105,8 +107,11 @@ public class JobController {
                 viewer != null ? viewer.getId() : null,
                 providerId,
                 isAdmin,
-                // shortcut: distance is filtered and sorted in memory over at most 200 gigs in feed order; move it into SQL if
-                // open gigs reach the hundreds.
+                hasHome ? viewer.getHomeLat() : 0,
+                hasHome ? viewer.getHomeLng() : 0,
+                hasHome ? NearSort.lngScale(viewer.getHomeLat()) : 1,
+                !hasHome ? JobPostRepository.ANYWHERE : nearest ? -1 : NearSort.squaredDegrees(NearSort.LOCAL_KM),
+                // shortcut: a distance filter looks at the 200 nearest gigs; move it into SQL if one area has more open at once.
                 maxKm == null && !nearest ? pageable : PageRequest.of(0, 200))
             .map(j -> toDto(j, viewer));
         java.util.Set<Long> blocked = viewer == null ? java.util.Set.of() : blockService.blockedEitherWay(viewer.getId());

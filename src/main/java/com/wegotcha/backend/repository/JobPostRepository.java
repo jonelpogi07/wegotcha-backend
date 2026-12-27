@@ -168,7 +168,10 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
             // The viewer's own gigs are in their own list.
             "AND (:viewerId IS NULL OR j.poster.id <> :viewerId) " +
             // timing is saved as text, so sorting by the column itself would put FLEXIBLE first.
-            "ORDER BY CASE j.timing WHEN com.wegotcha.backend.domain.JobTiming.URGENT THEN 0 " +
+            // Gigs near home come first in the usual order, then the rest by distance; without a home pin all are 0.
+            // Uses the middle of the 500 m grid square, like the distance shown: the exact place stays private.
+            "ORDER BY CASE WHEN :nearSq >= 1000000 THEN 0.0 WHEN " + GIG_DISTANCE_SQ + " <= :nearSq THEN 0.0 ELSE " + GIG_DISTANCE_SQ + " END, " +
+            "CASE j.timing WHEN com.wegotcha.backend.domain.JobTiming.URGENT THEN 0 " +
             "  WHEN com.wegotcha.backend.domain.JobTiming.SCHEDULED THEN 1 ELSE 2 END, j.createdAt DESC, j.id DESC")
     Page<JobPost> searchOpenJobs(@Param("q") String q,
                                  @Param("category") com.wegotcha.backend.domain.JobCategory category,
@@ -182,6 +185,16 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
                                  @Param("viewerId") Long viewerId,
                                  @Param("providerId") Long providerId,
                                  @Param("isAdmin") boolean isAdmin,
+                                 @Param("homeLat") double homeLat,
+                                 @Param("homeLng") double homeLng,
+                                 @Param("lngScale") double lngScale,
+                                 @Param("nearSq") double nearSq,
                                  Pageable pageable);
+
+    /** Squared distance from the viewer's home, in degrees of latitude. */
+    String GIG_DISTANCE_SQ = "(((floor(j.locationLat * 200) + 0.5) / 200 - :homeLat) * ((floor(j.locationLat * 200) + 0.5) / 200 - :homeLat)" +
+            " + ((floor(j.locationLng * 200) + 0.5) / 200 - :homeLng) * ((floor(j.locationLng * 200) + 0.5) / 200 - :homeLng) * :lngScale)";
+    /** nearSq for someone without a home pin: the distance is not used. */
+    double ANYWHERE = 1_000_000;
 
 }
