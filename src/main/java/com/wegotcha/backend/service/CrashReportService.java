@@ -37,7 +37,7 @@ public class CrashReportService {
         return out.length() <= max ? out : out.substring(0, max);
     }
 
-    @Scheduled(cron = "0 30 * * * *")
+    @Scheduled(fixedRate = 3_600_000)
     public void sweep() {
         reports.deleteNotSeenSince(ManilaTime.now().minusDays(KEEP_DAYS));
     }

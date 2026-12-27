@@ -98,7 +98,7 @@ class RiderOrderTimeoutServiceTest {
     void failingRuleDoesNotStopTheNextOne() {
         RiderOrderTimeoutService rules = mock(RiderOrderTimeoutService.class);
         when(rules.expireMerchantSilent()).thenThrow(new IllegalStateException("boom"));
-        new RiderOrderSweeper(rules).sweep();
+        new RiderOrderSweeper(rules, mock(com.wegotcha.backend.repository.MerchantOrderRepository.class)).sweep();
         verify(rules).releaseUnpaid();
         verify(rules).expireNoRider();
         verify(rules).widenRing();
@@ -185,7 +185,7 @@ class RiderOrderTimeoutServiceTest {
 
     @Test
     void sweepWithNothingDueTouchesNothingAndNeverConfirmsPayment() {
-        var sweeper = new RiderOrderSweeper(service);
+        var sweeper = new RiderOrderSweeper(service, mock(com.wegotcha.backend.repository.MerchantOrderRepository.class));
         sweeper.sweep();
         sweeper.sweep();
         verify(merchantRepo, never()).save(any());

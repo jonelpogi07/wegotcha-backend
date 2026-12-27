@@ -33,7 +33,7 @@ public class ReminderService {
     private final NotificationService notifications;
     private final BusinessStaffService staff;
 
-    @Scheduled(fixedDelay = 300_000)
+    @Scheduled(fixedRate = 1_800_000)
     @Transactional
     public void run() {
         remind(ManilaTime.now());

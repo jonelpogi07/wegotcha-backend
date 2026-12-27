@@ -359,7 +359,7 @@ public class StayLifecycleService {
     }
 
     /** Closes stays nobody closed 3 days after checkout, one transaction per stay. Returns how many it completed. */
-    @Scheduled(fixedDelay = 3_600_000)
+    @Scheduled(fixedRate = 3_600_000)
     public int autoCompleteDue() {
         LocalDate cutoff = ManilaTime.today().minusDays(AUTO_COMPLETE_DAYS_AFTER_CHECKOUT);
         int completed = 0;
@@ -374,7 +374,7 @@ public class StayLifecycleService {
     }
 
     /** Cancels pending requests nobody answered within 24 hours or before check-in. Returns how many it expired. */
-    @Scheduled(fixedDelay = 3_600_000)
+    @Scheduled(fixedRate = 3_600_000)
     public int expirePendingDue() {
         int expired = 0;
         for (Long id : bookingRepo.findExpiredPendingIds(ManilaTime.now().minusHours(24), ManilaTime.today())) {
@@ -388,7 +388,7 @@ public class StayLifecycleService {
     }
 
     /** Frees dates whose downpayment never came, and closes stays where the host never answered a sent one. */
-    @Scheduled(fixedDelay = 3_600_000)
+    @Scheduled(fixedRate = 3_600_000)
     public int closeUnpaidDue() {
         int closed = 0;
         for (Long id : bookingRepo.findUnpaidDueIds(ManilaTime.now(), ManilaTime.today())) {

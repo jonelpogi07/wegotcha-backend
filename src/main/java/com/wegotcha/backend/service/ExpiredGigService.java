@@ -36,7 +36,7 @@ public class ExpiredGigService {
     private final SystemSettingsService systemSettingsService;
     private final ChatNotificationService chatNotificationService;
 
-    @Scheduled(fixedDelay = 300000)
+    @Scheduled(fixedRate = 1_800_000)
     @Transactional
     public void closePastDueGigs() {
         List<JobPost> due = jobRepo.findByStatusAndScheduledAtBefore(JobStatus.OPEN, ManilaTime.now());

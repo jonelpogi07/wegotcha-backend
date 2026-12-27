@@ -91,7 +91,7 @@ public class InviteService {
             : "Code saved. Your friend gets GigCoins after your ID is approved and your first order, gig or stay is finished.";
     }
 
-    @Scheduled(fixedDelay = 600_000, initialDelay = 120_000)
+    @Scheduled(fixedRate = 1_800_000)
     @Transactional
     public void payEarned() {
         for (Invite i : invites.findEarned()) {

@@ -187,7 +187,7 @@ public class IdCheckService {
     }
 
     /** The only place that deletes photos, so a failed delete is simply tried again. */
-    @Scheduled(fixedDelay = 60_000)
+    @Scheduled(fixedRate = 1_800_000)
     public void sweep() {
         for (IdCheck c : checks.findTop50ByStatusAndCreatedAtBefore(IdCheckStatus.PENDING, ManilaTime.now().minusDays(REVIEW_DAYS))) {
             if (checks.expire(c.getId(), TOO_LATE) == 0) continue;

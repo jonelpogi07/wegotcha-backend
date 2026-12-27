@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
+@EntityListeners(com.wegotcha.backend.service.OrderSaved.class)
 @Table(name = "merchant_orders", indexes = {
         @Index(name = "idx_merchant_orders_merchant", columnList = "merchant_id, created_at DESC"),
         @Index(name = "idx_merchant_orders_client", columnList = "client_id, created_at DESC"),
