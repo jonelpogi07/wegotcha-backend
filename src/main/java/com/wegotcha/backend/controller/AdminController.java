@@ -468,19 +468,15 @@ public class AdminController {
 
     private static BarangayStatsDTO newBarangay(String barangay, String city) {
         return BarangayStatsDTO.builder()
-            .barangay(barangay).city(cityOnly(city))
+            .barangay(barangay).city(city)
             .userCount(0L).gigCount(0L).completedGigCount(0L)
             .build();
     }
 
-    /** Some addresses were saved with the province: "Bamban, Tarlac" is Bamban. */
-    private static String cityOnly(String city) {
-        return city == null ? null : city.split(",", 2)[0].trim();
-    }
-
+    /** With the province: towns in different provinces share names. */
     static String key(String barangay, String city) {
         String b = barangay != null ? barangay.trim().toLowerCase() : "";
-        String c = city != null ? cityOnly(city).toLowerCase() : "";
+        String c = city != null ? city.trim().toLowerCase() : "";
         return b + "|" + c;
     }
 

@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.mockito.Mockito.*;
 
 class AdminControllerTest {
@@ -312,7 +313,8 @@ class AdminControllerTest {
     }
 
     @Test
-    void aCityWithItsProvinceCountsAsTheSamePlace() {
-        assertEquals(AdminController.key("San Roque", "Bamban"), AdminController.key("San Roque ", "Bamban, Tarlac"));
+    void townsInDifferentProvincesAreDifferentPlaces() {
+        assertEquals(AdminController.key("San Roque", "Bamban, Tarlac"), AdminController.key("San Roque ", "bamban, tarlac "));
+        assertNotEquals(AdminController.key("Santo Niño", "San Jose, Batangas"), AdminController.key("Santo Niño", "San Jose, Nueva Ecija"));
     }
 }

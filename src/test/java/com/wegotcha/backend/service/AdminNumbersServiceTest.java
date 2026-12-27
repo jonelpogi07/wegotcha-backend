@@ -223,12 +223,23 @@ class AdminNumbersServiceTest extends LocalDbTest {
         }
         User b = user(LONG_AGO);
         b.setBarangay(" poblacion ");
-        b.setCity("tagum city");
+        b.setCity(" tagum city, davao del norte");
         user(LONG_AGO);
         var areas = january().areas();
         assertEquals(2, areas.size());
-        assertEquals(new AdminNumbersDTO.Area("Poblacion", "Tagum City", 3, 0), areas.get(0));
+        assertEquals(new AdminNumbersDTO.Area("Poblacion", "Tagum City, Davao del Norte", 3, 0), areas.get(0));
         assertEquals(new AdminNumbersDTO.Area("Not set yet", "", 1, 0), areas.get(1));
+    }
+
+    @Test
+    void sameNamedTownsInTwoProvincesAreTwoAreas() {
+        for (String city : new String[]{"San Jose, Batangas", "San Jose, Batangas", "San Jose, Nueva Ecija"}) {
+            User u = user(LONG_AGO);
+            u.setBarangay("Santo Niño");
+            u.setCity(city);
+        }
+        assertEquals(java.util.List.of(new AdminNumbersDTO.Area("Santo Niño", "San Jose, Batangas", 2, 0),
+            new AdminNumbersDTO.Area("Santo Niño", "San Jose, Nueva Ecija", 1, 0)), january().areas());
     }
 
     @Test

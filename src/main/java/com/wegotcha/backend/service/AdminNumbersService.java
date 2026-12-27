@@ -137,10 +137,10 @@ public class AdminNumbersService {
             .thenComparingLong(AdminNumbersDTO.Area::completed).reversed()).toList();
     }
 
-    /** "Poblacion, Tagum City" and " poblacion , tagum city, Davao del Norte" are one place, shown the way most people wrote it. */
+    /** Spaces and capitals do not make a new place, the province does: San Jose, Batangas is not San Jose, Nueva Ecija. */
     private static void addArea(Map<String, AdminNumbersDTO.Area> byKey, Object[] row, long users, long completed) {
         String barangay = row[0] == null ? "" : ((String) row[0]).trim();
-        String city = barangay.isEmpty() || row[1] == null ? "" : ((String) row[1]).split(",", 2)[0].trim();
+        String city = barangay.isEmpty() || row[1] == null ? "" : ((String) row[1]).trim();
         byKey.merge(barangay.toLowerCase() + "|" + city.toLowerCase(),
             new AdminNumbersDTO.Area(barangay.isEmpty() ? "Not set yet" : barangay, city, users, completed),
             (a, b) -> new AdminNumbersDTO.Area(a.barangay(), a.city(), a.users() + b.users(), a.completed() + b.completed()));
