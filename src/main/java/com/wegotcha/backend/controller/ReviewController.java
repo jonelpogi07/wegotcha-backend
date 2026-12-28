@@ -296,6 +296,13 @@ public class ReviewController {
         return reviewRepo.findServiceReviews(id, paging(page, size)).map(ReviewController::view);
     }
 
+    /** What guests said about a property. */
+    @GetMapping("/properties/{id}/reviews")
+    public org.springframework.data.domain.Page<ReviewDTO> propertyReviews(@PathVariable Long id, @RequestParam(defaultValue = "0") int page,
+                                                                          @RequestParam(defaultValue = "20") int size) {
+        return reviewRepo.findPropertyReviews(id, paging(page, size)).map(ReviewController::view);
+    }
+
     private static org.springframework.data.domain.PageRequest paging(int page, int size) {
         return org.springframework.data.domain.PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 50)));
     }

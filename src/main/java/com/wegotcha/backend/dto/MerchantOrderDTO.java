@@ -79,5 +79,6 @@ public class MerchantOrderDTO {
     private LocalDateTime updatedAt;
 
     /** Narrow rider view for order screens: no location, no ID image, no payment details. */
-    public record RiderView(Long id, String name, String avatarUrl, RiderVehicleType vehicleType, String plateNumber, boolean idVerified) {}
+    public record RiderView(Long id, String name, String avatarUrl, RiderVehicleType vehicleType, String plateNumber, boolean idVerified,
+                            Double ratingAverage, Integer ratingCount) {}
 }

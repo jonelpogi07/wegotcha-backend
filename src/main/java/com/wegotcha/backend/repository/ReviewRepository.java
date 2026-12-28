@@ -39,6 +39,11 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
         + " and r.reviewer.id = j.poster.id order by r.createdAt desc")
     Page<Review> findServiceReviews(@Param("providerId") Long providerId, Pageable pageable);
 
+    /** Guests' written ratings of a property, newest first. */
+    @Query("select r from Review r, StayBooking b where r.workType = com.wegotcha.backend.domain.Review.WorkType.STAY"
+        + " and r.workId = b.id and b.property.id = :propertyId and r.reviewer.id = b.guest.id order by r.createdAt desc")
+    Page<Review> findPropertyReviews(@Param("propertyId") Long propertyId, Pageable pageable);
+
     List<Review> findByReviewerId(Long reviewerId);
     Page<Review> findByRevieweeId(Long revieweeId, Pageable pageable);
     List<Review> findByWorkTypeAndWorkId(Review.WorkType workType, Long workId);
