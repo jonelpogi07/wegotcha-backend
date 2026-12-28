@@ -110,7 +110,7 @@ class AuthControllerTest {
         RegisterRequest req = new RegisterRequest();
         req.setEmail("new@example.com");
         req.setPhone("+639171234567");
-        req.setPassword("password123");
+        req.setPassword("new-value-1");
         req.setFirstName("New");
         req.setLastName("User");
         req.setBarangay("Anupul");
@@ -152,6 +152,24 @@ class AuthControllerTest {
         when(users.existsByPhone("09171234567")).thenReturn(true);
         assertThrows(ResponseStatusException.class, () -> controller.register(registerRequest()));
         verify(codes, never()).consume(any(), any()); // a used number must not use up the code
+    }
+
+    @Test
+    void anEasyPasswordMakesNoAccountAndKeepsTheCode() {
+        UserRepository users = mock(UserRepository.class);
+        com.wegotcha.backend.service.EmailCodeService codes = mock(com.wegotcha.backend.service.EmailCodeService.class);
+        AuthController controller = new AuthController(users, mock(PasswordEncoder.class), mock(JwtService.class),
+            new com.wegotcha.backend.common.LoginThrottle(), codes, mock(com.wegotcha.backend.service.PasswordService.class), mock(com.wegotcha.backend.service.GoogleLoginService.class));
+        RegisterRequest req = registerRequest();
+        req.setFirstName("Jonel");
+        for (String easy : new String[]{"12345678", "jonel2026"}) {
+            req.setPassword(easy);
+            ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> controller.register(req));
+            assertEquals(400, e.getStatusCode().value());
+            assertEquals("This password is too easy to guess. Try a few words together.", e.getReason());
+        }
+        verify(codes, never()).consume(any(), any());
+        verify(users, never()).save(any());
     }
 
     @Test

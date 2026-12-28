@@ -97,6 +97,41 @@ class PasswordServiceTest {
     }
 
     @Test
+    void anEasyNewPasswordIsRefusedBeforeTheCodeIsUsed() {
+        assertEquals(400, status(() -> service.resetByCode("a@example.test", "123456", "12345678")));
+        verify(codes, never()).consume(any(), any());
+        assertEquals(400, status(() -> service.change(user, "old-value-1", "password1")));
+        assertTrue(encoder.matches("old-value-1", user.getPassword()));
+        assertEquals(2, user.getTokenVersion());
+    }
+
+    @Test
+    void aNewPasswordMadeFromTheNameOrEmailIsRefused() {
+        user.setFirstName("Jonel");
+        user.setLastName("Maniego");
+        assertEquals(400, status(() -> service.change(user, "old-value-1", "jonel2026")));
+        assertEquals(400, status(() -> service.change(user, "old-value-1", "jonelmaniego1")));
+        assertTrue(encoder.matches("old-value-1", user.getPassword()));
+        assertEquals(400, status(() -> service.resetByCode("bituin@example.test", "123456", "bituin2026")));
+        verify(codes, never()).consume(any(), any());
+    }
+
+    @Test
+    void someoneWithAnEasyPasswordCanStillChangeIt() {
+        user.setPassword(encoder.encode("password1"));
+        service.change(user, "password1", "tatlong pusa");
+        assertTrue(encoder.matches("tatlong pusa", user.getPassword()));
+    }
+
+    @Test
+    void forgotPasswordNeverChecksTheName() {
+        user.setFirstName("Jonel");
+        when(users.findFirstByEmailIgnoreCase("a@example.test")).thenReturn(Optional.of(user));
+        service.resetByCode("a@example.test", "123456", "jonel2026");
+        assertTrue(encoder.matches("jonel2026", user.getPassword()));
+    }
+
+    @Test
     void wrongCurrentPasswordsAreLimited() {
         for (int i = 0; i < 10; i++) status(() -> service.change(user, "wrong", "new-value-1"));
         assertEquals(429, status(() -> service.change(user, "old-value-1", "new-value-1")));

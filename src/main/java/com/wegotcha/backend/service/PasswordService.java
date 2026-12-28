@@ -1,5 +1,6 @@
 package com.wegotcha.backend.service;
 
+import com.wegotcha.backend.common.EasyPasswords;
 import com.wegotcha.backend.common.LoginThrottle;
 import com.wegotcha.backend.common.ManilaTime;
 import com.wegotcha.backend.domain.Role;
@@ -12,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.security.SecureRandom;
+import java.util.Objects;
 
 import static org.springframework.http.HttpStatus.*;
 
@@ -45,6 +47,7 @@ public class PasswordService {
 
     /** Not one transaction: a wrong code must stay counted even though this refuses. */
     public User resetByCode(String email, String code, String next) {
+        EasyPasswords.require(next, email); // not the name: that would let a stranger test it against the account
         emailCodes.consume(email, code);
         User u = users.findFirstByEmailIgnoreCase(email.trim()).filter(EmailCodeService::canReset)
             .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "This code has ended. Tap Send again for a new one."));
@@ -61,6 +64,9 @@ public class PasswordService {
             throw new ResponseStatusException(BAD_REQUEST, "Your current password is not correct");
         }
         throttle.clear(u.getEmail());
+        // A missing name becomes "" so it is not read as the word "null".
+        String first = Objects.toString(u.getFirstName(), ""), last = Objects.toString(u.getLastName(), "");
+        EasyPasswords.require(next, first, last, first + " " + last, u.getEmail());
         set(u, next);
         return u;
     }

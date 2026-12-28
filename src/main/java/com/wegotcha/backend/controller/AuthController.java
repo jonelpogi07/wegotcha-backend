@@ -59,6 +59,8 @@ public class AuthController {
         if (req.getBirthDate() != null && req.getBirthDate().isAfter(com.wegotcha.backend.common.ManilaTime.today().minusYears(18))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You must be 18 or older to use wegotcha.");
         }
+        com.wegotcha.backend.common.EasyPasswords.require(req.getPassword(), req.getFirstName(), req.getLastName(),
+            req.getFirstName() + " " + req.getLastName(), req.getEmail());
         emailCodes.consume(req.getEmail(), req.getEmailCode()); // last, so another mistake does not use up the code
         User u = User.builder().email(req.getEmail()).password(passwordEncoder.encode(req.getPassword()))
             .firstName(req.getFirstName()).lastName(req.getLastName()).phone(phone)
