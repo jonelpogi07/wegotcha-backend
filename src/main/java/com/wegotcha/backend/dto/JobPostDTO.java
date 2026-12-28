@@ -27,6 +27,7 @@ public class JobPostDTO {
     private Long acceptedApplicationId;
     private List<String> images;
     private CardColor cardColor;
+    private CardDesign cardDesign;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private Boolean isNegotiable;

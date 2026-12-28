@@ -55,6 +55,9 @@ public class JobPost {
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
     private CardColor cardColor;
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private CardDesign cardDesign;
     @Builder.Default
     private LocalDateTime createdAt = ManilaTime.now();
     @Builder.Default

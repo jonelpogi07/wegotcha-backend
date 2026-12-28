@@ -4,6 +4,7 @@ import com.wegotcha.backend.common.CurrentUser;
 import com.wegotcha.backend.domain.Application;
 import com.wegotcha.backend.domain.ApplicationStatus;
 import com.wegotcha.backend.domain.CardColor;
+import com.wegotcha.backend.domain.CardDesign;
 import com.wegotcha.backend.domain.CompensationType;
 import com.wegotcha.backend.dto.UpdateJobPostRequest;
 import com.wegotcha.backend.domain.GigSourceType;
@@ -635,6 +636,7 @@ class JobControllerTest {
             .firstName("Jonel").lastName("Ramos").homeLat(15.274).homeLng(120.566).build());
         CreateJobPostRequest purple = gigRequest(null, null);
         purple.setCardColor(CardColor.PURPLE);
+        purple.setCardDesign(CardDesign.HILLS);
 
         assertEquals(CardColor.PURPLE, controller.create(purple).getCardColor());
         assertNull(controller.create(gigRequest(null, null)).getCardColor());
@@ -642,6 +644,9 @@ class JobControllerTest {
         ArgumentCaptor<JobPost> saved = ArgumentCaptor.forClass(JobPost.class);
         verify(jobRepository, times(2)).save(saved.capture());
         assertEquals(CardColor.PURPLE, saved.getAllValues().get(0).getCardColor());
+        assertEquals(CardDesign.HILLS, saved.getAllValues().get(0).getCardDesign());
+        assertEquals(CardDesign.HILLS, controller.create(purple).getCardDesign());
+        assertNull(saved.getAllValues().get(1).getCardDesign());
         assertNull(saved.getAllValues().get(1).getCardColor());
     }
 
@@ -1027,13 +1032,17 @@ class JobControllerTest {
         JobPostRepository jobs = mock(JobPostRepository.class);
         JobPost gig = editableGig(poster, 0);
         gig.setCardColor(CardColor.PINK);
+        gig.setCardDesign(CardDesign.ICONS);
         when(jobs.findByIdForUpdate(9L)).thenReturn(Optional.of(gig));
         rulesController(poster, jobs).update(9L, editRequest()); // older app versions send no color
         assertEquals(CardColor.PINK, gig.getCardColor());
+        assertEquals(CardDesign.ICONS, gig.getCardDesign());
         UpdateJobPostRequest blue = editRequest();
         blue.setCardColor(CardColor.BLUE);
+        blue.setCardDesign(CardDesign.PAPER);
         rulesController(poster, jobs).update(9L, blue);
         assertEquals(CardColor.BLUE, gig.getCardColor());
+        assertEquals(CardDesign.PAPER, gig.getCardDesign());
     }
 
     private static UpdateJobPostRequest editRequest() {

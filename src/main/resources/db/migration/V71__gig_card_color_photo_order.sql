@@ -1,5 +1,6 @@
--- Gig card color, and a saved order for gig photos (the first one is the cover). Safe to run twice.
+-- Gig card color and design, and a saved order for gig photos (the first one is the cover). Safe to run twice.
 ALTER TABLE public.job_posts ADD COLUMN IF NOT EXISTS card_color VARCHAR(20);
+ALTER TABLE public.job_posts ADD COLUMN IF NOT EXISTS card_design VARCHAR(20);
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM information_schema.columns

@@ -24,7 +24,7 @@ class GigPhotoOrderTest {
     @Test
     void photosAndColorSurviveEdits() {
         User poster = users.saveAndFlush(User.builder().email(UUID.randomUUID() + "@example.test").password("x").firstName("Ana").lastName("Cruz").gigCoins(0).build());
-        Long id = jobs.saveAndFlush(JobPost.builder().title("Paint a gate").poster(poster).cardColor(CardColor.PINK)
+        Long id = jobs.saveAndFlush(JobPost.builder().title("Paint a gate").poster(poster).cardColor(CardColor.PINK).cardDesign(CardDesign.HILLS)
             .images(new ArrayList<>(List.of("a", "b", "c", "d"))).build()).getId();
         for (List<String> next : List.of(List.of("c", "a", "d"), List.of("d", "c", "a", "b"))) {
             em.clear();
@@ -35,5 +35,6 @@ class GigPhotoOrderTest {
             assertEquals(next, jobs.findById(id).orElseThrow().getImages());
         }
         assertEquals(CardColor.PINK, jobs.findById(id).orElseThrow().getCardColor());
+        assertEquals(CardDesign.HILLS, jobs.findById(id).orElseThrow().getCardDesign());
     }
 }
