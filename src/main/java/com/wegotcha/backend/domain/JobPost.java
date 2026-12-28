@@ -48,8 +48,13 @@ public class JobPost {
     private Integer applicantCount = 0;
     private Long acceptedApplicationId;
     @ElementCollection
+    @OrderColumn(name = "image_order")
     @jakarta.persistence.Column(columnDefinition = "TEXT")
     private List<String> images;
+    /** Shown behind the title when there is no photo. Null: the clients use the category's color. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private CardColor cardColor;
     @Builder.Default
     private LocalDateTime createdAt = ManilaTime.now();
     @Builder.Default

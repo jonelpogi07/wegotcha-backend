@@ -201,7 +201,7 @@ public class JobController {
             .locationLng(venue == null ? null : venue.getLng())
             .timing(req.getTiming())
             .scheduledAt(req.getScheduledAt()).estimatedDuration(req.getEstimatedDuration())
-            .images(req.getImages()).isNegotiable(req.getIsNegotiable())
+            .images(req.getImages()).cardColor(req.getCardColor()).isNegotiable(req.getIsNegotiable())
             .poster(u).status(JobStatus.OPEN).gigPostCost(0).isScreened(false).build();
         jobRepo.save(j);
         publisher.publishEvent(new com.wegotcha.backend.service.GigPostedEvent(j.getId()));
@@ -454,6 +454,8 @@ public class JobController {
         validateImages(req.getImages());
         log.info("Updating gig id={} with {} image(s)", id, req.getImages() != null ? req.getImages().size() : 0);
         j.setImages(req.getImages());
+        // Older app versions send no color: keep the saved one.
+        if (req.getCardColor() != null) j.setCardColor(req.getCardColor());
         applyVenueEdit(j, req);
         j.keepOpen();
         j.setUpdatedAt(ManilaTime.now());
@@ -921,7 +923,7 @@ public class JobController {
             .timing(j.getTiming())
             .scheduledAt(j.getScheduledAt()).estimatedDuration(j.getEstimatedDuration()).status(j.getStatus())
             .poster(poster).applicantCount((int) applicationRepo.countByJobIdAndStatusNotIn(j.getId(), java.util.List.of(ApplicationStatus.CANCELLED, ApplicationStatus.REJECTED))).acceptedApplicationId(j.getAcceptedApplicationId())
-            .images(j.getImages()).createdAt(j.getCreatedAt()).updatedAt(j.getUpdatedAt())
+            .images(j.getImages()).cardColor(j.getCardColor()).createdAt(j.getCreatedAt()).updatedAt(j.getUpdatedAt())
             .isNegotiable(j.getIsNegotiable()).reportedByMe(reportedByMe)
             .sourceType(j.getSourceType() != null ? j.getSourceType() : GigSourceType.STANDARD)
             .visibility(j.getVisibility() != null ? j.getVisibility() : GigVisibility.PUBLIC)

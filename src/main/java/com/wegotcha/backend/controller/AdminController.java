@@ -1056,6 +1056,7 @@ public class AdminController {
         d.setApplicantCount(j.getApplicantCount());
         d.setAcceptedApplicationId(j.getAcceptedApplicationId());
         d.setImages(j.getImages());
+        d.setCardColor(j.getCardColor());
         d.setCreatedAt(j.getCreatedAt());
         d.setUpdatedAt(j.getUpdatedAt());
         d.setIsNegotiable(j.getIsNegotiable());

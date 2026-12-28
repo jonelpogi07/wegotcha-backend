@@ -3,6 +3,7 @@ package com.wegotcha.backend.controller;
 import com.wegotcha.backend.common.CurrentUser;
 import com.wegotcha.backend.domain.Application;
 import com.wegotcha.backend.domain.ApplicationStatus;
+import com.wegotcha.backend.domain.CardColor;
 import com.wegotcha.backend.domain.CompensationType;
 import com.wegotcha.backend.dto.UpdateJobPostRequest;
 import com.wegotcha.backend.domain.GigSourceType;
@@ -625,6 +626,39 @@ class JobControllerTest {
     }
 
     @Test
+    void createGigSavesAndReturnsCardColor() {
+        JobPostRepository jobRepository = mock(JobPostRepository.class);
+        CurrentUser currentUser = mock(CurrentUser.class);
+        JobController controller = controllerWith(jobRepository, mock(ApplicationRepository.class),
+            mock(UserRepository.class), currentUser, mock(SystemSettingsService.class));
+        when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(21L).phone("09170000021")
+            .firstName("Jonel").lastName("Ramos").homeLat(15.274).homeLng(120.566).build());
+        CreateJobPostRequest purple = gigRequest(null, null);
+        purple.setCardColor(CardColor.PURPLE);
+
+        assertEquals(CardColor.PURPLE, controller.create(purple).getCardColor());
+        assertNull(controller.create(gigRequest(null, null)).getCardColor());
+
+        ArgumentCaptor<JobPost> saved = ArgumentCaptor.forClass(JobPost.class);
+        verify(jobRepository, times(2)).save(saved.capture());
+        assertEquals(CardColor.PURPLE, saved.getAllValues().get(0).getCardColor());
+        assertNull(saved.getAllValues().get(1).getCardColor());
+    }
+
+    @Test
+    void unknownCardColorIsRefused() {
+        assertThrows(com.fasterxml.jackson.databind.exc.InvalidFormatException.class, () ->
+            new com.fasterxml.jackson.databind.ObjectMapper().readValue("{\"cardColor\":\"GOLD\"}", CreateJobPostRequest.class));
+    }
+
+    @Test
+    void gigPhotosKeepTheirOrder() throws Exception {
+        var order = JobPost.class.getDeclaredField("images").getAnnotation(jakarta.persistence.OrderColumn.class);
+        assertNotNull(order);
+        assertEquals("image_order", order.name());
+    }
+
+    @Test
     void openGigWithoutVenueIsValid() {
         JobPostRepository jobRepository = mock(JobPostRepository.class);
         CurrentUser currentUser = mock(CurrentUser.class);
@@ -985,6 +1019,21 @@ class JobControllerTest {
         UpdateJobPostRequest r = editRequest();
         r.setAmount(5.0);
         assertBadRequest("The minimum gig rate is 20", () -> rulesController(poster, jobs).update(9L, r));
+    }
+
+    @Test
+    void editWithoutCardColorKeepsTheOldOne() {
+        User poster = User.builder().id(21L).phone("09170000021").build();
+        JobPostRepository jobs = mock(JobPostRepository.class);
+        JobPost gig = editableGig(poster, 0);
+        gig.setCardColor(CardColor.PINK);
+        when(jobs.findByIdForUpdate(9L)).thenReturn(Optional.of(gig));
+        rulesController(poster, jobs).update(9L, editRequest()); // older app versions send no color
+        assertEquals(CardColor.PINK, gig.getCardColor());
+        UpdateJobPostRequest blue = editRequest();
+        blue.setCardColor(CardColor.BLUE);
+        rulesController(poster, jobs).update(9L, blue);
+        assertEquals(CardColor.BLUE, gig.getCardColor());
     }
 
     private static UpdateJobPostRequest editRequest() {

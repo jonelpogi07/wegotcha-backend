@@ -51,6 +51,7 @@ public class UpdateJobPostRequest {
     
     @jakarta.validation.constraints.Size(max = 4)
     private List<String> images;
+    private CardColor cardColor;
     
     private Boolean isNegotiable;
 }
