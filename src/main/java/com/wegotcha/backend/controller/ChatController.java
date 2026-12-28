@@ -168,6 +168,7 @@ public class ChatController {
         t.setApplicationId(a.getId());
         t.setApplicationStatus(a.getStatus());
         t.setPosterId(j.getPoster().getId());
+        t.setServiceBooking(j.getTargetProviderId() != null || j.getTargetGigsterId() != null);
         t.setOtherUser(summary(other));
         t.setLastMessage(last != null ? last.getBody() : null);
         t.setLastMessageAt(last != null ? last.getCreatedAt() : null);
@@ -197,6 +198,7 @@ public class ChatController {
         t.setApplicationId(a.getId());
         t.setApplicationStatus(a.getStatus());
         t.setPosterId(j.getPoster().getId());
+        t.setServiceBooking(j.getTargetProviderId() != null || j.getTargetGigsterId() != null);
         t.setOtherUser(summary(other));
         t.setLastMessage(last != null ? last.getBody() : null);
         t.setLastMessageAt(last != null ? last.getCreatedAt() : null);

@@ -27,4 +27,6 @@ public class ChatThreadDTO {
     private LocalDateTime closedAt;
     // True when the caller answers for the business owner; reporting the customer stays with the owner.
     private Boolean asStaff;
+    // True for a chat about booking a provider or a gigster; false for a posted gig; null for stays and orders.
+    private Boolean serviceBooking;
 }

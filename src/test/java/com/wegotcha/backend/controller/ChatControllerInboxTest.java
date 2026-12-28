@@ -77,6 +77,17 @@ class ChatControllerInboxTest {
     }
 
     @Test
+    void aChatSaysWhetherItIsAboutAServiceBookingOrAPostedGig() {
+        when(appRepo.findByApplicantIdOrJobPosterId(8L, 8L)).thenReturn(List.of(app));
+        assertFalse(thread(40L).getServiceBooking());
+        job.setTargetGigsterId(8L);
+        assertTrue(thread(40L).getServiceBooking());
+        job.setTargetGigsterId(null);
+        job.setTargetProviderId(3L);
+        assertTrue(thread(40L).getServiceBooking());
+    }
+
+    @Test
     void stayThreadWithOnlySystemRowsHasConversationFalse() {
         Property property = Property.builder().id(3L).owner(poster).name("Villa").build();
         StayBooking booking = StayBooking.builder().id(12L).guest(applicant).property(property)
