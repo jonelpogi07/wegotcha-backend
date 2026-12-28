@@ -269,6 +269,7 @@ class JobControllerTest {
         assertEquals(GigVisibility.DIRECT, job.getVisibility());
         assertEquals(12L, job.getTargetProviderId());
         assertEquals(450.0, job.getAmount());
+        assertFalse(job.getIsNegotiable());
         assertEquals(0, job.getGigPostCost());
         org.mockito.Mockito.verifyNoInteractions(ledger); // booking is free for the client
         org.mockito.ArgumentCaptor<Application> savedApplication = org.mockito.ArgumentCaptor.forClass(Application.class);
@@ -898,6 +899,31 @@ class JobControllerTest {
         rulesController(poster, jobs).update(9L, r);
         assertEquals("Please bring your own ladder", gig.getDescription());
         assertEquals(15.0, gig.getAmount());
+    }
+
+    @Test
+    void partnerServiceBookingKeepsItsFixedPrice() {
+        User poster = User.builder().id(21L).phone("09170000021").build();
+        JobPostRepository jobs = mock(JobPostRepository.class);
+        JobPost gig = editableGig(poster, 0);
+        gig.setSourceType(GigSourceType.SERVICE);
+        gig.setCompensationType(CompensationType.FIXED);
+        gig.setAmount(800.0);
+        gig.setIsNegotiable(false);
+        when(jobs.findByIdForUpdate(9L)).thenReturn(Optional.of(gig));
+        UpdateJobPostRequest lower = editRequest();
+        lower.setAmount(400.0);
+        assertConflict("This service has a fixed price", () -> rulesController(poster, jobs).update(9L, lower));
+        UpdateJobPostRequest r = editRequest();
+        r.setAmount(800.0);
+        r.setCompensationType(CompensationType.HOURLY);
+        r.setIsNegotiable(true);
+        r.setDescription("Second floor");
+        rulesController(poster, jobs).update(9L, r);
+        assertEquals("Second floor", gig.getDescription());
+        assertEquals(800.0, gig.getAmount());
+        assertEquals(CompensationType.FIXED, gig.getCompensationType());
+        assertFalse(gig.getIsNegotiable());
     }
 
     @Test

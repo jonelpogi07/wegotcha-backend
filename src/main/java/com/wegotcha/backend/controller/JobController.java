@@ -277,7 +277,7 @@ public class JobController {
             .timing(req.getTiming())
             .scheduledAt(req.getScheduledAt())
             .estimatedDuration(req.getEstimatedDuration())
-            .isNegotiable(Boolean.TRUE.equals(req.getIsNegotiable()))
+            .isNegotiable(false) // partner services are fixed price
             .poster(poster)
             .status(JobStatus.OPEN)
             .sourceType(GigSourceType.SERVICE)
@@ -432,6 +432,11 @@ public class JobController {
                 org.springframework.http.HttpStatus.FORBIDDEN, "Only the owner can edit this gig");
         }
         requireStatus(j, "Only an open gig can be edited", JobStatus.OPEN);
+        // Partner services are fixed price: the client can edit the booking, but not what it costs.
+        boolean fixedPrice = j.getSourceType() == GigSourceType.SERVICE;
+        if (fixedPrice && !Objects.equals(req.getAmount(), j.getAmount())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This service has a fixed price");
+        }
         // A booking's amount is the sum of package rates and may be under the minimum: only check a changed amount.
         if (!Objects.equals(req.getAmount(), j.getAmount())) requireValidAmount(req.getAmount());
         requireValidSchedule(req.getTiming(), req.getScheduledAt());
@@ -439,13 +444,16 @@ public class JobController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ERRANDS_MSG);
         }
         j.setTitle(req.getTitle()); j.setDescription(req.getDescription()); j.setCategory(req.getCategory());
-        j.setCompensationType(req.getCompensationType()); j.setAmount(req.getAmount()); j.setPaymentMethods(req.getPaymentMethods());
+        if (!fixedPrice) {
+            j.setCompensationType(req.getCompensationType()); j.setIsNegotiable(req.getIsNegotiable());
+        }
+        j.setAmount(req.getAmount()); j.setPaymentMethods(req.getPaymentMethods());
         j.setBarangay(trimmed(req.getBarangay())); j.setCity(trimmed(req.getCity())); j.setLandmark(req.getLandmark());
         j.setTiming(req.getTiming());
         j.setScheduledAt(req.getScheduledAt()); j.setEstimatedDuration(req.getEstimatedDuration());
         validateImages(req.getImages());
         log.info("Updating gig id={} with {} image(s)", id, req.getImages() != null ? req.getImages().size() : 0);
-        j.setImages(req.getImages()); j.setIsNegotiable(req.getIsNegotiable());
+        j.setImages(req.getImages());
         applyVenueEdit(j, req);
         j.keepOpen();
         j.setUpdatedAt(ManilaTime.now());

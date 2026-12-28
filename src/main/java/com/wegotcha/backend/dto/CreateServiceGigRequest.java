@@ -25,5 +25,4 @@ public class CreateServiceGigRequest {
     @NotNull private JobTiming timing;
     private LocalDateTime scheduledAt;
     private String estimatedDuration;
-    private Boolean isNegotiable;
 }

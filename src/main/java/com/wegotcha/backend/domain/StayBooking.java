@@ -47,7 +47,7 @@ public class StayBooking {
     private Double serviceFee = 0.0;
     /** Total the guest asked for before any counter; never changes. */
     private Double originalTotal;
-    /** Guest opted in to price negotiation; false means counters are rejected. */
+    /** Stays are fixed price, so new bookings are always false; counters are then rejected. */
     @Column(nullable = false)
     @Builder.Default
     private boolean negotiable = false;

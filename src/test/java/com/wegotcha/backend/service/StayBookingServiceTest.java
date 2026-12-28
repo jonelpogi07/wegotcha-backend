@@ -120,6 +120,7 @@ class StayBookingServiceTest {
         verify(bookingRepo).save(saved.capture());
         StayBooking b = saved.getValue();
         assertEquals(StayStatus.PENDING, b.getStatus());
+        assertFalse(b.isNegotiable());
         assertEquals(800.0 * 3 * 2, b.getTotalPrice());
         assertSame(guest, b.getGuest());
         assertSame(property, b.getProperty());

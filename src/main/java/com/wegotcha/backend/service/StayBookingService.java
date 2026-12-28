@@ -75,7 +75,6 @@ public class StayBookingService {
                 .quantity(req.getQuantity()).guests(req.getGuests())
                 .checkIn(req.getCheckIn()).checkOut(req.getCheckOut())
                 .paymentMethod(req.getPaymentMethod())
-                .negotiable(Boolean.TRUE.equals(req.getNegotiable()))
                 .totalPrice(room.getPricePerNight() * nights * req.getQuantity())
                 .serviceFeePercent(serviceFeePercent)
                 .serviceFee(serviceFee)
