@@ -46,6 +46,7 @@ public final class ApplicationMapper {
             job.setImages(jp.getImages());
             job.setCardColor(jp.getCardColor());
             job.setCardDesign(jp.getCardDesign());
+            job.setIsNegotiable(jp.getIsNegotiable());
             // The exact place opens with the phone numbers: once both sides accepted.
             if (a.getStatus() == ApplicationStatus.ACCEPTED) {
                 job.setLandmark(jp.getLandmark());
