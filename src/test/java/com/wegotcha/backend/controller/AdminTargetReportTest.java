@@ -18,6 +18,7 @@ class AdminTargetReportTest {
     private final ReportRepository reports = mock(ReportRepository.class);
     private final UserRepository users = mock(UserRepository.class);
     private final AdminAuditService audit = mock(AdminAuditService.class);
+    private final com.wegotcha.backend.service.NotificationService notifications = mock(com.wegotcha.backend.service.NotificationService.class);
     private final AdminController controller = build();
 
     private AdminController build() {
@@ -43,7 +44,7 @@ class AdminTargetReportTest {
             mock(PropertyRepository.class),
             mock(StayBookingRepository.class),
             mock(GigCoinTransactionRepository.class),
-            mock(com.wegotcha.backend.service.NotificationService.class),
+            notifications,
             mock(com.wegotcha.backend.repository.PartnerRiderRepository.class),
             mock(com.wegotcha.backend.repository.IdCheckRepository.class), mock(com.wegotcha.backend.repository.PhoneCodeRepository.class), mock(GigcoinTopupRequestRepository.class),
             mock(com.wegotcha.backend.repository.MerchantOrderRepository.class), mock(com.wegotcha.backend.repository.NotificationRepository.class), mock(com.wegotcha.backend.repository.CrashReportRepository.class));
@@ -68,6 +69,11 @@ class AdminTargetReportTest {
         assertEquals(ReportStatus.REJECTED, report.getStatus());
         assertEquals("No violation found", report.getAdminNote());
         assertEquals(ReportStatus.REJECTED, dto.getStatus());
+        // The person who reported gets the answer the Terms promise, without the admin's private note.
+        String body = "We reviewed your report and found no violation.";
+        verify(notifications).notify(report.getReporter(), null, com.wegotcha.backend.domain.NotificationType.REPORT, "Report reviewed",
+            body, null, "report-reviewed:5");
+        assertNotEquals(body, com.wegotcha.backend.service.NotificationTl.tl(body));
     }
 
     @Test

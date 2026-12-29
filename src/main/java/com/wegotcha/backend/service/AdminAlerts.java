@@ -16,6 +16,9 @@ public class AdminAlerts {
     /** {@code what} follows the person's name; {@code key} stops the same alert from going out twice. */
     public record Alert(Long userId, String title, String what, String link, String key) {}
 
+    /** A report was saved: tells the person who sent it that it arrived. */
+    public record ReportReceived(Long reporterId, Long reportId) {}
+
     private final ApplicationEventPublisher publisher;
 
     @PostPersist
@@ -25,7 +28,10 @@ public class AdminAlerts {
         else if (o instanceof Merchant m) send(m.getOwner(), "New store to review", "wants to open a store.", "merchants", "store-new:" + m.getId());
         else if (o instanceof ServiceProvider p) send(p.getOwner(), "New service to review", "wants to offer a service.", "services", "service-new:" + p.getId());
         else if (o instanceof Property p) property(p);
-        else if (o instanceof Report r) send(r.getReporter(), "New report", "sent a report.", complaint(r) ? "reports" : "disputes", "report-new:" + r.getId());
+        else if (o instanceof Report r) {
+            send(r.getReporter(), "New report", "sent a report.", complaint(r) ? "reports" : "disputes", "report-new:" + r.getId());
+            if (r.getReporter() != null) publisher.publishEvent(new ReportReceived(r.getReporter().getId(), r.getId()));
+        }
         else if (o instanceof Appeal a) send(a.getAppellant(), "New appeal", "answered a report.", "disputes", "appeal-new:" + a.getId());
     }
 

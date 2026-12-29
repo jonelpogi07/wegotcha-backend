@@ -69,6 +69,18 @@ class AdminProductControllerTest {
     }
 
     @Test
+    void removingTellsTheStoreAndIsRecorded() {
+        controller.remove(7L);
+        verify(products).delete(pandesal);
+        String body = "Pandesal was removed from your store by wegotcha because it breaks the rules.";
+        verify(notifications).notify(eq(owner), isNull(), eq(NotificationType.ORDER), eq("Item removed"), eq(body),
+            eq("/merchant-dashboard?tab=products"), eq("product-removed:7"));
+        assertNotEquals(body, com.wegotcha.backend.service.NotificationTl.tl(body));
+        verify(audit).record("PRODUCT_REMOVED", "MERCHANT_PRODUCT", 7L, "store=1 name=Pandesal");
+        assertEquals(404, assertThrows(ResponseStatusException.class, () -> controller.remove(99L)).getStatusCode().value());
+    }
+
+    @Test
     void anUnknownProductIs404() {
         var e = assertThrows(ResponseStatusException.class, () -> controller.setStock(99L, Map.of("inStock", false)));
         assertEquals(404, e.getStatusCode().value());

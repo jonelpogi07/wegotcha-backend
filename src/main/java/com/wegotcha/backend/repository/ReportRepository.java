@@ -42,6 +42,10 @@ public interface ReportRepository extends JpaRepository<Report, Long>, JpaSpecif
     @Query("SELECT COUNT(r) FROM Report r WHERE " + WAITING + " AND r.type IN " + COMPLAINT)
     long countWaitingComplaints();
 
+    /** Every kind of report sent at or before this time that nobody has decided yet. */
+    @Query("SELECT COUNT(r) FROM Report r WHERE " + WAITING + " AND r.reportedAt <= :before")
+    long countWaitingSince(@Param("before") java.time.LocalDateTime before);
+
     boolean existsByTypeAndReporterIdAndTargetUserIdAndStatusIn(
             ReportType type, Long reporterId, Long targetUserId, Collection<ReportStatus> statuses);
 

@@ -78,7 +78,7 @@ public class AccountDeletionService {
         int coins = u.getGigCoins() == null ? 0 : u.getGigCoins();
         if (coins > 0 && !forfeitGigCoins) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "You still have " + coins + " GigCoins. Confirm that you give them up: GigCoins cannot be refunded or cashed out.");
+                "You still have " + coins + " GigCoins. Confirm that you give them up: they will not be paid back.");
         }
         if (jobRepo.existsByPosterIdAndStatusIn(u.getId(), ACTIVE_GIG_STATUSES)
                 || applicationRepo.existsAcceptedForUserInJobStatuses(u.getId(), ACTIVE_GIG_STATUSES)) {

@@ -22,8 +22,10 @@ class AdminAlertsTest {
 
     private AdminAlerts.Alert last(int times) {
         ArgumentCaptor<Object> c = ArgumentCaptor.forClass(Object.class);
-        verify(publisher, times(times)).publishEvent(c.capture());
-        return (AdminAlerts.Alert) c.getValue();
+        verify(publisher, atLeast(times)).publishEvent(c.capture());
+        List<AdminAlerts.Alert> sent = c.getAllValues().stream().filter(AdminAlerts.Alert.class::isInstance).map(AdminAlerts.Alert.class::cast).toList();
+        assertEquals(times, sent.size());
+        return sent.get(sent.size() - 1);
     }
 
     private String linkOfNew(Object saved) {
@@ -87,6 +89,19 @@ class AdminAlertsTest {
     void aPropertyTurnedOnAgainWaitsForReview() {
         alerts.changed(Property.builder().id(1L).owner(ana).isVerified(false).isActive(true).build());
         assertEquals("/admin?tab=properties", last(1).link());
+    }
+
+    @Test
+    void whoReportsHearsThatItArrived() {
+        alerts.created(Report.builder().id(9L).reporter(ana).build());
+        verify(publisher).publishEvent(new AdminAlerts.ReportReceived(5L, 9L));
+
+        UserRepository users = mock(UserRepository.class);
+        NotificationService notifications = mock(NotificationService.class);
+        when(users.findById(5L)).thenReturn(Optional.of(ana));
+        new AdminAlertNotifier(users, notifications).onReportReceived(new AdminAlerts.ReportReceived(5L, 9L));
+        verify(notifications).notify(ana, null, com.wegotcha.backend.domain.NotificationType.REPORT, "We got your report",
+            "We will answer within 7 days.", null, "report-received:9");
     }
 
     @Test

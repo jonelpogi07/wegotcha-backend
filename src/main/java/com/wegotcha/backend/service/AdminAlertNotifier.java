@@ -27,4 +27,11 @@ public class AdminAlertNotifier {
             notifications.notify(admin, null, NotificationType.ACCOUNT, a.title(), name + " " + a.what(), a.link(), a.key());
         }
     }
+
+    @Async
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onReportReceived(AdminAlerts.ReportReceived r) {
+        users.findById(r.reporterId()).ifPresent(u -> notifications.notify(u, null, NotificationType.REPORT, "We got your report",
+                "We will answer within " + AdminReminderService.ANSWER_DAYS + " days.", null, "report-received:" + r.reportId()));
+    }
 }

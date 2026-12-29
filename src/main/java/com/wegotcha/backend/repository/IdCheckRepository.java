@@ -17,6 +17,7 @@ public interface IdCheckRepository extends JpaRepository<IdCheck, Long> {
     Optional<IdCheck> findFirstByUserIdOrderByIdDesc(Long userId);
     List<IdCheck> findByUserId(Long userId);
     long countByStatus(IdCheckStatus status);
+    long countByStatusAndCreatedAtBefore(IdCheckStatus status, LocalDateTime before);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT c FROM IdCheck c WHERE c.id = :id")

@@ -18,7 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
 
-/** Every store's products in one list. The admin can only switch stock; the store keeps its own names and prices. */
+/** Every store's products in one list. The admin can switch stock or remove an item; the store keeps its own names and prices. */
 @RestController
 @RequestMapping("/api/v1/admin/products")
 @PreAuthorize("hasRole('ADMIN')")
@@ -61,5 +61,19 @@ public class AdminProductController {
                 "/merchant-dashboard?tab=products", "product-stock:" + id + ":" + p.getUpdatedAt());
         }
         return AdminProductDTO.of(products.save(p));
+    }
+
+    /** For an item that breaks the rules. Old orders keep their own copy of the name and price. */
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    public void remove(@PathVariable Long id) {
+        MerchantProduct p = products.findById(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "This product no longer exists"));
+        audit.record("PRODUCT_REMOVED", "MERCHANT_PRODUCT", id, "store=" + p.getMerchant().getId() + " name=" + p.getName());
+        notifications.notify(p.getMerchant().getOwner(), null, NotificationType.ORDER, "Item removed",
+            p.getName() + " was removed from your store by wegotcha because it breaks the rules.",
+            "/merchant-dashboard?tab=products", "product-removed:" + id);
+        products.delete(p);
     }
 }

@@ -12,8 +12,26 @@ Property verified = Na-verify ang property
 Your property "{0}" was verified by an admin. = Na-verify ng admin ang property mong "{0}".
 Item marked out of stock = Minarkahang out of stock ang item
 {0} was marked out of stock by wegotcha. You can switch it back on in your store. = Minarkahan ng wegotcha na out of stock ang {0}. Puwede mo itong ibalik sa store mo.
+Item removed = Inalis ang item
+{0} was removed from your store by wegotcha because it breaks the rules. = Inalis ng wegotcha ang {0} sa store mo dahil labag ito sa rules.
 
 # For admins
+Reports still waiting = May mga report na naghihintay pa
+Urgent: old reports = Urgent: mga lumang report
+Reports are overdue = Lampas na sa oras ang mga report
+{0} is waiting for 3 days or more. = {0} ang naghihintay nang 3 araw o higit pa.
+{0} are waiting for 3 days or more. = {0} ang naghihintay nang 3 araw o higit pa.
+{0} is waiting for 5 days or more. Answer within 2 days. = {0} ang naghihintay nang 5 araw o higit pa. Sagutin sa loob ng 2 araw.
+{0} are waiting for 5 days or more. Answer within 2 days. = {0} ang naghihintay nang 5 araw o higit pa. Sagutin sa loob ng 2 araw.
+{0} is waiting for 7 days or more. We promised an answer within 7 days. = {0} ang naghihintay nang 7 araw o higit pa. Nangako tayo ng sagot sa loob ng 7 araw.
+{0} are waiting for 7 days or more. We promised an answer within 7 days. = {0} ang naghihintay nang 7 araw o higit pa. Nangako tayo ng sagot sa loob ng 7 araw.
+Top-ups still waiting = May mga top-up na naghihintay pa
+{0} is waiting for more than 6 hours. = {0} ang naghihintay nang mahigit 6 na oras.
+{0} are waiting for more than 6 hours. = {0} ang naghihintay nang mahigit 6 na oras.
+IDs still waiting = May mga ID na naghihintay pa
+{0} is waiting for almost a day or more. We tell people it takes about 24 hours. = {0} ang naghihintay nang halos isang araw o higit pa. Sinasabi natin sa mga tao na mga 24 oras lang ito.
+{0} are waiting for almost a day or more. We tell people it takes about 24 hours. = {0} ang naghihintay nang halos isang araw o higit pa. Sinasabi natin sa mga tao na mga 24 oras lang ito.
+Waiting for you today = Naghihintay sa iyo ngayon
 New top-up to check = Bagong top-up na titingnan
 {0} sent a GigCoin payment. = Nagpadala si {0} ng bayad para sa GigCoins.
 New store to review = Bagong store na susuriin
@@ -275,6 +293,11 @@ Stay closed because the host did not confirm the downpayment. The host must retu
 Stay cancelled because the downpayment was not received in time. The dates are free again. = Kinansela ang stay dahil hindi natanggap sa oras ang downpayment. Bakante na ulit ang mga petsa.
 
 # Reports
+We got your report = Natanggap namin ang report mo
+We will answer within 7 days. = Sasagot kami sa loob ng 7 araw.
+Report reviewed = Nasuri na ang report
+We reviewed your report and took action. Thanks for letting us know. = Sinuri namin ang report mo at may ginawa na kaming aksyon. Salamat sa pagsabi.
+We reviewed your report and found no violation. = Sinuri namin ang report mo at wala kaming nakitang paglabag.
 You were reported = May nag-report sa iyo
 Report filed: {0}. The reported party has 24 hours to appeal. = May report: {0}. May 24 oras ang ini-report para mag-apela.
 Appeal submitted = May apelang ipinadala

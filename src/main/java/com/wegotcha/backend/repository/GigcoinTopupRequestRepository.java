@@ -28,4 +28,5 @@ public interface GigcoinTopupRequestRepository extends JpaRepository<GigcoinTopu
                                                @Param("statuses") List<TopupStatus> statuses);
 
     long countByStatus(TopupStatus status);
+    long countByStatusAndCreatedAtBefore(TopupStatus status, java.time.LocalDateTime before);
 }

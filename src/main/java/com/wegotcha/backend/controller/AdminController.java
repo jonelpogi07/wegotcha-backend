@@ -978,6 +978,11 @@ public class AdminController {
             reportRepo.save(r);
             if (!targetReport) {
                 chatNotificationService.postReportOutcome(r);
+            } else {
+                boolean acted = r.getStatus() == ReportStatus.RESOLVED;
+                notifications.notify(r.getReporter(), null, com.wegotcha.backend.domain.NotificationType.REPORT, "Report reviewed",
+                    acted ? "We reviewed your report and took action. Thanks for letting us know."
+                        : "We reviewed your report and found no violation.", null, "report-reviewed:" + reportId);
             }
             adminAuditService.record("RESOLVE_REPORT", "REPORT", reportId, action);
         }
