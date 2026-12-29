@@ -812,6 +812,20 @@ public class JobController {
         return new SearchNearbyGigstersResponse(gigsters, gigsters.size());
     }
 
+    /** One gigster by a shared link: the same people and the same details as the Gigsters list. */
+    @GetMapping("/gigsters/{id}")
+    public NearbyGigsterDTO gigster(@PathVariable Long id) {
+        User viewer = currentUser.getOrNull();
+        blockService.hideIfBlocked(viewer, id);
+        User u = userRepo.findById(id)
+            .filter(found -> !Boolean.FALSE.equals(found.getEnabled()) && found.getRole() != Role.ADMIN)
+            .filter(found -> merchantRepo.findByOwnerId(id).isEmpty() && serviceProviderRepo.findByOwnerId(id).isEmpty())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "This profile is not available."));
+        List<GigsterService> services = gigsterServiceRepo.findByOwnerIdInAndIsActiveTrueOrderBySortOrderAscIdAsc(List.of(id));
+        return toNearbyGigsterDto(u, viewer, services.stream().map(GigsterServiceMapper::toDto).toList(),
+            GigsterServiceMapper.skillNames(services));
+    }
+
     /** Venue pin: the request wins, then the poster's home pin, then no venue. */
     private PinDTO resolveVenuePin(Double lat, Double lng, User poster) {
         GeoUtil.requireValidPin(lat, lng, false);

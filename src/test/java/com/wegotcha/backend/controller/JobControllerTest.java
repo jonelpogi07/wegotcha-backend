@@ -594,6 +594,38 @@ class JobControllerTest {
     }
 
     @Test
+    void aSharedGigsterLinkOpensOnlyPeopleTheGigstersListShows() {
+        UserRepository users = mock(UserRepository.class);
+        CurrentUser currentUser = mock(CurrentUser.class);
+        MerchantRepository merchants = mock(MerchantRepository.class);
+        ServiceProviderRepository providers = mock(ServiceProviderRepository.class);
+        com.wegotcha.backend.service.BlockService blocks = mock(com.wegotcha.backend.service.BlockService.class);
+        JobController controller = new JobController(mock(JobPostRepository.class), users, mock(ApplicationRepository.class),
+            mock(ReportRepository.class), mock(ReviewRepository.class), currentUser, mock(ChatNotificationService.class), merchants,
+            mock(MerchantProductRepository.class), providers, mock(ServicePackageRepository.class), gigsterServices(),
+            mock(SystemSettingsService.class), mock(GigCoinLedgerService.class), mock(com.wegotcha.backend.service.LowBalanceNotifier.class),
+            mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class),
+            blocks, com.wegotcha.backend.support.TestStaff.none());
+        User viewer = User.builder().id(9L).build();
+        when(currentUser.getOrNull()).thenReturn(viewer);
+        for (long id = 1; id <= 5; id++) {
+            User u = User.builder().id(id).firstName("Ana").lastName("Cruz").enabled(id != 2)
+                .role(id == 3 ? com.wegotcha.backend.domain.Role.ADMIN : com.wegotcha.backend.domain.Role.USER).build();
+            when(users.findById(id)).thenReturn(Optional.of(u));
+        }
+        when(merchants.findByOwnerId(4L)).thenReturn(Optional.of(Merchant.builder().id(1L).build()));
+        when(providers.findByOwnerId(5L)).thenReturn(Optional.of(ServiceProvider.builder().id(1L).build()));
+        when(users.findById(6L)).thenReturn(Optional.empty());
+
+        assertEquals("Ana Cruz", controller.gigster(1L).getFullName());
+        verify(blocks).hideIfBlocked(viewer, 1L);
+        for (long id = 2; id <= 6; id++) {
+            long hidden = id;
+            assertEquals(404, assertThrows(ResponseStatusException.class, () -> controller.gigster(hidden)).getStatusCode().value());
+        }
+    }
+
+    @Test
     void createGigCopiesHomePin() {
         JobPostRepository jobRepository = mock(JobPostRepository.class);
         CurrentUser currentUser = mock(CurrentUser.class);
