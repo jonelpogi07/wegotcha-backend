@@ -36,7 +36,7 @@ class MerchantOrderServiceTest {
     private final LowBalanceNotifier lowBalance = mock(LowBalanceNotifier.class);
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final MerchantOrderService service = new MerchantOrderService(orderRepo, merchantRepo, currentUser,
-        settings, calculator, riders, codPolicy, ledger, userRepo, blocks, notifications, lowBalance, dispatch, reviews, com.wegotcha.backend.support.TestStaff.none());
+        settings, calculator, riders, codPolicy, ledger, userRepo, blocks, notifications, lowBalance, dispatch, reviews, com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.repository.MerchantProductRepository.class));
 
     private final User owner = User.builder().id(5L).role(Role.USER)
         .gcashAccountName("Ana Store").gcashNumber("0918").gcashQrUrl("https://res.cloudinary.com/c/qr.jpg").build();

@@ -7,6 +7,7 @@ import com.wegotcha.backend.dto.RiderHistoryItemDTO;
 import com.wegotcha.backend.dto.RiderJobDTO;
 import com.wegotcha.backend.dto.RiderSummaryDTO;
 import com.wegotcha.backend.repository.MerchantOrderRepository;
+import com.wegotcha.backend.repository.MerchantProductRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -22,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** What a rider can take right now (merchant deliveries) and what they're already carrying. */
@@ -33,6 +35,7 @@ public class RiderJobFeedService {
     private final CurrentUser currentUser;
     private final BusinessStaffService staff;
     private final SystemSettingsService settings;
+    private final MerchantProductRepository productRepo;
 
     /**
      * Open deliveries to pick up within the delivery limit of the rider, nearest first when the pin is sent (then stored as
@@ -55,13 +58,15 @@ public class RiderJobFeedService {
         double maxKm = settings.getOrCreate().riderPickupKm();
         Set<Long> worksAt = staff.workplaces(user, com.wegotcha.backend.domain.BusinessKind.MERCHANT);
         List<RiderJobDTO> out = new ArrayList<>();
-        for (MerchantOrder o : merchantRepo.findSearching()) {
+        List<MerchantOrder> searching = merchantRepo.findSearching();
+        Map<Long, String> pictures = productRepo.pictures(searching);
+        for (MerchantOrder o : searching) {
             Merchant m = o.getMerchant();
             if (m.getLat() == null || m.getLng() == null) continue;
             if (!GeoUtil.maybeWithin(maxKm, fromLat, fromLng, m.getLat(), m.getLng())) continue;
             if (isOwn(user, o.getClient()) || isOwn(user, m.getOwner()) || worksAt.contains(m.getId())) continue;
             // 0 km means "unknown" (rider's pin not sent); the app hides the distance then.
-            out.add(merchantJob(o, located ? GeoUtil.haversineKm(lat, lng, m.getLat(), m.getLng()) : 0));
+            out.add(merchantJob(o, located ? GeoUtil.haversineKm(lat, lng, m.getLat(), m.getLng()) : 0, pictures));
         }
         out.sort(Comparator.comparingDouble(RiderJobDTO::distanceToPickupKm)); // stable: ties keep oldest-first
         return out;
@@ -72,9 +77,11 @@ public class RiderJobFeedService {
     public List<RiderJobDTO> active() {
         PartnerRider rider = riders.requireActiveRider(currentUser.requireNonAdmin());
         List<RiderJobDTO> out = new ArrayList<>();
-        for (MerchantOrder o : merchantRepo.findForRider(rider.getId(), MerchantOrderService.ACTIVE_WITH_RIDER)) {
+        List<MerchantOrder> mine = merchantRepo.findForRider(rider.getId(), MerchantOrderService.ACTIVE_WITH_RIDER);
+        Map<Long, String> pictures = productRepo.pictures(mine);
+        for (MerchantOrder o : mine) {
             Merchant m = o.getMerchant();
-            out.add(merchantJob(o, fromRider(rider, m.getLat(), m.getLng())));
+            out.add(merchantJob(o, fromRider(rider, m.getLat(), m.getLng()), pictures));
         }
         return out;
     }
@@ -142,7 +149,7 @@ public class RiderJobFeedService {
         return GeoUtil.haversineKm(r.getLastLat(), r.getLastLng(), lat, lng);
     }
 
-    private static RiderJobDTO merchantJob(MerchantOrder o, double distanceToPickupKm) {
+    private static RiderJobDTO merchantJob(MerchantOrder o, double distanceToPickupKm, Map<Long, String> pictures) {
         Merchant m = o.getMerchant();
         int fee = o.getDeliveryFee() == null ? 0 : o.getDeliveryFee();
         double items = o.getItemSubtotal() == null ? 0 : o.getItemSubtotal();
@@ -150,6 +157,7 @@ public class RiderJobFeedService {
         return new RiderJobDTO("DELIVERY", o.getId(), m.getName(), m.getLat() == null ? 0 : m.getLat(),
                 m.getLng() == null ? 0 : m.getLng(), o.getDropoffLabel(), o.getBarangay(), o.getCity(), distanceToPickupKm,
                 o.getDistanceKm() == null ? 0 : o.getDistanceKm(), fee, items + fee + serviceFee, items, serviceFee, o.getFeePercent(),
-                o.getPaymentMethod(), o.getSearchStartedAt(), o.getRiderDeliveredAt(), List.copyOf(o.getItems()));
+                o.getPaymentMethod(), o.getSearchStartedAt(), o.getRiderDeliveredAt(), List.copyOf(o.getItems()),
+                m.getBannerImage(), MerchantOrderService.photo(o, pictures));
     }
 }

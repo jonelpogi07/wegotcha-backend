@@ -13,10 +13,14 @@ public class MerchantOrderDTO {
     private Long id;
     private Long merchantId;
     private String merchantName;
+    private String merchantImage;
+    /** The first ordered product that has a picture; null when none has. */
+    private String photo;
     private Integer merchantPrepTimeMin;
     private Integer merchantPrepTimeMax;
     private Long clientId;
     private String clientName;
+    private String clientAvatarUrl;
     /** The customer's number, only for the rider while they carry the order. */
     private String clientPhone;
     private List<OrderItem> items;

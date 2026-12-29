@@ -45,6 +45,7 @@ public class MerchantOrderService {
     private final RiderDispatchNotifier dispatch;
     private final ReviewRepository reviewRepo;
     private final BusinessStaffService staff;
+    private final MerchantProductRepository productRepo;
 
     // ---- client ----
 
@@ -516,8 +517,7 @@ public class MerchantOrderService {
     public Page<MerchantOrderDTO> adminList(String q, MerchantOrderStatus status, LocalDateTime from,
                                             LocalDateTime toExclusive, int page, int size) {
         User admin = requireAdmin();
-        return orderRepo.adminSearch(q, status, from, toExclusive, PageRequest.of(page, Math.min(size, 100)))
-                .map(o -> toDto(o, admin));
+        return toDtos(orderRepo.adminSearch(q, status, from, toExclusive, PageRequest.of(page, Math.min(size, 100))), admin);
     }
 
     private void notifyAdmins(NotificationType type, String title, String body, String key) {
@@ -531,8 +531,7 @@ public class MerchantOrderService {
     @Transactional(readOnly = true)
     public Page<MerchantOrderDTO> mine(int page, int size) {
         User client = currentUser.requireNonAdmin();
-        return orderRepo.findByClientIdOrderByCreatedAtDesc(client.getId(), PageRequest.of(page, Math.min(size, 50)))
-                .map(o -> toDto(o, client));
+        return toDtos(orderRepo.findByClientIdOrderByCreatedAtDesc(client.getId(), PageRequest.of(page, Math.min(size, 50))), client);
     }
 
     @Transactional(readOnly = true)
@@ -558,11 +557,24 @@ public class MerchantOrderService {
         if (m != null && owner == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not work at this store");
         PageRequest paging = PageRequest.of(page, Math.min(size, 50));
         if (m == null) return Page.empty(paging); // unpaged Page.empty() cannot be serialized (500)
-        return orderRepo.findByMerchantIdOrderByCreatedAtDesc(m.getId(), paging)
-            .map(o -> toDto(o, owner));
+        return toDtos(orderRepo.findByMerchantIdOrderByCreatedAtDesc(m.getId(), paging), owner);
     }
 
-    public MerchantOrderDTO toDto(MerchantOrder o, User viewer) {
+    private Page<MerchantOrderDTO> toDtos(Page<MerchantOrder> orders, User viewer) {
+        Map<Long, String> pictures = productRepo.pictures(orders.getContent());
+        return orders.map(o -> toDto(o, viewer, pictures));
+    }
+
+    /** The first ordered product that has a picture. */
+    static String photo(MerchantOrder o, Map<Long, String> pictures) {
+        if (o.getItems() == null) return null;
+        return o.getItems().stream().map(OrderItem::getProductId).filter(Objects::nonNull).map(pictures::get)
+                .filter(Objects::nonNull).findFirst().orElse(null);
+    }
+
+    public MerchantOrderDTO toDto(MerchantOrder o, User viewer) { return toDto(o, viewer, productRepo.pictures(List.of(o))); }
+
+    private MerchantOrderDTO toDto(MerchantOrder o, User viewer, Map<Long, String> pictures) {
         Merchant m = o.getMerchant();
         User c = o.getClient();
         String clientName = fullName(c);
@@ -570,6 +582,7 @@ public class MerchantOrderService {
         // The client pays the store, so the store needs the reference and the screenshot to check its GCash.
         return MerchantOrderDTO.builder()
                 .id(o.getId()).merchantId(m.getId()).merchantName(m.getName())
+                .merchantImage(m.getBannerImage()).photo(photo(o, pictures)).clientAvatarUrl(c.getProfileImage())
                 .merchantLat(m.getLat()).merchantLng(m.getLng())
                 .merchantPrepTimeMin(m.getPrepTimeMin()).merchantPrepTimeMax(m.getPrepTimeMax())
                 .clientId(c.getId()).clientName(clientName)
