@@ -41,7 +41,10 @@ public class ApplicationController {
             @RequestParam(defaultValue = "20") int size) {
         User me = accessService.currentUser();
         Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(size, 50), Sort.by(Sort.Order.desc("createdAt")));
-        return appRepo.findByApplicantId(me.getId(), pageable).map(a -> withDistance(a, toDto(a), me));
+        Page<ApplicationDTO> mine = appRepo.findByApplicantId(me.getId(), pageable).map(a -> withDistance(a, toDto(a), me));
+        com.wegotcha.backend.mapper.BookedMapper.fill(mine.getContent().stream().map(ApplicationDTO::getJob).toList(),
+            false, userRepo, gigsterServiceRepository, providerRepo);
+        return mine;
     }
 
     /** One provider's bookings, for its owner or staff. shortcut: the 100 newest only, page it when a provider has more open at once. */

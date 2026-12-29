@@ -43,6 +43,21 @@ class ApplicationMapperTest {
         }
     }
 
+    /** The Applied card shows what the gig looks like and when it is, before anyone accepts. */
+    @Test
+    void theGigsLookAndTimeAreAlwaysSent() {
+        var when = java.time.LocalDateTime.of(2027, 1, 7, 9, 0);
+        JobPost job = JobPost.builder().id(9L).poster(User.builder().id(21L).build()).images(java.util.List.of("a"))
+            .cardColor(com.wegotcha.backend.domain.CardColor.PINK).cardDesign(com.wegotcha.backend.domain.CardDesign.HILLS)
+            .timing(com.wegotcha.backend.domain.JobTiming.SCHEDULED).scheduledAt(when).build();
+        var dto = ApplicationMapper.toDto(Application.builder().id(77L).job(job)
+            .applicant(User.builder().id(40L).build()).status(ApplicationStatus.PENDING).build()).getJob();
+        assertEquals(java.util.List.of("a"), dto.getImages());
+        assertEquals(com.wegotcha.backend.domain.CardColor.PINK, dto.getCardColor());
+        assertEquals(com.wegotcha.backend.domain.CardDesign.HILLS, dto.getCardDesign());
+        assertEquals(when, dto.getScheduledAt());
+    }
+
     @Test
     void gcashIsSharedOnlyWhileTheHiredPersonIsWorking() {
         User poster = User.builder().id(21L).build();

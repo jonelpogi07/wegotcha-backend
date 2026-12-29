@@ -41,6 +41,11 @@ public final class ApplicationMapper {
             job.setBarangay(jp.getBarangay());
             job.setCity(jp.getCity());
             job.setHasPlace(jp.getLocationLat() != null);
+            job.setTiming(jp.getTiming());
+            job.setScheduledAt(jp.getScheduledAt());
+            job.setImages(jp.getImages());
+            job.setCardColor(jp.getCardColor());
+            job.setCardDesign(jp.getCardDesign());
             // The exact place opens with the phone numbers: once both sides accepted.
             if (a.getStatus() == ApplicationStatus.ACCEPTED) {
                 job.setLandmark(jp.getLandmark());

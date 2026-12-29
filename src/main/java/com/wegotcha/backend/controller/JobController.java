@@ -495,7 +495,9 @@ public class JobController {
         Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(size, 50), Sort.by(Sort.Order.desc("createdAt")));
         Page<JobPost> jobs = jobRepo.findByPosterId(viewer.getId(), pageable);
         // Viewer resolved once: resolving it per row cost a query per gig.
-        return jobs.map(j -> toDto(j, viewer));
+        Page<JobPostDTO> mine = jobs.map(j -> toDto(j, viewer));
+        com.wegotcha.backend.mapper.BookedMapper.fill(mine.getContent(), true, userRepo, gigsterServiceRepo, serviceProviderRepo);
+        return mine;
     }
 
     @Transactional

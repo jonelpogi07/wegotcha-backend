@@ -59,4 +59,6 @@ public class JobPostDTO {
     private LocalDateTime arrivedAt;
     /** Poster only: STILL_NEEDED (closes 24 hours after we asked) or NO_APPLICANTS. */
     private String ownerPrompt;
+    /** Direct bookings in the viewer's own lists; null elsewhere. */
+    private BookedDTO booked;
 }
