@@ -14,6 +14,10 @@ public class Notification {
     @ManyToOne(optional = false)
     @JoinColumn(name = "user_id")
     private User user;
+    /** The person behind it, for their photo. Null for messages from wegotcha itself. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "actor_id")
+    private User actor;
     /** A {@link NotificationType} name. */
     private String type;
     @Column(length = 200)

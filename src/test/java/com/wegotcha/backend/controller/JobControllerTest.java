@@ -594,7 +594,7 @@ class JobControllerTest {
     }
 
     @Test
-    void aSharedGigsterLinkOpensOnlyPeopleTheGigstersListShows() {
+    void aProfileLinkOpensStoreOwnersTooButNotAdminsOrClosedAccounts() {
         UserRepository users = mock(UserRepository.class);
         CurrentUser currentUser = mock(CurrentUser.class);
         ReviewRepository reviews = mock(ReviewRepository.class);
@@ -618,13 +618,13 @@ class JobControllerTest {
         when(providers.findByOwnerId(5L)).thenReturn(Optional.of(ServiceProvider.builder().id(1L).build()));
         when(users.findById(6L)).thenReturn(Optional.empty());
 
-        assertEquals("Ana Cruz", controller.gigster(1L).getFullName());
+        // 4 owns a store and 5 a service: people who see them on a gig or in a chat can open their profile.
+        for (long id : new long[] {1, 4, 5}) assertEquals("Ana Cruz", controller.gigster(id).getFullName());
         verify(blocks).hideIfBlocked(viewer, 1L);
         when(reviews.findPersonal(eq(1L), any())).thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(
             com.wegotcha.backend.domain.Review.builder().id(3L).reviewer(viewer).revieweeId(1L).rating(5).comment("Good").build())));
         assertEquals("Good", controller.gigsterReviews(1L).getContent().get(0).getComment());
-        for (long id = 2; id <= 6; id++) {
-            long hidden = id;
+        for (long hidden : new long[] {2, 3, 6}) {
             assertEquals(404, assertThrows(ResponseStatusException.class, () -> controller.gigster(hidden)).getStatusCode().value());
             assertEquals(404, assertThrows(ResponseStatusException.class, () -> controller.gigsterReviews(hidden)).getStatusCode().value());
         }

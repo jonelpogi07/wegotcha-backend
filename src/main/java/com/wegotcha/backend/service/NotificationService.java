@@ -3,6 +3,7 @@ package com.wegotcha.backend.service;
 import com.wegotcha.backend.common.ManilaTime;
 import com.wegotcha.backend.domain.Notification;
 import com.wegotcha.backend.domain.NotificationType;
+import com.wegotcha.backend.domain.Role;
 import com.wegotcha.backend.domain.User;
 import com.wegotcha.backend.repository.NotificationRepository;
 import lombok.RequiredArgsConstructor;
@@ -22,9 +23,14 @@ public class NotificationService {
         if (to == null || (actor != null && to.getId() != null && to.getId().equals(actor.getId()))) return;
         if (eventKey != null && repository.existsByUserIdAndEventKey(to.getId(), eventKey)) return;
         Notification saved = repository.save(Notification.builder()
-                .user(to).type(type.name()).title(cap(title, 200)).body(cap(body, 1000)).link(cap(link, 500))
+                .user(to).actor(shown(actor, type)).type(type.name()).title(cap(title, 200)).body(cap(body, 1000)).link(cap(link, 500))
                 .eventKey(eventKey).createdAt(ManilaTime.now()).build());
         publisher.publishEvent(new NotificationCreatedEvent(saved.getId()));
+    }
+
+    /** Whose photo the list shows. Admins act for wegotcha, and nobody learns here who reported them. */
+    private static User shown(User actor, NotificationType type) {
+        return actor == null || actor.getRole() == Role.ADMIN || type == NotificationType.REPORT ? null : actor;
     }
 
     /** Fits V29's column sizes, so a long admin note can't overflow the insert and roll back the caller. */

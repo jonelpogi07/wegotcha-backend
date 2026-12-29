@@ -163,7 +163,7 @@ class ChatNotificationServiceTest {
         String link = "/messages/" + ChatNotificationService.stayThreadId(12L);
         verify(notifications).notify(eq(guest), isNull(), eq(NotificationType.STAY), anyString(),
             eq("Stay completed automatically 3 days after check-out."), eq(link), anyString());
-        verify(notifications).notify(eq(owner), isNull(), eq(NotificationType.STAY), anyString(),
+        verify(notifications).notify(eq(owner), eq(guest), eq(NotificationType.STAY), anyString(),
             eq("Stay completed automatically 3 days after check-out."), eq(link), anyString());
         verify(repository, never()).save(any());
     }
@@ -180,7 +180,7 @@ class ChatNotificationServiceTest {
         StayBooking booking = StayBooking.builder().id(12L).status(com.wegotcha.backend.domain.StayStatus.PENDING).guest(guest)
             .property(Property.builder().id(3L).owner(owner).build()).build();
         service.postStayNotice(booking, "wants a room", owner);
-        verify(notifications).notify(eq(owner), isNull(), eq(NotificationType.STAY), eq("New booking request"),
+        verify(notifications).notify(eq(owner), eq(guest), eq(NotificationType.STAY), eq("New booking request"),
             anyString(), eq("/explore?tab=properties&pill=incoming"), anyString());
         service.postStayNotice(booking, "counter", guest);
         verify(notifications).notify(eq(guest), isNull(), eq(NotificationType.STAY), eq("Stay price update"),

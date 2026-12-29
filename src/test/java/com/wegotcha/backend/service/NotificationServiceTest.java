@@ -2,6 +2,7 @@ package com.wegotcha.backend.service;
 
 import com.wegotcha.backend.domain.Notification;
 import com.wegotcha.backend.domain.NotificationType;
+import com.wegotcha.backend.domain.Role;
 import com.wegotcha.backend.domain.User;
 import com.wegotcha.backend.repository.NotificationRepository;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -34,6 +36,7 @@ class NotificationServiceTest {
         verify(repo, times(1)).save(saved.capture());
         Notification n = saved.getValue();
         assertEquals(to, n.getUser());
+        assertEquals(actor, n.getActor());
         assertEquals("APPLICATION", n.getType());
         assertEquals("New applicant", n.getTitle());
         assertEquals("Kai applied", n.getBody());
@@ -41,6 +44,18 @@ class NotificationServiceTest {
         assertEquals("application:45", n.getEventKey());
         assertNotNull(n.getCreatedAt());
         verify(publisher).publishEvent(new NotificationCreatedEvent(99L));
+    }
+
+    @Test
+    void reportsAndAdminsShowNoPerson() {
+        when(repo.save(any(Notification.class))).thenAnswer(i -> i.getArgument(0));
+        User admin = User.builder().id(3L).role(Role.ADMIN).build();
+        service.notify(to, actor, NotificationType.REPORT, "You were reported", "b", "/x", "r");
+        service.notify(to, admin, NotificationType.ACCOUNT, "t", "b", "/x", "a");
+
+        ArgumentCaptor<Notification> saved = ArgumentCaptor.forClass(Notification.class);
+        verify(repo, times(2)).save(saved.capture());
+        saved.getAllValues().forEach(n -> assertNull(n.getActor()));
     }
 
     @Test

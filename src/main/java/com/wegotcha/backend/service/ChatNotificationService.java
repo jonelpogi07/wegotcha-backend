@@ -436,15 +436,15 @@ public class ChatNotificationService {
             + (status == StayStatus.AWAITING_PAYMENT ? ":d" + booking.getDownpaymentRound() : "")
             + (booking.getCounterParty() == null ? "" : ":c" + booking.getCounterRound());
         if (!toGuest && booking.getProperty() != null) {
-            staff.alertStaff(BusinessKind.PROPERTY, booking.getProperty().getId(), null, NotificationType.STAY, title, body, eventKey);
+            staff.alertStaff(BusinessKind.PROPERTY, booking.getProperty().getId(), booking.getGuest(), NotificationType.STAY, title, body, eventKey);
         }
         if (recipient != null) {
-            notifications.notify(recipient, null, NotificationType.STAY, title, body, link, eventKey);
+            notifications.notify(recipient, toGuest ? null : booking.getGuest(), NotificationType.STAY, title, body, link, eventKey);
             return;
         }
         notifications.notify(booking.getGuest(), null, NotificationType.STAY, title, body, link, eventKey);
         notifications.notify(booking.getProperty() != null ? booking.getProperty().getOwner() : null,
-            null, NotificationType.STAY, title, body, link, eventKey);
+            booking.getGuest(), NotificationType.STAY, title, body, link, eventKey);
     }
 
     private void save(Long threadId, String body, MessageType type, Map<String, Object> data) {

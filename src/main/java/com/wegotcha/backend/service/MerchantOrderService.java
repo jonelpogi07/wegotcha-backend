@@ -750,8 +750,16 @@ public class MerchantOrderService {
         }
     }
 
+    /** The client and the rider hear from the store, not from the one person there who tapped the button. */
+    private static User clientOrRider(MerchantOrder o, User actor) {
+        if (actor == null) return null;
+        boolean client = actor.getId().equals(o.getClient().getId());
+        boolean rider = o.getRider() != null && actor.getId().equals(o.getRider().getUser().getId());
+        return client || rider ? actor : null;
+    }
+
     private void notifyClient(MerchantOrder o, User actor, String title, String body, String key) {
-        notifications.notify(o.getClient(), actor, NotificationType.ORDER, title, body, "/orders/" + o.getId(), key);
+        notifications.notify(o.getClient(), clientOrRider(o, actor), NotificationType.ORDER, title, body, "/orders/" + o.getId(), key);
     }
 
     private void notifyMerchant(MerchantOrder o, User actor, String title, String body, String key) {
@@ -761,7 +769,7 @@ public class MerchantOrderService {
 
     private void notifyRider(MerchantOrder o, User actor, String title, String body, String key) {
         if (o.getRider() == null) return;
-        notifications.notify(o.getRider().getUser(), actor, NotificationType.ORDER, title, body, "/rider", key);
+        notifications.notify(o.getRider().getUser(), clientOrRider(o, actor), NotificationType.ORDER, title, body, "/rider", key);
     }
 
     private static String peso(double amount) {

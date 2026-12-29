@@ -814,28 +814,27 @@ public class JobController {
         return new SearchNearbyGigstersResponse(gigsters, gigsters.size());
     }
 
-    /** One gigster by a shared link: the same people and the same details as the Gigsters list. */
+    /** One person by a shared link, or from their name on a gig or chat: the same details as the Gigsters list. */
     @GetMapping("/gigsters/{id}")
     public NearbyGigsterDTO gigster(@PathVariable Long id) {
         User viewer = currentUser.getOrNull();
-        User u = listedGigster(id, viewer);
+        User u = openProfile(id, viewer);
         List<GigsterService> services = gigsterServiceRepo.findByOwnerIdInAndIsActiveTrueOrderBySortOrderAscIdAsc(List.of(id));
         return toNearbyGigsterDto(u, viewer, services.stream().map(GigsterServiceMapper::toDto).toList(),
             GigsterServiceMapper.skillNames(services));
     }
 
-    /** Public like store reviews, but only for people in the Gigsters list. shortcut: the latest 20, like ListingReviews. */
+    /** Public like store reviews, for people with a profile. shortcut: the latest 20, like ListingReviews. */
     @GetMapping("/gigsters/{id}/reviews")
     public Page<ReviewDTO> gigsterReviews(@PathVariable Long id) {
-        listedGigster(id, currentUser.getOrNull());
+        openProfile(id, currentUser.getOrNull());
         return reviewRepo.findPersonal(id, PageRequest.of(0, 20)).map(ReviewController::view);
     }
 
-    private User listedGigster(Long id, User viewer) {
+    private User openProfile(Long id, User viewer) {
         blockService.hideIfBlocked(viewer, id);
         return userRepo.findById(id)
             .filter(found -> !Boolean.FALSE.equals(found.getEnabled()) && found.getRole() != Role.ADMIN)
-            .filter(found -> merchantRepo.findByOwnerId(id).isEmpty() && serviceProviderRepo.findByOwnerId(id).isEmpty())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "This profile is not available."));
     }
 

@@ -50,4 +50,16 @@ class HelpRequestQueryTest {
         assertEquals(List.of("old", "recent"), bodies().stream().filter(List.of("recent", "old")::contains).toList()); // answered ones last
         assertEquals(0, notifications.answerHelpRequest(other.getId(), ManilaTime.now())); // not a help request
     }
+
+    @Test
+    void theListBringsThePersonBehindEachAlert() {
+        User to = admin(), from = admin();
+        notifications.saveAndFlush(Notification.builder().user(to).actor(from).type("OFFER").title("New offer").createdAt(ManilaTime.now()).build());
+        alert(to, "x:" + UUID.randomUUID(), "from wegotcha", 5);
+
+        var list = notifications.findByUserIdOrderByCreatedAtDescIdDesc(to.getId(), PageRequest.of(0, 20)).map(n -> com.wegotcha.backend.dto.NotificationDTO.from(n, false)).getContent();
+        assertEquals("A B", list.get(0).actorName());
+        assertEquals(from.getId(), list.get(0).actorId());
+        assertNull(list.get(1).actorName());
+    }
 }
