@@ -146,7 +146,9 @@ public class JobController {
                 && !applicationRepo.existsByJobIdAndApplicantId(job.getId(), viewer.getId())) {
             blockService.hideIfBlocked(viewer, job.getPoster().getId());
         }
-        return toDto(job);
+        JobPostDTO dto = toDto(job);
+        if (viewer != null && job.getPoster() != null && blockService.isBlocked(viewer.getId(), job.getPoster().getId())) dto.getPoster().setActiveMinutesAgo(null);
+        return dto;
     }
 
     @Transactional

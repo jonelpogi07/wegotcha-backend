@@ -30,9 +30,10 @@ class ApplicationControllerTest {
         final com.wegotcha.backend.service.GigCoinLedgerService ledger = mock(com.wegotcha.backend.service.GigCoinLedgerService.class);
         final com.wegotcha.backend.service.SystemSettingsService settings = mock(com.wegotcha.backend.service.SystemSettingsService.class);
         final com.wegotcha.backend.service.LowBalanceNotifier lowBalance = mock(com.wegotcha.backend.service.LowBalanceNotifier.class);
+        final com.wegotcha.backend.service.BlockService blocks = mock(com.wegotcha.backend.service.BlockService.class);
         final ApplicationController controller = new ApplicationController(
             applications, jobs, mock(UserRepository.class), mock(ReportRepository.class),
-            mock(ReviewRepository.class), access, notifications, gigsterServices, ledger, settings, lowBalance, com.wegotcha.backend.support.TestStaff.none(), org.mockito.Mockito.mock(com.wegotcha.backend.repository.ServiceProviderRepository.class));
+            mock(ReviewRepository.class), access, notifications, gigsterServices, ledger, settings, lowBalance, com.wegotcha.backend.support.TestStaff.none(), org.mockito.Mockito.mock(com.wegotcha.backend.repository.ServiceProviderRepository.class), blocks);
         final JobPost job = JobPost.builder()
             .id(8L).title("Garden cleanup").poster(poster)
             .status(JobStatus.OPEN).isScreened(true).amount(1500.0).build();
@@ -68,6 +69,30 @@ class ApplicationControllerTest {
             when(access.isApplicant(application)).thenReturn(user == gigster);
             when(access.currentUser()).thenReturn(user);
         }
+    }
+
+    @Test
+    void clientSeesWhoIsActiveOnlyWhenTheApplicantIsNamedAndNotBlocked() {
+        Fixture f = new Fixture(ApplicationStatus.PENDING);
+        when(f.access.getJobForPoster(8L)).thenReturn(f.job);
+        when(f.applications.findByJobId(eq(8L), any())).thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(f.application)));
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+            new org.springframework.security.authentication.UsernamePasswordAuthenticationToken("client", null, java.util.List.of()));
+        com.wegotcha.backend.common.Presence.seen(11L);
+        try {
+            assertEquals(0, activeMinutes(f));
+            f.job.setIsScreened(false); // not unlocked yet: the applicant is anonymous
+            assertNull(activeMinutes(f));
+            f.job.setIsScreened(true);
+            when(f.blocks.blockedEitherWay(10L)).thenReturn(java.util.Set.of(11L));
+            assertNull(activeMinutes(f));
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    private static Integer activeMinutes(Fixture f) {
+        return f.controller.byJob(8L, 0, 20).getContent().get(0).getApplicant().getActiveMinutesAgo();
     }
 
     @Test

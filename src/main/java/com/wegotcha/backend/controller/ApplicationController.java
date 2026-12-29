@@ -34,6 +34,7 @@ public class ApplicationController {
     private final com.wegotcha.backend.service.LowBalanceNotifier lowBalance;
     private final com.wegotcha.backend.service.BusinessStaffService staff;
     private final com.wegotcha.backend.repository.ServiceProviderRepository providerRepo;
+    private final com.wegotcha.backend.service.BlockService blockService;
 
     @GetMapping("/mine")
     public Page<ApplicationDTO> mine(
@@ -84,7 +85,12 @@ public class ApplicationController {
         JobPost job = accessService.getJobForPoster(jobId);
         boolean locked = job.getSourceType() != GigSourceType.SERVICE && !Boolean.TRUE.equals(job.getIsScreened());
         Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(size, 50), Sort.by(Sort.Order.desc("createdAt")));
-        return appRepo.findByJobId(jobId, pageable).map(a -> locked ? redactBeforeScreening(toDto(a)) : toDto(a));
+        java.util.Set<Long> blocked = blockService.blockedEitherWay(job.getPoster().getId());
+        return appRepo.findByJobId(jobId, pageable).map(a -> {
+            ApplicationDTO dto = toDto(a);
+            if (blocked.contains(a.getApplicant().getId())) dto.getApplicant().setActiveMinutesAgo(null);
+            return locked ? redactBeforeScreening(dto) : dto;
+        });
     }
 
     /** Before screening is unlocked the poster sees counter offers and track record, not who the applicant is. */
@@ -93,6 +99,7 @@ public class ApplicationController {
         u.setId(null);          // would lead to the public profile (name, photo)
         u.setFullName("Applicant");
         u.setAvatarUrl(null);
+        u.setActiveMinutesAgo(null); // could be matched with a gigster who is active now
         dto.setPitch(null);     // free text, may contain phone numbers or social handles
         dto.getOfferHistory().forEach(e -> e.setNote(null)); // same for offer notes
         dto.setApplicantContact(null);
