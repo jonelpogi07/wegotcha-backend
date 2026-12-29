@@ -34,7 +34,8 @@ public final class StayMapper {
                         .checkInTime(p.getCheckInTime()).checkOutTime(p.getCheckOutTime())
                         .location(on && p.getLat() != null && p.getLng() != null ? new PinDTO(p.getLat(), p.getLng(), null) : null).build())
                 .roomType(StayBookingDTO.RoomSummary.builder()
-                        .id(b.getRoomType().getId()).name(b.getRoomType().getName()).build())
+                        .id(b.getRoomType().getId()).name(b.getRoomType().getName())
+                        .photo(b.getRoomType().getPhotos().stream().filter(u -> u != null && !u.isBlank()).findFirst().orElse(null)).build())
                 .guest(StayBookingDTO.GuestSummary.builder()
                         .id(g.getId())
                         .fullName(((g.getFirstName() == null ? "" : g.getFirstName()) + " "

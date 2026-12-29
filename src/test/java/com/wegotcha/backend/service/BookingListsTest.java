@@ -76,5 +76,13 @@ class BookingListsTest {
         assertNull(request.getBooked().getPhone());
         assertNotNull(request.getScheduledAt());
         assertTrue(request.getIsNegotiable(), "a counter offer is only shown on a negotiable booking");
+
+        as(owner);
+        JobPostDTO mineToAnswer = applications.mine(0, 20).getContent().get(0).getJob();
+        JobPostDTO forTheShop = applications.byProvider(shop.getId()).get(0).getJob();
+        for (JobPostDTO job : List.of(mineToAnswer, forTheShop)) {
+            assertEquals("pack.jpg", job.getBooked().getPhoto());
+            assertNull(job.getBooked().getPhone());
+        }
     }
 }

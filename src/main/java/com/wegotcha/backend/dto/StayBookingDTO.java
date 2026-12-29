@@ -76,6 +76,8 @@ public class StayBookingDTO {
     public static class RoomSummary {
         private Long id;
         private String name;
+        /** The room's first photo; null when it has none. */
+        private String photo;
     }
 
     @Getter

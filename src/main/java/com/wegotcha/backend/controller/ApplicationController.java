@@ -57,8 +57,11 @@ public class ApplicationController {
             throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.FORBIDDEN, "You do not work for this service");
         }
-        return appRepo.findByJobSourceTypeAndJobTargetProviderIdOrderByIdDesc(GigSourceType.SERVICE, providerId, PageRequest.of(0, 100))
+        List<ApplicationDTO> bookings = appRepo.findByJobSourceTypeAndJobTargetProviderIdOrderByIdDesc(GigSourceType.SERVICE, providerId, PageRequest.of(0, 100))
             .stream().map(a -> forStaff(a, withDistance(a, toDto(a), me))).toList();
+        com.wegotcha.backend.mapper.BookedMapper.fill(bookings.stream().map(ApplicationDTO::getJob).toList(),
+            false, userRepo, gigsterServiceRepository, providerRepo);
+        return bookings;
     }
 
     /** How far the work is from the person reading their own requests. */

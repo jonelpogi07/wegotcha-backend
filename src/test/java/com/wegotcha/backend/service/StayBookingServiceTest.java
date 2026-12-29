@@ -17,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -261,5 +262,15 @@ class StayBookingServiceTest {
         property.setLat(null);
         b.setStatus(StayStatus.CONFIRMED);
         assertEquals(null, com.wegotcha.backend.mapper.StayMapper.toDto(b, guest).getProperty().getLocation());
+    }
+
+    @Test
+    void theBookingShowsTheRoomsFirstPhoto() {
+        StayBooking b = StayBooking.builder().id(1L).property(property).roomType(room).guest(guest).status(StayStatus.PENDING)
+            .checkIn(TODAY).checkOut(TODAY.plusDays(1)).totalPrice(800.0).build();
+        room.setPhotos(List.of());
+        assertEquals(null, com.wegotcha.backend.mapper.StayMapper.toDto(b, guest).getRoomType().getPhoto());
+        room.setPhotos(List.of("", "bed.jpg", "bath.jpg"));
+        assertEquals("bed.jpg", com.wegotcha.backend.mapper.StayMapper.toDto(b, guest).getRoomType().getPhoto());
     }
 }

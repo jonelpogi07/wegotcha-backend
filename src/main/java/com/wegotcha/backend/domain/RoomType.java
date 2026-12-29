@@ -26,6 +26,7 @@ public class RoomType {
     @ElementCollection
     @CollectionTable(name = "room_type_photos", joinColumns = @JoinColumn(name = "room_type_id"))
     @Column(name = "photo_url", length = 1000)
+    @org.hibernate.annotations.BatchSize(size = 100)
     @Builder.Default
     private List<String> photos = new ArrayList<>();
     @Column(nullable = false)
