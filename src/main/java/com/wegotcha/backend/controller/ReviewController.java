@@ -307,7 +307,7 @@ public class ReviewController {
         return org.springframework.data.domain.PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 50)));
     }
 
-    private static ReviewDTO view(Review r) {
+    static ReviewDTO view(Review r) {
         return ReviewDTO.builder().id(r.getId()).workType(r.getWorkType()).workId(r.getWorkId())
             .reviewer(com.wegotcha.backend.mapper.UserMapper.toSummary(r.getReviewer()))
             .revieweeId(r.getRevieweeId()).rating(r.getRating()).comment(r.getComment()).photos(r.getPhotos())

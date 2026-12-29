@@ -816,14 +816,25 @@ public class JobController {
     @GetMapping("/gigsters/{id}")
     public NearbyGigsterDTO gigster(@PathVariable Long id) {
         User viewer = currentUser.getOrNull();
-        blockService.hideIfBlocked(viewer, id);
-        User u = userRepo.findById(id)
-            .filter(found -> !Boolean.FALSE.equals(found.getEnabled()) && found.getRole() != Role.ADMIN)
-            .filter(found -> merchantRepo.findByOwnerId(id).isEmpty() && serviceProviderRepo.findByOwnerId(id).isEmpty())
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "This profile is not available."));
+        User u = listedGigster(id, viewer);
         List<GigsterService> services = gigsterServiceRepo.findByOwnerIdInAndIsActiveTrueOrderBySortOrderAscIdAsc(List.of(id));
         return toNearbyGigsterDto(u, viewer, services.stream().map(GigsterServiceMapper::toDto).toList(),
             GigsterServiceMapper.skillNames(services));
+    }
+
+    /** Public like store reviews, but only for people in the Gigsters list. shortcut: the latest 20, like ListingReviews. */
+    @GetMapping("/gigsters/{id}/reviews")
+    public Page<ReviewDTO> gigsterReviews(@PathVariable Long id) {
+        listedGigster(id, currentUser.getOrNull());
+        return reviewRepo.findPersonal(id, PageRequest.of(0, 20)).map(ReviewController::view);
+    }
+
+    private User listedGigster(Long id, User viewer) {
+        blockService.hideIfBlocked(viewer, id);
+        return userRepo.findById(id)
+            .filter(found -> !Boolean.FALSE.equals(found.getEnabled()) && found.getRole() != Role.ADMIN)
+            .filter(found -> merchantRepo.findByOwnerId(id).isEmpty() && serviceProviderRepo.findByOwnerId(id).isEmpty())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "This profile is not available."));
     }
 
     /** Venue pin: the request wins, then the poster's home pin, then no venue. */

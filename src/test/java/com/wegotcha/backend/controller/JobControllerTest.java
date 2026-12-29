@@ -597,11 +597,12 @@ class JobControllerTest {
     void aSharedGigsterLinkOpensOnlyPeopleTheGigstersListShows() {
         UserRepository users = mock(UserRepository.class);
         CurrentUser currentUser = mock(CurrentUser.class);
+        ReviewRepository reviews = mock(ReviewRepository.class);
         MerchantRepository merchants = mock(MerchantRepository.class);
         ServiceProviderRepository providers = mock(ServiceProviderRepository.class);
         com.wegotcha.backend.service.BlockService blocks = mock(com.wegotcha.backend.service.BlockService.class);
         JobController controller = new JobController(mock(JobPostRepository.class), users, mock(ApplicationRepository.class),
-            mock(ReportRepository.class), mock(ReviewRepository.class), currentUser, mock(ChatNotificationService.class), merchants,
+            mock(ReportRepository.class), reviews, currentUser, mock(ChatNotificationService.class), merchants,
             mock(MerchantProductRepository.class), providers, mock(ServicePackageRepository.class), gigsterServices(),
             mock(SystemSettingsService.class), mock(GigCoinLedgerService.class), mock(com.wegotcha.backend.service.LowBalanceNotifier.class),
             mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class),
@@ -619,9 +620,13 @@ class JobControllerTest {
 
         assertEquals("Ana Cruz", controller.gigster(1L).getFullName());
         verify(blocks).hideIfBlocked(viewer, 1L);
+        when(reviews.findPersonal(eq(1L), any())).thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(
+            com.wegotcha.backend.domain.Review.builder().id(3L).reviewer(viewer).revieweeId(1L).rating(5).comment("Good").build())));
+        assertEquals("Good", controller.gigsterReviews(1L).getContent().get(0).getComment());
         for (long id = 2; id <= 6; id++) {
             long hidden = id;
             assertEquals(404, assertThrows(ResponseStatusException.class, () -> controller.gigster(hidden)).getStatusCode().value());
+            assertEquals(404, assertThrows(ResponseStatusException.class, () -> controller.gigsterReviews(hidden)).getStatusCode().value());
         }
     }
 
