@@ -21,4 +21,6 @@ public class UserSummaryDTO {
     private Boolean isNegotiable;
     private List<String> availableDays;
     private GigsterRateType rateType;
+    /** See Presence.minutesAgo. Only filled in chats, on gig posts and for applicants. */
+    private Integer activeMinutesAgo;
 }

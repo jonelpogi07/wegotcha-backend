@@ -24,4 +24,5 @@ public class UpdateUserRequest {
     private List<String> availableDays;
     private GigsterRateType rateType;
     private Boolean isNegotiable;
+    private Boolean showActive;
 }

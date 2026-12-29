@@ -41,6 +41,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                     UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(ud, null, ud.getAuthorities());
                     auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(req));
                     SecurityContextHolder.getContext().setAuthentication(auth);
+                    com.wegotcha.backend.common.Presence.seen(userId);
                 }
             } catch (Exception ex) {
             log.debug("JWT auth failed: {}", ex.getMessage());

@@ -91,6 +91,7 @@ public class UserController {
         if (req.getAvailableDays() != null) u.setAvailableDays(req.getAvailableDays());
         if (req.getRateType() != null) u.setRateType(req.getRateType());
         if (req.getIsNegotiable() != null) u.setIsNegotiable(req.getIsNegotiable());
+        if (req.getShowActive() != null) u.setShowActive(req.getShowActive());
         userRepository.save(u);
         return toMeDto(u);
     }

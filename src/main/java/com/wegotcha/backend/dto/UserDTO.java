@@ -38,6 +38,7 @@ public class UserDTO {
     private Boolean idVerified;
     /** False when they joined with Google and have not set a password. */
     private Boolean hasPassword;
+    private Boolean showActive;
     /** Legal version the user accepted; the client compares it with LEGAL_VERSION. */
     private String acceptedTermsVersion;
     // Only populated on /users/me responses; never on public profiles.

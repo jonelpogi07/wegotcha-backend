@@ -22,5 +22,7 @@ public class NearbyGigsterDTO {
     private java.util.List<String> availableDays;
     private com.wegotcha.backend.domain.GigsterRateType rateType;
     private Boolean isNegotiable;
+    /** See Presence.minutesAgo. */
+    private Integer activeMinutesAgo;
     private java.util.List<GigsterServiceDTO> services;
 }

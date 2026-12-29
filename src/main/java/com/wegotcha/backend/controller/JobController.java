@@ -875,6 +875,7 @@ public class JobController {
             .rateType(u.getRateType())
             .isNegotiable(Boolean.TRUE.equals(u.getIsNegotiable()))
             .services(services)
+            .activeMinutesAgo(com.wegotcha.backend.common.Presence.minutesAgo(u))
             .build();
     }
 
@@ -933,6 +934,7 @@ public class JobController {
             .idVerified(j.getPoster().getIdVerifiedAt() != null)
             .ratingAverage(j.getPoster().getRatingAverage() != null ? j.getPoster().getRatingAverage() : 0.0)
             .ratingCount(j.getPoster().getRatingCount() != null ? j.getPoster().getRatingCount() : 0)
+            .activeMinutesAgo(com.wegotcha.backend.common.Presence.minutesAgo(j.getPoster()))
             .completedGigs(0).build();
         
         // Check if current user has reported this job

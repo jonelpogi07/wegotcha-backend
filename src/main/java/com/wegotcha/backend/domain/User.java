@@ -75,6 +75,10 @@ public class User {
     private Integer completedGigs = 0;
     private Boolean isNegotiable;
     private Boolean phoneVerified;
+    /** Off = nobody sees that this person is active. */
+    @Column(nullable = false)
+    @Builder.Default
+    private Boolean showActive = true;
     /** When an admin approved their ID; null means they cannot earn yet. */
     private LocalDateTime idVerifiedAt;
 

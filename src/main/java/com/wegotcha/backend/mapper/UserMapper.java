@@ -35,6 +35,7 @@ public final class UserMapper {
         d.setPhoneVerified(u.getPhoneVerified());
         d.setIdVerified(u.getIdVerifiedAt() != null);
         d.setHasPassword(u.getHasPassword());
+        d.setShowActive(u.getShowActive());
         d.setAcceptedTermsVersion(u.getAcceptedTermsVersion());
         return d;
     }

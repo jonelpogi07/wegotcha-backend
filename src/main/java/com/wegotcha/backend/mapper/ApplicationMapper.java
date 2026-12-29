@@ -26,6 +26,7 @@ public final class ApplicationMapper {
         app.setRatingCount(u.getRatingCount() != null ? u.getRatingCount() : 0);
         app.setCompletedGigs(u.getCompletedGigs() != null ? u.getCompletedGigs() : 0);
         app.setSkills(List.of());
+        app.setActiveMinutesAgo(com.wegotcha.backend.common.Presence.minutesAgo(u));
 
         JobPostDTO job = null;
         JobPost jp = a.getJob();

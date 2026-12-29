@@ -88,6 +88,10 @@ public class ChatController {
             addIfPresent(threads, orderThread(ot, u, true));
         }
 
+        // People who blocked each other do not see who is active.
+        java.util.Set<Long> blocked = blockService.blockedEitherWay(u.getId());
+        for (ChatThreadDTO t : threads) if (blocked.contains(t.getOtherUser().getId())) t.getOtherUser().setActiveMinutesAgo(null);
+
         // Newest activity first.
         threads.sort(java.util.Comparator.comparing(ChatThreadDTO::getUpdatedAt,
             java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
@@ -115,6 +119,7 @@ public class ChatController {
             throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.NOT_FOUND, "Conversation not found");
         }
+        if (blockService.isBlocked(u.getId(), t.getOtherUser().getId())) t.getOtherUser().setActiveMinutesAgo(null);
         return me == u ? t : asStaff(t);
     }
 
@@ -148,6 +153,7 @@ public class ChatController {
         ou.setRatingAverage(other.getRatingAverage() != null ? other.getRatingAverage() : 0.0);
         ou.setRatingCount(other.getRatingCount() != null ? other.getRatingCount() : 0);
         ou.setCompletedGigs(0);
+        ou.setActiveMinutesAgo(com.wegotcha.backend.common.Presence.minutesAgo(other));
         return ou;
     }
 
