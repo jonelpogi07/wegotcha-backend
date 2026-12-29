@@ -246,4 +246,20 @@ class StayBookingServiceTest {
             assertEquals(on ? "09170000008" : null, com.wegotcha.backend.mapper.StayMapper.toDto(b, guest).getGuest().getPhone(), status.name());
         }
     }
+    @Test
+    void theBookingCarriesTheStaysPinOnlyWhileTheStayIsOn() {
+        property.setLat(15.27);
+        property.setLng(120.56);
+        StayBooking b = StayBooking.builder().id(1L).property(property).roomType(room).guest(guest)
+            .checkIn(TODAY).checkOut(TODAY.plusDays(1)).totalPrice(800.0).build();
+        for (StayStatus status : StayStatus.values()) {
+            b.setStatus(status);
+            var pin = com.wegotcha.backend.mapper.StayMapper.toDto(b, guest).getProperty().getLocation();
+            boolean on = status == StayStatus.CONFIRMED || status == StayStatus.CHECKED_IN;
+            assertEquals(on ? 15.27 : null, pin == null ? null : pin.getLat(), status.name());
+        }
+        property.setLat(null);
+        b.setStatus(StayStatus.CONFIRMED);
+        assertEquals(null, com.wegotcha.backend.mapper.StayMapper.toDto(b, guest).getProperty().getLocation());
+    }
 }

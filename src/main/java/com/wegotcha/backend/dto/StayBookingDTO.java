@@ -67,6 +67,8 @@ public class StayBookingDTO {
         private String barangay;
         private LocalTime checkInTime;
         private LocalTime checkOutTime;
+        /** For directions: only while the stay is confirmed or checked in, and only when it has a pin. */
+        private PinDTO location;
     }
 
     @Getter

@@ -1,6 +1,7 @@
 package com.wegotcha.backend.mapper;
 
 import com.wegotcha.backend.domain.*;
+import com.wegotcha.backend.dto.PinDTO;
 import com.wegotcha.backend.dto.StayBookingDTO;
 import com.wegotcha.backend.service.ChatNotificationService;
 
@@ -21,6 +22,7 @@ public final class StayMapper {
         Property p = b.getProperty();
         boolean pays = viewer != null && viewer.getId().equals(b.getGuest().getId()) && (b.getStatus() == StayStatus.AWAITING_PAYMENT
                 || b.getStatus() == StayStatus.CONFIRMED || b.getStatus() == StayStatus.CHECKED_IN);
+        boolean on = b.getStatus() == StayStatus.CONFIRMED || b.getStatus() == StayStatus.CHECKED_IN;
         User g = b.getGuest();
         Long ownerId = p.getOwner().getId();
         return StayBookingDTO.builder()
@@ -29,7 +31,8 @@ public final class StayMapper {
                 .property(StayBookingDTO.PropertySummary.builder()
                         .id(p.getId()).name(p.getName()).type(p.getType()).thumbnailImage(p.getThumbnailImage())
                         .city(p.getCity()).barangay(p.getBarangay())
-                        .checkInTime(p.getCheckInTime()).checkOutTime(p.getCheckOutTime()).build())
+                        .checkInTime(p.getCheckInTime()).checkOutTime(p.getCheckOutTime())
+                        .location(on && p.getLat() != null && p.getLng() != null ? new PinDTO(p.getLat(), p.getLng(), null) : null).build())
                 .roomType(StayBookingDTO.RoomSummary.builder()
                         .id(b.getRoomType().getId()).name(b.getRoomType().getName()).build())
                 .guest(StayBookingDTO.GuestSummary.builder()
@@ -37,7 +40,7 @@ public final class StayMapper {
                         .fullName(((g.getFirstName() == null ? "" : g.getFirstName()) + " "
                                 + (g.getLastName() == null ? "" : g.getLastName())).trim())
                         .avatarUrl(g.getProfileImage())
-                        .phone(b.getStatus() == StayStatus.CONFIRMED || b.getStatus() == StayStatus.CHECKED_IN ? g.getPhone() : null)
+                        .phone(on ? g.getPhone() : null)
                         .build())
                 .ownerId(ownerId)
                 .quantity(b.getQuantity())
