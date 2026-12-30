@@ -104,14 +104,33 @@ class OrderReturnTest {
 
     @Test
     void anEarlierReportAboutTheClientDoesNotHideAClosedStore() {
-        paid(MerchantOrderStatus.PICKED_UP);
-        order.setFlagReason("CLIENT_NOT_THERE");
-        order.setFlaggedAt(ManilaTime.now().minusMinutes(30));
-        order.setReturnStartedAt(ManilaTime.now());
+        for (String earlier : List.of("CLIENT_NOT_THERE", "CLIENT_NOT_RECEIVED")) {
+            clearInvocations(notifications);
+            paid(MerchantOrderStatus.PICKED_UP);
+            order.setFlagReason(earlier);
+            order.setFlaggedAt(ManilaTime.now().minusMinutes(30));
+            order.setReturnStartedAt(ManilaTime.now());
+            as(riderUser);
+            riderAt(15.30, ManilaTime.now());
+            assertEquals("STORE_NOT_THERE", service.reportNotThere(50L, PHOTO).getFlagReason());
+            verify(notifications).notify(eq(admin), any(), any(), eq("Order problem"), contains("the store was reported"), any(), any());
+        }
+    }
+
+    /** Alerts with the same key are sent once, so a store closed at pickup and again at the return needs two keys. */
+    @Test
+    void aStoreClosedAgainAtTheReturnTellsAdminAgain() {
         as(riderUser);
         riderAt(15.30, ManilaTime.now());
-        assertEquals("STORE_NOT_THERE", service.reportNotThere(50L, PHOTO).getFlagReason());
-        verify(notifications).notify(eq(admin), any(), any(), eq("Order problem"), contains("the store was reported"), any(), any());
+        paid(MerchantOrderStatus.READY_FOR_PICKUP);
+        service.reportNotThere(50L, PHOTO);
+        order.setFlagReason(null); // picking up settles it
+        order.setStatus(MerchantOrderStatus.PICKED_UP);
+        order.setReturnStartedAt(ManilaTime.now());
+        service.reportNotThere(50L, PHOTO);
+        var keys = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(notifications, times(2)).notify(eq(admin), any(), any(), eq("Order problem"), any(), any(), keys.capture());
+        assertNotEquals(keys.getAllValues().get(0), keys.getAllValues().get(1));
     }
 
     private static int refused(org.junit.jupiter.api.function.Executable e) {

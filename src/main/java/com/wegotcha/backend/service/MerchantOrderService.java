@@ -394,7 +394,7 @@ public class MerchantOrderService {
         else if (o.getStatus() == PICKED_UP && isRider) reason = o.getReturnStartedAt() != null ? STORE_NOT_THERE : CLIENT_NOT_THERE;
         else throw conflict("You can't report this right now");
         // The first report stands until it is settled, but a store closed at the return is a new problem.
-        if (!disputed(o) || (o.getReturnStartedAt() != null && CLIENT_NOT_THERE.equals(o.getFlagReason()))) {
+        if (!disputed(o) || (o.getReturnStartedAt() != null && !STORE_NOT_THERE.equals(o.getFlagReason()))) {
             LocalDateTime now = ManilaTime.now();
             if (STORE_NOT_THERE.equals(reason)) {
                 Merchant m = o.getMerchant();
@@ -407,7 +407,7 @@ public class MerchantOrderService {
             }
             o.setFlaggedAt(now);
             o.setFlagReason(reason);
-            String key = "order-not-there:" + id + ":" + reason;
+            String key = "order-not-there:" + id + ":" + reason + (o.getReturnStartedAt() == null ? "" : ":return");
             String body = "Order #" + id + ": the " + absent(reason) + " was reported as not there. Admin was told.";
             notifyClient(o, caller, "Order problem", body, key);
             notifyMerchant(o, caller, "Order problem", body, key);
