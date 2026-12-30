@@ -47,6 +47,15 @@ class CodPolicyTest {
         delivered(0);
         policy.status(client, 1);
         verify(repo).countByClientIdAndStatus(9L, MerchantOrderStatus.DELIVERED);
-        verifyNoMoreInteractions(repo);
+    }
+
+    @Test
+    void aClientWhoWasNotThereForACashOrderLosesItForSixMonths() {
+        delivered(9);
+        java.time.LocalDateTime returned = java.time.LocalDateTime.of(2026, 11, 2, 9, 0);
+        when(repo.lastCashReturn(eq(9L), any())).thenReturn(returned);
+        assertEquals("Cash on delivery is off until May 2, 2027 because you were not there for a cash order",
+            policy.status(client, 100).getMessage());
+        assertFalse(policy.status(client, 100).isUnlocked());
     }
 }

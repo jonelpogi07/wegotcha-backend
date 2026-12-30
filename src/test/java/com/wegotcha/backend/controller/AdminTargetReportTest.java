@@ -37,7 +37,7 @@ class AdminTargetReportTest {
             mock(ServicePackageRepository.class),
             mock(com.wegotcha.backend.service.SystemSettingsService.class),
             mock(com.wegotcha.backend.service.GigCoinLedgerService.class),
-            mock(com.wegotcha.backend.service.GigCoinRefundService.class),
+            mock(com.wegotcha.backend.service.StrikeService.class),
             audit,
             currentUser,
             mock(GigsterServiceRepository.class),

@@ -292,8 +292,9 @@ public class ApplicationController {
 
     /** Hires the gigster: one accepted application per gig, enforced by the caller holding the gig lock. */
     private void hire(Application a, JobPost job, Double agreedPrice) {
+        if (com.wegotcha.backend.common.CurrentUser.paused(job.getPoster())) throw conflict("This client can't hire right now");
         requireWorkerIdVerified(a, job);
-        requireWorkerCanPayFee(a, job);
+        requireWorkerCanPayFee(a, job, agreedPrice != null ? agreedPrice : job.getAmount());
         a.setStatus(ApplicationStatus.ACCEPTED);
         if (agreedPrice != null) {
             job.setAmount(agreedPrice);
@@ -311,6 +312,8 @@ public class ApplicationController {
     private void requireWorkerIdVerified(Application a, JobPost job) {
         if (job.getSourceType() == GigSourceType.SERVICE || job.getSourceType() == GigSourceType.MERCHANT) return;
         User worker = a.getApplicant();
+        if (com.wegotcha.backend.common.CurrentUser.paused(worker) && accessService.isPoster(a)) throw conflict("This gigster can't take gigs right now");
+        com.wegotcha.backend.common.CurrentUser.requireNotPaused(worker);
         if (worker.getIdVerifiedAt() == null && accessService.isPoster(a)) {
             lowBalance.idNeeded(worker, "A client tried to hire you");
             throw conflict("This gigster can't take gigs right now");
@@ -319,18 +322,23 @@ public class ApplicationController {
     }
 
     /**
-     * The gigster pays a flat fee when the gig is completed (JobCompletionService.chargeGigsterFee), so their balance must cover it
+     * The gigster pays a percent of the agreed price when the gig is completed (JobCompletionService.chargeGigsterFee), so their balance must cover it
      * for this gig and every other open one.
      * shortcut: the worker is not locked, so two hires in the same instant can both pass; lock the user row if that happens.
      */
-    private void requireWorkerCanPayFee(Application a, JobPost job) {
+    private void requireWorkerCanPayFee(Application a, JobPost job, Double price) {
         if (job.getSourceType() == GigSourceType.SERVICE || job.getSourceType() == GigSourceType.MERCHANT) return;
         if (job.getScreeningFeePaid() != null && job.getScreeningFeePaid() > 0) return;
-        int fee = settings.getOrCreate().getGigsterBookingFee();
+        SystemSettings s = settings.getOrCreate();
+        int fee = com.wegotcha.backend.service.ServiceFee.amount(price == null ? 0 : price, s.getGigsterFeePercent());
         User worker = a.getApplicant();
         int balance = worker.getGigCoins() == null ? 0 : worker.getGigCoins();
-        long required = (long) fee * (1 + jobRepo.countOpenGigsWithFee(worker.getId(), job.getId()));
-        if (balance >= required) return;
+        long required = fee + jobRepo.findOpenGigsWithFee(worker.getId(), job.getId()).stream()
+            .mapToLong(open -> com.wegotcha.backend.service.ServiceFee.gigster(open, s)).sum();
+        if (balance >= required) {
+            job.setGigsterFee(fee); // hire() saves the gig
+            return;
+        }
         if (accessService.isPoster(a)) {
             lowBalance.refused(worker, "gigs", "A client tried to hire you");
             throw conflict("This gigster can't take gigs right now");
@@ -338,7 +346,7 @@ public class ApplicationController {
         throw conflict(required == fee
                 ? "A " + fee + " GigCoin system fee is charged when this gig is completed. You have " + balance
                         + ", which is not enough to pay it."
-                : "A " + fee + " GigCoin system fee is charged when each gig is completed. With your other open gigs you need "
+                : "This gig's system fee is " + fee + " GigCoins. With your other open gigs you need "
                         + required + ", and you have " + balance + ".");
     }
 
@@ -349,7 +357,7 @@ public class ApplicationController {
     private boolean closeDeclinedBooking(Application a, JobPost job) {
         boolean serviceBooking = job.getSourceType() == GigSourceType.SERVICE && job.getTargetProviderId() != null;
         if ((!serviceBooking && !isGigsterBooking(job)) || jobRepo.findStatusById(job.getId()) != JobStatus.OPEN) return false;
-        int refund = com.wegotcha.backend.service.GigCoinRefundService.postCost(job, settings);
+        int refund = com.wegotcha.backend.service.ServiceFee.postCost(job, settings);
         if (refund > 0) {
             User client = userRepo.findByIdForUpdate(job.getPoster().getId()).orElse(job.getPoster());
             ledger.creditUser(client, refund, TransactionType.GIG_CANCEL_REFUND,
@@ -427,8 +435,8 @@ public class ApplicationController {
 
         if (wasAccepted) {
             // Mark the gig as cancelled (by the gigster). Do NOT reopen for other applicants.
-            // The client can report the gigster; after the 24-hour appeal window with no appeal,
-            // the GigCoin is refunded via GigCoinRefundService. Keep acceptedApplicationId so the
+            // The client can report the gigster; an admin decides
+            // (StrikeService). Keep acceptedApplicationId so the
             // client's report targets this gigster.
             job.setStatus(JobStatus.CANCELLED);
             job.setUpdatedAt(ManilaTime.now());

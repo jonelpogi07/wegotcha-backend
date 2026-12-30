@@ -35,10 +35,22 @@ class RiderOrderReleaserImpl implements RiderOrderReleaser {
         }
     }
 
-    /** Back to the dispatch pool: no rider, no payment clock, fresh search window. */
+    @Override
+    @Transactional
+    public void trackWait(Long riderId, double lat, double lng) {
+        var now = ManilaTime.now();
+        for (MerchantOrder o : orderRepo.findWaiting(riderId)) {
+            double meters = DoorWait.metersFromPin(o, lat, lng);
+            if (meters > DoorWait.LEFT_METERS) orderRepo.updateWait(o.getId(), null, null);
+            else if (meters <= DoorWait.AT_PIN_METERS) orderRepo.updateWait(o.getId(), DoorWait.silent(o, now) ? now : o.getWaitStartedAt(), now);
+        }
+    }
+
+    /** Back to the dispatch pool: no rider, no payment clock, fresh search window. Cooking that started goes on with the next rider. */
     static void returnToSearch(MerchantOrder o) {
         OrderTransitions.require(OrderTransitions.MERCHANT, o.getStatus(), MerchantOrderStatus.SEARCHING_RIDER);
         var now = ManilaTime.now();
+        if (o.getStatus() != MerchantOrderStatus.PENDING_PAYMENT) o.setResumeStatus(o.getStatus());
         o.setStatus(MerchantOrderStatus.SEARCHING_RIDER);
         o.setRider(null);
         o.setRiderAcceptedAt(null);

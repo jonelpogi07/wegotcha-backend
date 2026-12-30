@@ -424,7 +424,7 @@ class StayLifecycleServiceTest {
     @Test
     void expiresStalePendingAndNotifiesGuest() {
         booking.setStatus(StayStatus.PENDING);
-        when(bookingRepo.findExpiredPendingIds(any(), any())).thenReturn(List.of(12L));
+        when(bookingRepo.findExpiredPendingIds(any(), any(), any())).thenReturn(List.of(12L));
 
         assertEquals(1, service.expirePendingDue());
 
@@ -450,7 +450,7 @@ class StayLifecycleServiceTest {
     void oneFailingExpiryDoesNotStopTheBatch() {
         StayAutoCompleteStep mockStep = mock(StayAutoCompleteStep.class);
         StayLifecycleService scheduler = new StayLifecycleService(bookingRepo, chat, mockStep, reports, com.wegotcha.backend.support.TestStaff.none());
-        when(bookingRepo.findExpiredPendingIds(any(), any())).thenReturn(List.of(12L, 13L));
+        when(bookingRepo.findExpiredPendingIds(any(), any(), any())).thenReturn(List.of(12L, 13L));
         when(mockStep.expirePending(12L)).thenThrow(new IllegalStateException("chat down"));
         when(mockStep.expirePending(13L)).thenReturn(true);
 
@@ -657,6 +657,9 @@ class StayLifecycleServiceTest {
     void theGuestReportsAMissingHostOnceTheDateArrives() {
         assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L)); // two days early
         booking.setCheckIn(TODAY);
+        property.setCheckInTime(java.time.LocalTime.of(23, 59));
+        assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L)); // the host only has to be there from the check-in time
+        property.setCheckInTime(java.time.LocalTime.MIDNIGHT);
         assertStatus(HttpStatus.FORBIDDEN, () -> service.hostNoShow(owner, 12L));
         service.hostNoShow(guest, 12L);
         assertEquals(StayStatus.CANCELLED, booking.getStatus());
@@ -853,7 +856,25 @@ class StayLifecycleServiceTest {
     }
 
     @Test
+    void aGuestMarkedNoShowCanSayTheyWereThereOnce() {
+        assertStatus(HttpStatus.CONFLICT, () -> service.disputeNoShow(guest, 12L));
+        booking.setStatus(StayStatus.NO_SHOW);
+        assertStatus(HttpStatus.FORBIDDEN, () -> service.disputeNoShow(owner, 12L));
+        service.disputeNoShow(guest, 12L);
+        service.disputeNoShow(guest, 12L);
+        verify(reports, times(1)).save(argThat(r -> r.getTargetUser() == owner && r.getReporter() == guest));
+        assertEquals(StayStatus.NO_SHOW, booking.getStatus()); // the admin decides
+    }
+
+    @Test
+    void aRequestForTodayGetsTwoHoursButNotBeforeTenInTheMorning() {
+        assertEquals(java.time.LocalDateTime.of(2027, 1, 10, 13, 0), StayLifecycleService.sameDayCutoff(java.time.LocalDateTime.of(2027, 1, 10, 15, 0)));
+        assertEquals(java.time.LocalDateTime.of(2027, 1, 9, 9, 30), StayLifecycleService.sameDayCutoff(java.time.LocalDateTime.of(2027, 1, 10, 9, 30)));
+    }
+
+    @Test
     void aSilentHostCannotKeepTheMoney() {
+        property.setCheckInTime(java.time.LocalTime.MIDNIGHT);
         paid();
         assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L));
         booking.setCheckIn(TODAY);

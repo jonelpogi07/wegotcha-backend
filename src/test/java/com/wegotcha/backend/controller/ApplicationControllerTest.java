@@ -45,9 +45,9 @@ class ApplicationControllerTest {
             application = Application.builder().id(45L).job(job).applicant(gigster).status(status).build();
             when(applications.save(application)).thenReturn(application);
             when(jobs.save(job)).thenReturn(job);
-            when(settings.getOrCreate()).thenReturn(SystemSettings.builder().gigsterBookingFee(25).build());
+            when(settings.getOrCreate()).thenReturn(SystemSettings.builder().build());
             when(jobs.findByIdForUpdate(8L)).thenReturn(java.util.Optional.of(job));
-            gigster.setGigCoins(100);
+            gigster.setGigCoins(1000);
             gigster.setIdVerifiedAt(com.wegotcha.backend.common.ManilaTime.now());
             when(jobs.findStatusById(8L)).thenAnswer(i -> job.getStatus());
         }
@@ -224,7 +224,7 @@ class ApplicationControllerTest {
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
             () -> f.controller.respondInvitation(45L, Map.of("response", "accept")));
 
-        assertEquals("A 25 GigCoin system fee is charged when this gig is completed. You have 17, which is not enough to pay it.", e.getReason());
+        assertEquals("A 180 GigCoin system fee is charged when this gig is completed. You have 17, which is not enough to pay it.", e.getReason());
         assertEquals(ApplicationStatus.OFFERED, f.application.getStatus());
         assertEquals(JobStatus.OPEN, f.job.getStatus());
     }
@@ -245,16 +245,33 @@ class ApplicationControllerTest {
     @Test
     void aWorkerNeedsTheFeeForTheirOtherOpenGigsToo() {
         Fixture f = new Fixture(ApplicationStatus.OFFERED).quotedOffer();
-        when(f.jobs.countOpenGigsWithFee(gigster.getId(), 8L)).thenReturn(1L);
-        gigster.setGigCoins(49);
+        when(f.jobs.findOpenGigsWithFee(gigster.getId(), 8L)).thenReturn(java.util.List.of(
+            JobPost.builder().status(JobStatus.IN_PROGRESS).gigsterFee(60).build(),
+            JobPost.builder().status(JobStatus.IN_PROGRESS).build())); // hired under the old flat 25
+        gigster.setGigCoins(264);
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
             () -> f.controller.respondInvitation(45L, Map.of("response", "accept")));
 
-        assertEquals("A 25 GigCoin system fee is charged when each gig is completed. With your other open gigs you need 50, and you have 49.", e.getReason());
-        gigster.setGigCoins(50);
+        assertEquals("This gig's system fee is 180 GigCoins. With your other open gigs you need 265, and you have 264.", e.getReason());
+        gigster.setGigCoins(265);
         f.controller.respondInvitation(45L, Map.of("response", "accept"));
         assertEquals(JobStatus.IN_PROGRESS, f.job.getStatus());
+        assertEquals(180, f.job.getGigsterFee()); // 10% of the agreed 1,800, not of the posted 1,500
+    }
+
+    @Test
+    void aPausedWorkerCannotTakeAGig() {
+        Fixture f = new Fixture(ApplicationStatus.OFFERED).quotedOffer();
+        gigster.setPausedUntil(com.wegotcha.backend.common.ManilaTime.now().plusDays(2));
+        try {
+            ResponseStatusException e = assertThrows(ResponseStatusException.class,
+                () -> f.controller.respondInvitation(45L, Map.of("response", "accept")));
+            assertTrue(e.getReason().startsWith("Your account is paused until"));
+            assertEquals(JobStatus.OPEN, f.job.getStatus());
+        } finally {
+            gigster.setPausedUntil(null);
+        }
     }
 
     @Test

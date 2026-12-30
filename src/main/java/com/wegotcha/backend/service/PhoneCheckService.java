@@ -55,8 +55,9 @@ public class PhoneCheckService {
         return raw == null || raw.isBlank() ? null : raw.trim().replaceFirst("^\\+63", "0");
     }
 
-    /** Whoever does the work must be able to call, so ordering, posting and booking need a number. */
+    /** Checked before every order, post and booking: whoever does the work must be able to call, and a paused user cannot start one. */
     public static void requirePhone(User u) {
+        CurrentUser.requireNotPaused(u);
         if (normalize(u.getPhone()) == null) throw bad("Add your mobile number first. If you do not see where, update your app.");
     }
 

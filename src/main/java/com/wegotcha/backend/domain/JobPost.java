@@ -105,6 +105,10 @@ public class JobPost {
     private LocalDateTime screeningUnlockedAt;
     @Column(name = "screening_fee_paid")
     private Integer screeningFeePaid;
+    /** GigCoins the worker pays on completion, saved when they are hired so a later change by the admin does not touch it. */
+    private Integer gigsterFee;
+    /** The client said the work is not finished yet; the days before it closes by itself count from here. */
+    private LocalDateTime notFinishedAt;
 
     /** Set when the gig ends. Empty on gigs that ended before these were saved. */
     private LocalDateTime completedAt;

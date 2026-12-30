@@ -72,6 +72,7 @@ public final class StayMapper {
                 .hostGcashNumber(pays ? p.getOwner().getGcashNumber() : null)
                 .hostGcashQrUrl(pays ? p.getOwner().getGcashQrUrl() : null)
                 .cancelReason(b.getCancelReason())
+                .noShowDisputedAt(b.getNoShowDisputedAt())
                 .cancelledBy(cancelledBy(b))
                 .cancelledByOwner(b.getCancelledBy() != null && b.getCancelledBy().getId().equals(ownerId))
                 .threadId(ChatNotificationService.stayThreadId(b.getId()))

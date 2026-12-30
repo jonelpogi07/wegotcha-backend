@@ -125,7 +125,6 @@ Booking cancelled = Kinansela ang booking
 Cancelled after arrival = Kinansela pagkatapos dumating
 {0} cancelled "{1}" after the worker arrived. Reason: {2} = Kinansela ni {0} ang "{1}" pagkatapos dumating ang gagawa. Dahilan: {2}
 Is the work done? = Tapos na ba ang trabaho?
-If "{0}" is finished, open it and mark it as completed. Then you can rate it. = Kung tapos na ang "{0}", buksan ito at markahang tapos. Pagkatapos, puwede ka nang mag-rate.
 
 # Reminders
 Starts at {0} = Magsisimula ng {0}
@@ -304,7 +303,6 @@ Report reviewed = Nasuri na ang report
 We reviewed your report and took action. Thanks for letting us know. = Sinuri namin ang report mo at may ginawa na kaming aksyon. Salamat sa pagsabi.
 We reviewed your report and found no violation. = Sinuri namin ang report mo at wala kaming nakitang paglabag.
 You were reported = May nag-report sa iyo
-Report filed: {0}. The reported party has 24 hours to appeal. = May report: {0}. May 24 oras ang ini-report para mag-apela.
 Appeal submitted = May apelang ipinadala
 Appeal submitted by the client — Under Review. = Nag-apela ang client. Sinusuri na.
 Appeal submitted by the gigster — Under Review. = Nag-apela ang gigster. Sinusuri na.
@@ -312,8 +310,58 @@ Chat report reviewed = Nasuri na ang chat report
 We reviewed your chat report about '{0}' and found no violation. = Sinuri namin ang chat report mo tungkol sa '{0}' at wala kaming nakitang paglabag.
 We reviewed your chat report about '{0}' and took action. Thanks for letting us know. = Sinuri namin ang chat report mo tungkol sa '{0}' at may ginawa na kaming aksyon. Salamat sa pagsabi.
 Report decision = Desisyon sa report
-Admin decision on Report #{0} for '{1}': Report rejected. The appeal window is now closed and no GigCoin penalty/refund was applied. = Desisyon ng admin sa Report #{0} para sa '{1}': Hindi tinanggap ang report. Sarado na ang apela at walang ibinawas o ibinalik na GigCoins.
-Admin decision on Report #{0} for '{1}': Dispute resolved. GigCoin escrow/refund adjustments have been finalized. = Desisyon ng admin sa Report #{0} para sa '{1}': Naayos na ang dispute. Tapos na ang pagbabalik ng GigCoins.
 
 # Chat
 New message = Bagong mensahe
+
+
+# Rider waiting, returned and cancelled orders
+Your rider is here = Nandito na ang rider mo
+Order going back = Ibinabalik ang order
+Order coming back = Pabalik na ang order
+Order returned = Naibalik ang order
+Your rider is at your address with order #{0}. Please meet them within {1} minutes, or the order goes back to the store. = Nasa address mo na ang rider dala ang order #{0}. Salubungin sila sa loob ng {1} minuto, kung hindi ay ibabalik ang order sa tindahan.
+Your rider waited 15 minutes, so order #{0} is going back to the store. = 15 minutong naghintay ang rider mo, kaya ibinabalik ang order #{0} sa tindahan.
+The client was not there. The rider is bringing order #{0} back. Check the items, then tap Items are back. = Wala roon ang client. Ibinabalik ng rider ang order #{0}. Tingnan ang mga item, tapos i-tap ang Naibalik na ang items.
+Order #{0} is back at the store because the client was not there. = Nasa tindahan na ulit ang order #{0} dahil wala roon ang client.
++ Cash on delivery is off for you for 6 months. = Hindi ka muna puwedeng mag-cash on delivery nang 6 na buwan.
++ Give the rider back the {0} they paid you. = Ibalik sa rider ang {0} na ibinayad nila sa iyo.
++ The store gives you back the {0} you paid. = Ibabalik ng tindahan ang {0} na ibinayad mo.
++ Your payment is not returned. = Hindi na maibabalik ang bayad mo.
++ You keep the client's payment. = Sa iyo na ang bayad ng client.
++ You keep the {0} delivery fee. = Sa iyo na ang {0} delivery fee.
+The store cancelled order #{0}: {1} = Kinansela ng tindahan ang order #{0}: {1}
+Admin cancelled order #{0}: {1} = Kinansela ng admin ang order #{0}: {1}
+No new rider took order #{0}, so it was cancelled. = Walang bagong rider na kumuha ng order #{0}, kaya kinansela ito.
++ Return {0} to the client. = Ibalik ang {0} sa client.
++ The rider must give back the {0} delivery fee. = Dapat ibalik ng rider ang {0} delivery fee.
++ Give the {0} delivery fee back to the store. = Ibalik ang {0} delivery fee sa tindahan.
++ Admin will contact you about any payment. = Kokontakin ka ng admin tungkol sa bayad.
+A new rider took your order. You don't need to pay again. = May bagong rider na kumuha ng order mo. Hindi mo na kailangang magbayad ulit.
+A new rider took order #{0}. = May bagong rider na kumuha ng order #{0}.
+Order #{0} was cancelled because it was not paid in time twice. = Kinansela ang order #{0} dahil dalawang beses itong hindi nabayaran sa oras.
+
+# Finished gigs, changed gigs and confirmed no-shows
+If "{0}" is finished, open it and mark it as completed. If not, tap Not finished yet. It closes by itself after 3 days. = Kung tapos na ang "{0}", buksan ito at markahang tapos. Kung hindi pa, i-tap ang Hindi pa tapos. Kusa itong magsasara pagkatapos ng 3 araw.
+"{0}" was closed as completed because nobody closed it for 3 days. Open it to leave a rating. = Isinara bilang tapos ang "{0}" dahil walang nagsara nito nang 3 araw. Buksan ito para mag-rate.
+Work not finished = Hindi pa tapos ang trabaho
+{0} says "{1}" is not finished yet. = Sabi ni {0}, hindi pa tapos ang "{1}".
+Gig changed = May nagbago sa gig
+Booking changed = May nagbago sa booking
+"{0}" changed. = May nagbago sa "{0}".
++ New price: {0} an hour. = Bagong presyo: {0} kada oras.
++ New price: {0}. = Bagong presyo: {0}.
++ New time: today. = Bagong oras: ngayong araw.
++ New time: any day. = Bagong oras: kahit anong araw.
++ New time: {0}. = Bagong oras: {0}.
+Warning: missed gig = Babala: hindi nasipot na gig
+A no-show report about you was confirmed. One more in 6 months pauses your account for 7 days. = Nakumpirma ang report na hindi ka sumipot. Kapag naulit sa loob ng 6 na buwan, ihihinto ang account mo nang 7 araw.
+Account paused for 7 days = Naka-pause ang account nang 7 araw
+This is confirmed no-show number {0} in 6 months. You can finish what you already have, but not start anything new. = Pang-{0} na itong kumpirmadong hindi pagsipot sa loob ng 6 na buwan. Puwede mong tapusin ang mga nasimulan mo, pero hindi ka makakapagsimula ng bago.
++ Admin will decide if you can stay on wegotcha. = Ang admin ang magpapasya kung puwede ka pang manatili sa wegotcha.
+Decide on a ban = Magpasya kung iba-ban
+{0} has {1} confirmed no-shows in 6 months. = May {1} kumpirmadong hindi pagsipot si {0} sa loob ng 6 na buwan.
+The guest says they were there. Admin was told and will contact you both. = Sabi ng guest, dumating sila. Sinabihan ang admin at kokontakin kayong dalawa.
+Report filed: {0}. The reported party has 24 hours to answer. Then an admin decides. = May report: {0}. May 24 oras ang ini-report para sumagot. Pagkatapos, ang admin ang magpapasya.
+Admin decision on Report #{0} for '{1}': The report was not accepted. Nothing changes for the reported person. = Desisyon ng admin sa Report #{0} para sa '{1}': Hindi tinanggap ang report. Walang magbabago para sa ini-report.
+Admin decision on Report #{0} for '{1}': The report was confirmed. It counts against the reported person for 6 months. = Desisyon ng admin sa Report #{0} para sa '{1}': Nakumpirma ang report. Bibilangin ito laban sa ini-report nang 6 na buwan.

@@ -79,7 +79,8 @@ public class OrderRouteService {
         if (!live || m.getLat() == null || m.getLng() == null || o.getDropoffLat() == null || o.getDropoffLng() == null) {
             return OrderRouteDTO.none();
         }
-        double dLat = o.getDropoffLat(), dLng = o.getDropoffLng();
+        boolean back = o.getReturnStartedAt() != null; // nobody was there, so the last leg goes to the store
+        double dLat = back ? m.getLat() : o.getDropoffLat(), dLng = back ? m.getLng() : o.getDropoffLng();
         boolean located = rider.getLastLat() != null && rider.getLastLng() != null;
         boolean pickedUp = o.getStatus() == MerchantOrderStatus.PICKED_UP;
 
@@ -88,7 +89,7 @@ public class OrderRouteService {
         if (!located) {
             toDropoff = leg(id + ":store-drop", m.getLat(), m.getLng(), dLat, dLng, false);
         } else if (pickedUp) {
-            toDropoff = leg(id + ":rider-drop:" + rider.getId(), rider.getLastLat(), rider.getLastLng(), dLat, dLng, true);
+            toDropoff = leg(id + (back ? ":rider-back:" : ":rider-drop:") + rider.getId(), rider.getLastLat(), rider.getLastLng(), dLat, dLng, true);
         } else {
             toStore = leg(id + ":rider-store:" + rider.getId(), rider.getLastLat(), rider.getLastLng(), m.getLat(), m.getLng(), true);
             toDropoff = leg(id + ":store-drop", m.getLat(), m.getLng(), dLat, dLng, false);

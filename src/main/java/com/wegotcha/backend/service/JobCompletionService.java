@@ -151,8 +151,7 @@ public class JobCompletionService {
                 }
             }
         } else {
-            // Direct gigster booking: the hired gigster pays a flat fee, the booker pays nothing.
-            // Regular applicant gig: same flat fee, paid by the gigster whose application was accepted.
+            // Direct gigster booking or applicant gig: the hired gigster pays a percent of the agreed price, the client pays nothing.
             Long gigsterId = hiredGigsterId(job);
             // A poster who already paid the old screening fee for this gig isn't charged twice through the gigster.
             boolean posterPaidScreening = job.getScreeningFeePaid() != null && job.getScreeningFeePaid() > 0;
@@ -164,7 +163,7 @@ public class JobCompletionService {
     }
 
     private void chargeGigsterFee(JobPost job, Long gigsterId) {
-        int fee = settingsService.getOrCreate().getGigsterBookingFee();
+        int fee = ServiceFee.gigster(job, settingsService.getOrCreate());
         User gigster = fee > 0 ? userRepo.findByIdForUpdate(gigsterId).orElse(null) : null;
         if (gigster == null) return;
         int available = gigster.getGigCoins() == null ? 0 : gigster.getGigCoins();

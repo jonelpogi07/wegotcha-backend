@@ -81,6 +81,8 @@ public class User {
     private Boolean showActive = true;
     /** Written at most every 10 minutes; the exact time is in Presence while the server runs. */
     private LocalDateTime lastSeenAt;
+    /** Two confirmed no-shows: no new work, posts, bookings or orders until then. Running work goes on. */
+    private LocalDateTime pausedUntil;
     /** When an admin approved their ID; null means they cannot earn yet. */
     private LocalDateTime idVerifiedAt;
 

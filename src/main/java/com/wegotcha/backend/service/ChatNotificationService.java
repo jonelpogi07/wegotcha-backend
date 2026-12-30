@@ -92,7 +92,7 @@ public class ChatNotificationService {
         // The note is for the admin only: the reported person reads this thread too.
 
         String body = "Report filed: " + (report.getReason() == null ? "No-show reported" : report.getReason())
-            + ". The reported party has 24 hours to appeal.";
+            + ". The reported party has 24 hours to answer. Then an admin decides.";
         save(-report.getId(), body, MessageType.REPORT, data);
         notifications.notify(target, report.getReporter(), NotificationType.REPORT, "You were reported", body,
             reportLink(report), "report:" + report.getId());
@@ -144,10 +144,10 @@ public class ChatNotificationService {
         String body;
         if ("REJECTED".equals(status)) {
             body = "Admin decision on Report #" + report.getId() + " for '" + jobTitle
-                + "': Report rejected. The appeal window is now closed and no GigCoin penalty/refund was applied.";
+                + "': The report was not accepted. Nothing changes for the reported person.";
         } else {
             body = "Admin decision on Report #" + report.getId() + " for '" + jobTitle
-                + "': Dispute resolved. GigCoin escrow/refund adjustments have been finalized.";
+                + "': The report was confirmed. It counts against the reported person for 6 months.";
         }
         // Idempotent: notify dedupes on the eventKey per user, so repeated clicks never double-notify.
         notifications.notify(report.getReporter(), null, NotificationType.REPORT, "Report decision", body, reportLink(report), eventKey);
@@ -232,6 +232,37 @@ public class ChatNotificationService {
             "/jobs/" + jobId(job), "gig-completed:" + application.getId());
         if (to != poster) alertProviderStaff(application, actor, NotificationType.GIG, "Booking completed",
             fullName(actor) + " marked \"" + jobTitle(job) + "\" as completed.", "gig-completed:" + application.getId());
+    }
+
+    /** Three days after the arrival nobody closed it and the client did not object. */
+    @Transactional
+    public void postGigAutoCompletedNotice(Application application) {
+        JobPost job = application.getJob();
+        String body = "\"" + jobTitle(job) + "\" was closed as completed because nobody closed it for 3 days. Open it to leave a rating.";
+        String key = "gig-completed:" + application.getId();
+        notifications.notify(poster(job), null, NotificationType.GIG, "Gig completed", body, "/jobs/" + jobId(job), key);
+        notifications.notify(application.getApplicant(), null, NotificationType.GIG, "Gig completed", body, "/jobs/" + jobId(job), key);
+        alertProviderStaff(application, null, NotificationType.GIG, "Booking completed", body, key);
+    }
+
+    @Transactional
+    public void postNotFinishedNotice(Application application) {
+        JobPost job = application.getJob();
+        String body = fullName(poster(job)) + " says \"" + jobTitle(job) + "\" is not finished yet.";
+        String key = "gig-not-finished:" + application.getId() + ":" + job.getNotFinishedAt();
+        notifications.notify(application.getApplicant(), poster(job), NotificationType.GIG, "Work not finished", body, "/jobs/" + jobId(job), key);
+        alertProviderStaff(application, poster(job), NotificationType.GIG, "Work not finished", body, key);
+    }
+
+    /** The client changed the price or the time of a gig people already applied to. */
+    @Transactional
+    public void postGigChangedNotice(Application application, String what) {
+        if (application.getStatus() == ApplicationStatus.REJECTED || application.getStatus() == ApplicationStatus.CANCELLED) return;
+        JobPost job = application.getJob();
+        String body = "\"" + jobTitle(job) + "\" changed. " + what;
+        String key = "gig-changed:" + application.getId() + ":" + job.getUpdatedAt();
+        notifications.notify(application.getApplicant(), poster(job), NotificationType.GIG, "Gig changed", body, "/jobs/" + jobId(job), key);
+        alertProviderStaff(application, poster(job), NotificationType.GIG, "Booking changed", body, key);
     }
 
     /** The provider or gigster declined a direct booking, which closed it; refund is what went back to the client. */

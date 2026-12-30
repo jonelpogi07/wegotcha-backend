@@ -327,10 +327,15 @@ public class StayLifecycleService {
         completionStep.finish(booking);
     }
 
+    /** The host must be there from this moment on. */
+    static LocalDateTime checkInOpens(StayBooking b) {
+        LocalTime opens = b.getProperty().getCheckInTime();
+        return b.getCheckIn().atTime(opens == null ? USUAL_CHECK_IN : opens);
+    }
+
     /** Six hours after the check-in time, so a guest who is only late keeps the room and the downpayment. */
     static LocalDateTime noShowFrom(StayBooking b) {
-        LocalTime opens = b.getProperty().getCheckInTime();
-        return b.getCheckIn().atTime(opens == null ? USUAL_CHECK_IN : opens).plusHours(NO_SHOW_HOURS);
+        return checkInOpens(b).plusHours(NO_SHOW_HOURS);
     }
 
     @Transactional
@@ -351,6 +356,20 @@ public class StayLifecycleService {
         chatNotifications.postStayNotice(booking, "The property marked this stay as a no-show.", booking.getGuest());
     }
 
+    /** The host marked a no-show but the guest says they came. Only an admin can tell who is right, so nothing moves by itself. */
+    @Transactional
+    public void disputeNoShow(User guest, Long bookingId) {
+        StayBooking booking = locked(bookingId);
+        if (!booking.getGuest().getId().equals(guest.getId())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (booking.getStatus() != StayStatus.NO_SHOW) throw new ResponseStatusException(HttpStatus.CONFLICT, "This stay was not marked as a no-show");
+        if (booking.getNoShowDisputedAt() != null) return;
+        booking.setNoShowDisputedAt(ManilaTime.now());
+        bookingRepo.save(booking);
+        reportRepo.save(StayAutoCompleteStep.hostReport(booking, "Stay #" + booking.getId() + ": the host marked a no-show, but the guest says they were there."
+                + (booking.getDownpaymentAmount() > 0 ? " Downpayment: " + StayDownpayment.pesos(booking.getDownpaymentAmount()) + "." : "")));
+        chatNotifications.postStayNotice(booking, "The guest says they were there. Admin was told and will contact you both.", booking.getProperty().getOwner());
+    }
+
     /** The guest arrived and no host was there: the stay ends, the rooms free up and an admin gets the report. */
     @Transactional
     public void hostNoShow(User guest, Long bookingId) {
@@ -361,8 +380,9 @@ public class StayLifecycleService {
         if (booking.getStatus() != StayStatus.CONFIRMED && !unanswered) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You can only report a missing host before check-in");
         }
-        if (ManilaTime.today().isBefore(booking.getCheckIn())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "The check-in date has not arrived");
+        LocalDateTime opens = checkInOpens(booking);
+        if (ManilaTime.now().isBefore(opens)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "You can report this from the check-in time, " + NO_SHOW_TIME.format(opens) + ".");
         }
         cancelBooking(booking, guest, "The guest says the host was not there", false);
         Property property = booking.getProperty();
@@ -386,11 +406,11 @@ public class StayLifecycleService {
         return completed;
     }
 
-    /** Cancels pending requests nobody answered within 24 hours or before check-in. Returns how many it expired. */
+    /** Cancels pending requests nobody answered within 24 hours, or for today within 2 hours. Returns how many it expired. */
     @Scheduled(fixedRate = 3_600_000)
     public int expirePendingDue() {
         int expired = 0;
-        for (Long id : bookingRepo.findExpiredPendingIds(ManilaTime.now().minusHours(24), ManilaTime.today())) {
+        for (Long id : bookingRepo.findExpiredPendingIds(ManilaTime.now().minusHours(24), sameDayCutoff(ManilaTime.now()), ManilaTime.today())) {
             try {
                 if (completionStep.expirePending(id)) expired++;
             } catch (RuntimeException e) {
@@ -398,6 +418,11 @@ public class StayLifecycleService {
             }
         }
         return expired;
+    }
+
+    /** A host gets 2 hours to answer a request for today, and never has to answer before 10 in the morning. */
+    static LocalDateTime sameDayCutoff(LocalDateTime now) {
+        return now.minusHours(now.getHour() < 10 ? 24 : 2);
     }
 
     /** Frees dates whose downpayment never came, and closes stays where the host never answered a sent one. */

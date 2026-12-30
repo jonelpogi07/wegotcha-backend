@@ -26,7 +26,11 @@ public class SystemSettings {
     @Column(nullable = false, columnDefinition = "integer default 25")
     @Builder.Default
     private Integer standardScreeningUnlockCost = 25;
-    /** Flat GigCoins charged to the hired gigster once a direct gigster booking completes. */
+    /** Percent of the agreed price the hired worker pays in GigCoins when the gig is completed. */
+    @Column(columnDefinition = "integer default 10")
+    @Builder.Default
+    private Integer gigsterFeePercent = 10;
+    /** The old flat fee. Only for gigs whose worker was hired before the percent existed. */
     @Column(nullable = false, columnDefinition = "integer default 25")
     @Builder.Default
     private Integer gigsterBookingFee = 25;

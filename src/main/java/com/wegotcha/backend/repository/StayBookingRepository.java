@@ -29,10 +29,11 @@ public interface StayBookingRepository extends JpaRepository<StayBooking, Long> 
             "AND b.checkIn >= :today")
     List<StayBooking> findFutureConfirmedByPropertyId(@Param("propertyId") Long propertyId, @Param("today") LocalDate today);
 
-    /** PENDING requests older than {@code createdBefore}, or whose check-in is today or earlier. */
+    /** PENDING requests older than {@code createdBefore}, or for today and older than {@code sameDayBefore}, or for a day that passed. */
     @Query("SELECT b.id FROM StayBooking b WHERE b.status = com.wegotcha.backend.domain.StayStatus.PENDING " +
-            "AND (b.createdAt < :createdBefore OR b.checkIn <= :today)")
+            "AND (b.createdAt < :createdBefore OR b.checkIn < :today OR (b.checkIn = :today AND b.createdAt < :sameDayBefore))")
     List<Long> findExpiredPendingIds(@Param("createdBefore") java.time.LocalDateTime createdBefore,
+                                     @Param("sameDayBefore") java.time.LocalDateTime sameDayBefore,
                                      @Param("today") LocalDate today);
 
     /** Downpayments not sent by the deadline, or sent but still not answered by the host after check-in day. */

@@ -37,6 +37,18 @@ public class CurrentUser {
         }
     }
 
+    public static boolean paused(User user) {
+        return user.getPausedUntil() != null && user.getPausedUntil().isAfter(ManilaTime.now());
+    }
+
+    /** Only where something new starts: a paused user can still finish what they already have. */
+    public static void requireNotPaused(User user) {
+        if (!paused(user)) return;
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your account is paused until "
+            + user.getPausedUntil().format(java.time.format.DateTimeFormatter.ofPattern("MMM d, h:mm a", java.util.Locale.ENGLISH))
+            + " because of confirmed no-shows. You can still finish what you already have.");
+    }
+
     public User requireNonAdmin() {
         User user = get();
         if (user.getRole() == Role.ADMIN) {

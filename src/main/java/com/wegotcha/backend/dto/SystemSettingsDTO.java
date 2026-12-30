@@ -32,7 +32,9 @@ public class SystemSettingsDTO {
     int riderStaleHours;
     boolean ridersEnabled;
     boolean riderNearRequired;
+    /** Always 0: older apps showed the flat fee, which is now a percent. */
     int gigsterBookingFee;
+    int gigsterFeePercent;
     int inviteInviterCoins;
     int inviteFriendCoins;
     String gcashQrUrl;

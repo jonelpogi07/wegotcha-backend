@@ -123,6 +123,7 @@ public class MerchantOrderService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the client can cancel this order");
         }
         if (o.getPaymentSubmittedAt() != null) throw conflict("You've already paid. Report the order instead of cancelling");
+        if (o.getResumeStatus() != null) throw conflict("The store already started your order, so it can't be cancelled");
         move(o, CANCELLED);
         notifyMerchant(o, client, "Order cancelled", "The customer cancelled order #" + o.getId() + ".", "order-cancelled:" + o.getId());
         if (o.getRider() != null) {
@@ -200,6 +201,7 @@ public class MerchantOrderService {
         User user = currentUser.requireNonAdmin();
         PartnerRider rider = riders.requireActiveRider(user);
         CurrentUser.requireIdVerified(user);
+        CurrentUser.requireNotPaused(user);
         MerchantOrder o = orderRepo.findById(id).orElseThrow(this::notFound);
         if (o.getClient().getId().equals(user.getId()) || o.getMerchant().getOwner().getId().equals(user.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can't take your own order");
@@ -210,13 +212,20 @@ public class MerchantOrderService {
         if (orderRepo.countActiveForRider(rider.getId()) >= s.getRiderMaxActiveOrders()) {
             throw conflict("Finish your current order before taking another");
         }
+        boolean resumed = o.getResumeStatus() != null; // paid or cooking already, so nobody pays again
         boolean cod = o.getPaymentMethod() == RiderPaymentMethod.COD;
-        MerchantOrderStatus next = cod ? PREPARING : PENDING_PAYMENT;
+        MerchantOrderStatus next = resumed ? o.getResumeStatus() : cod ? PREPARING : PENDING_PAYMENT;
         OrderTransitions.require(OrderTransitions.MERCHANT, SEARCHING_RIDER, next);
         LocalDateTime now = ManilaTime.now();
-        int won = orderRepo.claim(id, rider, next, cod ? null : now.plusMinutes(s.getPaymentWindowMinutes()), now);
+        int won = orderRepo.claim(id, rider, next, cod || resumed ? null : now.plusMinutes(s.getPaymentWindowMinutes()), now);
         if (won == 0) throw conflict("Another rider took this");
         MerchantOrder claimed = orderRepo.findById(id).orElseThrow(this::notFound);
+        if (resumed) {
+            String key = "order-rider:" + id + ":" + now;
+            notifyClient(claimed, user, "Rider found", "A new rider took your order. You don't need to pay again.", key);
+            notifyMerchant(claimed, user, "Rider found", "A new rider took order #" + id + ".", key);
+            return toDto(claimed, user);
+        }
         notifyClient(claimed, user, "Rider found", cod
                 ? "A rider accepted your order. Pay in cash on delivery."
                 : "A rider accepted your order. Send your payment within " + s.getPaymentWindowMinutes() + " minutes.",
@@ -235,9 +244,15 @@ public class MerchantOrderService {
     public MerchantOrderDTO drop(Long id) {
         User user = currentUser.requireNonAdmin();
         MerchantOrder o = lockRiderOrder(id, user);
-        if (o.getStatus() != PENDING_PAYMENT || o.getPaymentSubmittedAt() != null) {
-            throw conflict("You can only drop an order before the client pays");
+        if (o.getStatus() == PENDING_PAYMENT && o.getPaymentSubmittedAt() != null) {
+            throw conflict("The store is checking the payment. You can hand the order back after that");
         }
+        if (o.getStatus() == PICKED_UP) throw conflict("You already have this order, so you can't hand it back");
+        if (o.getRiderFeePaidAt() != null) throw conflict("The store already gave you the delivery fee, so you can't hand the order back");
+        o.setRiderFeeReportedAt(null);
+        o.setRiderFeeUnpaidFlaggedAt(null);
+        clearFeeFlag(o);
+        if (RIDER_NOT_THERE.equals(o.getFlagReason())) clearDispute(o);
         RiderOrderReleaserImpl.returnToSearch(o);
         notifyClient(o, user, "Finding a new rider", "Your rider dropped the order. We're finding another one.",
                 "order-dropped:" + id + ":" + o.getStatusChangedAt());
@@ -324,6 +339,9 @@ public class MerchantOrderService {
         move(o, DELIVERED);
         o.setRiderDeliveredAt(ManilaTime.now());
         o.setDeliveredAt(o.getRiderDeliveredAt());
+        o.setWaitStartedAt(null);
+        o.setWaitSeenAt(null);
+        o.setReturnStartedAt(null);
         clearDispute(o);
         chargeMerchantFee(o);
         String key = "order-delivered:" + o.getId();
@@ -348,6 +366,8 @@ public class MerchantOrderService {
         MerchantOrder o = lock(id);
         if (!o.getClient().getId().equals(caller.getId())) throw notFound();
         if (o.getStatus() != PICKED_UP) throw conflict("You can only report an order that is on the way");
+        if (o.getReturnStartedAt() != null) throw conflict("Your rider waited for you, so the order is going back to the store");
+        if (o.getWaitStartedAt() != null) throw conflict("Your rider is at your address now. Please meet them");
         if (!CLIENT_NOT_RECEIVED.equals(o.getFlagReason())) {
             o.setFlaggedAt(ManilaTime.now());
             o.setFlagReason(CLIENT_NOT_RECEIVED);
@@ -371,7 +391,7 @@ public class MerchantOrderService {
         if (!isRider && store == null) throw notFound();
         String reason;
         if (o.getStatus() == READY_FOR_PICKUP) reason = isRider ? STORE_NOT_THERE : RIDER_NOT_THERE;
-        else if (o.getStatus() == PICKED_UP && isRider) reason = CLIENT_NOT_THERE;
+        else if (o.getStatus() == PICKED_UP && isRider) reason = o.getReturnStartedAt() != null ? STORE_NOT_THERE : CLIENT_NOT_THERE;
         else throw conflict("You can't report this right now");
         if (!disputed(o)) { // the first report stands until it is settled
             o.setFlaggedAt(ManilaTime.now());
@@ -385,6 +405,159 @@ public class MerchantOrderService {
             if (store != null) logStaff(o, caller, "Reported the rider as not there for");
         }
         return toDto(orderRepo.save(o), store != null ? store : caller);
+    }
+
+    // ---- the client is not at the door ----
+
+    /** The rider is at the pin and nobody answers: the client is called and the clock starts. */
+    @Transactional
+    public MerchantOrderDTO startWait(Long id) {
+        User user = currentUser.requireNonAdmin();
+        MerchantOrder o = lockRiderOrder(id, user);
+        if (o.getStatus() != PICKED_UP || o.getReturnStartedAt() != null) throw conflict("You can't do this right now");
+        LocalDateTime now = ManilaTime.now();
+        requireAtPin(o, now);
+        if (o.getWaitStartedAt() == null || DoorWait.silent(o, now)) {
+            o.setWaitStartedAt(now);
+            notifyClient(o, user, "Your rider is here", "Your rider is at your address with order #" + id + ". Please meet them within "
+                    + DoorWait.WAIT.toMinutes() + " minutes, or the order goes back to the store.", "order-waiting:" + id + ":" + now);
+        }
+        o.setWaitSeenAt(now);
+        return toDto(orderRepo.save(o), user);
+    }
+
+    private static void requireAtPin(MerchantOrder o, LocalDateTime now) {
+        PartnerRider r = o.getRider();
+        if (r.getLastLat() == null || r.getLastLng() == null || r.getLocationUpdatedAt() == null
+                || r.getLocationUpdatedAt().isBefore(now.minusMinutes(2))) {
+            throw conflict("We can't see your location. Turn on GPS, keep wegotcha open and try again");
+        }
+        if (o.getDropoffLat() == null || o.getDropoffLng() == null) throw conflict("This order has no pin. Tell admin instead");
+        double meters = DoorWait.metersFromPin(o, r.getLastLat(), r.getLastLng());
+        if (meters > DoorWait.AT_PIN_METERS) {
+            throw conflict("You are " + (meters < 1000 ? Math.round(meters) + " m" : String.format(Locale.US, "%.1f km", meters / 1000))
+                    + " from the client's pin. Go to the pin first");
+        }
+    }
+
+    @Transactional
+    public MerchantOrderDTO startReturn(Long id) {
+        User user = currentUser.requireNonAdmin();
+        MerchantOrder o = lockRiderOrder(id, user);
+        if (o.getStatus() != PICKED_UP) throw conflict("You can't do this right now");
+        if (o.getReturnStartedAt() != null) return toDto(o, user);
+        LocalDateTime now = ManilaTime.now();
+        if (o.getWaitStartedAt() == null) throw conflict("Wait at the client's pin first");
+        if (DoorWait.silent(o, now)) throw conflict("We lost your location, so the 15 minutes start again. Keep wegotcha open at the pin");
+        if (now.isBefore(DoorWait.endsAt(o))) throw conflict("Wait the full 15 minutes at the client's pin first");
+        o.setReturnStartedAt(now);
+        String key = "order-returning:" + id;
+        notifyClient(o, user, "Order going back", "Your rider waited 15 minutes, so order #" + id + " is going back to the store.", key);
+        notifyMerchant(o, user, "Order coming back", "The client was not there. The rider is bringing order #" + id
+                + " back. Check the items, then tap Items are back.", key);
+        return toDto(orderRepo.save(o), user);
+    }
+
+    /** The store has the items again. The app holds no cash: it can only say who keeps what. */
+    @Transactional
+    public MerchantOrderDTO returned(Long id) {
+        MerchantOrder o = lockOwned(id, false, "Took back");
+        if (o.getStatus() != PICKED_UP || o.getReturnStartedAt() == null) throw conflict("This order is not coming back");
+        User store = owner(o);
+        // Not in OrderTransitions: only this step may end an order that was picked up.
+        close(o, "The client was not there, so the order went back to the store.");
+        o.setReturnedAt(o.getStatusChangedAt());
+        String key = "order-returned:" + id;
+        String body = "Order #" + id + " is back at the store because the client was not there. ";
+        if (o.getPaymentMethod() == RiderPaymentMethod.COD) {
+            String cash = peso(paidToStore(o));
+            notifyClient(o, store, "Order returned", body + "Cash on delivery is off for you for 6 months.", key);
+            notifyMerchant(o, store, "Order returned", body + "Give the rider back the " + cash + " they paid you.", key);
+            notifyRider(o, store, "Order returned", body + "The store gives you back the " + cash + " you paid.", key);
+        } else {
+            String fee = peso(o.getDeliveryFee() == null ? 0 : o.getDeliveryFee());
+            notifyClient(o, store, "Order returned", body + "Your payment is not returned.", key);
+            notifyMerchant(o, store, "Order returned", body + "You keep the client's payment.", key);
+            notifyRider(o, store, "Order returned", body + "You keep the " + fee + " delivery fee.", key);
+        }
+        return toDto(orderRepo.save(o), store);
+    }
+
+    // ---- an open order that cannot go on ----
+
+    /** The store stops an order it accepted. Not after pickup: the food is gone by then. */
+    @Transactional
+    public MerchantOrderDTO cancelByStore(Long id, String reason) {
+        MerchantOrder o = lockOwned(id, false, "Cancelled");
+        if (o.getStatus() == PENDING_MERCHANT) throw conflict("Reject the order instead");
+        if (!CAN_STOP.contains(o.getStatus())) throw conflict("You can't cancel this order anymore");
+        cancelOpen(o, owner(o), "The store cancelled order #" + id + ": " + sentence(reason), reason.trim());
+        return toDto(orderRepo.save(o), owner(o));
+    }
+
+    @Transactional
+    public MerchantOrderDTO cancelByAdmin(Long id, String reason) {
+        User admin = requireAdmin();
+        MerchantOrder o = lock(id);
+        if (!CAN_STOP.contains(o.getStatus()) && o.getStatus() != PENDING_MERCHANT && o.getStatus() != PICKED_UP) {
+            throw conflict("This order is already closed");
+        }
+        cancelOpen(o, admin, "Admin cancelled order #" + id + ": " + sentence(reason), reason.trim());
+        return toDto(orderRepo.save(o), admin);
+    }
+
+    /** The rider handed the order back and no other rider came. */
+    void cancelNoRider(MerchantOrder o) {
+        cancelOpen(o, null, "No new rider took order #" + o.getId() + ", so it was cancelled.", "No rider was found.");
+        orderRepo.save(o);
+    }
+
+    private static final Set<MerchantOrderStatus> CAN_STOP = EnumSet.of(SEARCHING_RIDER, PENDING_PAYMENT, PREPARING, READY_FOR_PICKUP);
+
+    private void cancelOpen(MerchantOrder o, User actor, String what, String reason) {
+        boolean out = o.getStatus() == PICKED_UP;
+        boolean paid = o.getPaymentMethod() != RiderPaymentMethod.COD && o.getPaymentSubmittedAt() != null;
+        close(o, reason);
+        String key = "order-cancelled:" + o.getId();
+        if (paid) { // stays in the admin list until someone checks that the client got the money back
+            o.setFlaggedAt(o.getStatusChangedAt());
+            o.setFlagReason(PAID_CANCELLED);
+        }
+        if (out) {
+            // Who has the food and who pays is the admin's call, so these alerts name no amount.
+            String body = what + " Admin will contact you about any payment.";
+            notifyClient(o, actor, "Order cancelled", body, key);
+            notifyMerchant(o, actor, "Order cancelled", body, key);
+            notifyRider(o, actor, "Order cancelled", body, key);
+            return;
+        }
+        double fee = o.getDeliveryFee() == null ? 0 : o.getDeliveryFee();
+        String refund = peso(paidToStore(o) + fee);
+        boolean riderHasFee = o.getRiderFeePaidAt() != null;
+        notifyClient(o, actor, "Order cancelled", what + (paid ? " The store will return your " + refund + "." : " You don't need to pay."), key);
+        // The owner must return money even when a staff member tapped the button, so nobody is left out as the actor.
+        notifyMerchant(o, null, "Order cancelled", what + (paid ? " Return " + refund + " to the client." : "")
+                + (riderHasFee ? " The rider must give back the " + peso(fee) + " delivery fee." : ""), key);
+        notifyRider(o, actor, "Order cancelled", what + (riderHasFee ? " Give the " + peso(fee) + " delivery fee back to the store." : ""), key);
+    }
+
+    private static void close(MerchantOrder o, String reason) {
+        o.setStatus(CANCELLED);
+        o.setStatusChangedAt(ManilaTime.now());
+        o.setDeclineReason(reason);
+        o.setFlaggedAt(null);
+        o.setPaymentDeadline(null);
+        o.setResumeStatus(null);
+    }
+
+    private static String sentence(String s) {
+        String t = s.trim();
+        return t.matches("(?s).*[.!?]") ? t : t + ".";
+    }
+
+    /** What the store got for the items: from the client's GCash, or from the rider at pickup. */
+    private static double paidToStore(MerchantOrder o) {
+        return (o.getItemSubtotal() == null ? 0 : o.getItemSubtotal()) + (o.getServiceFee() == null ? 0 : o.getServiceFee());
     }
 
     @Transactional
@@ -410,7 +583,7 @@ public class MerchantOrderService {
         }
         String body = "Admin closed order #" + id + " because it did not arrive. ";
         // The rider had the order last, so the rider takes the loss. The app holds no cash: it can only say who pays whom.
-        double toStore = (o.getItemSubtotal() == null ? 0 : o.getItemSubtotal()) + (o.getServiceFee() == null ? 0 : o.getServiceFee());
+        double toStore = paidToStore(o);
         double deliveryFee = o.getDeliveryFee() == null ? 0 : o.getDeliveryFee();
         if (o.getPaymentMethod() == RiderPaymentMethod.COD) {
             notifyClient(o, admin, "Order cancelled", body + "You don't need to pay.", key);
@@ -617,6 +790,8 @@ public class MerchantOrderService {
                 .riderLocation(riderLocation(o, viewer))
                 .storeChatThreadId(storeChat(o, viewer))
                 .chatThreadId(o.getRider() == null ? null : ChatNotificationService.deliveryThreadId(o.getId()))
+                .waitStartedAt(o.getWaitStartedAt()).waitEndsAt(DoorWait.endsAt(o))
+                .returnStartedAt(o.getReturnStartedAt()).returnedAt(o.getReturnedAt()).resumeStatus(o.getResumeStatus())
                 .createdAt(o.getCreatedAt()).updatedAt(o.getUpdatedAt())
                 .build();
     }
@@ -656,6 +831,7 @@ public class MerchantOrderService {
 
     // ---- helpers ----
 
+    static final String PAID_CANCELLED = "PAID_CANCELLED";
     static final String CLIENT_NOT_RECEIVED = "CLIENT_NOT_RECEIVED";
     static final String CLIENT_NOT_THERE = "CLIENT_NOT_THERE";
     static final String STORE_NOT_THERE = "STORE_NOT_THERE";

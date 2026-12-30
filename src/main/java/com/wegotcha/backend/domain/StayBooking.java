@@ -89,6 +89,8 @@ public class StayBooking {
     private User cancelledBy;
     private LocalDateTime cancelledAt;
     private LocalDateTime completedAt;
+    /** The guest answered a no-show with "I was there"; once per stay. */
+    private LocalDateTime noShowDisputedAt;
     @Builder.Default
     private LocalDateTime createdAt = ManilaTime.now();
     @Builder.Default

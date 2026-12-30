@@ -1433,7 +1433,7 @@ class JobControllerTest {
 
     private static SystemSettingsService feeSettings() {
         SystemSettingsService s = mock(SystemSettingsService.class);
-        when(s.getOrCreate()).thenReturn(com.wegotcha.backend.domain.SystemSettings.builder().build()); // gigsterBookingFee 25
+        when(s.getOrCreate()).thenReturn(com.wegotcha.backend.domain.SystemSettings.builder().build()); // 10 percent
         return s;
     }
 
@@ -1453,7 +1453,8 @@ class JobControllerTest {
         when(currentUser.requireNonAdmin()).thenReturn(poster);
         when(currentUser.getOrNull()).thenReturn(poster);
         when(userRepository.findByIdForUpdate(30L)).thenReturn(Optional.of(gigster));
-        when(jobRepository.countOpenGigsWithFee(30L, 0L)).thenReturn(open);
+        when(jobRepository.findOpenGigsWithFee(30L, 0L)).thenReturn(java.util.Collections.nCopies((int) open,
+            JobPost.builder().status(JobStatus.IN_PROGRESS).gigsterFee(30).build()));
         when(services.findByOwnerIdOrderBySortOrderAscIdAsc(30L)).thenReturn(java.util.List.of(
             GigsterService.builder().id(5L).owner(gigster).name("Linis").skill(JobCategory.CLEANING).rate(300.0).build()));
         JobController controller = new JobController(
@@ -1499,14 +1500,14 @@ class JobControllerTest {
 
     @Test
     void gigsterBookingRefusedBelowFeeAndNotified() {
-        assertEquals(409, bookGigster(24, 0));
+        assertEquals(409, bookGigster(29, 0));
         verify(lowBalance).refused(any(User.class), eq("bookings"), eq("A customer tried to book you"));
     }
 
     @Test
     void gigsterBookingCountsTheirOtherOpenWork() {
-        assertEquals(409, bookGigster(49, 1)); // 25 x 2 = 50
-        assertEquals(200, bookGigster(50, 1));
+        assertEquals(409, bookGigster(59, 1)); // 10% of 300 + 30 for the other gig
+        assertEquals(200, bookGigster(60, 1));
         verify(lowBalance, times(1)).refused(any(User.class), eq("bookings"), any());
     }
 

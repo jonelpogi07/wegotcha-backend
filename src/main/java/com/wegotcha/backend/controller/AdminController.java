@@ -57,7 +57,7 @@ public class AdminController {
     private final ServicePackageRepository servicePackageRepo;
     private final com.wegotcha.backend.service.SystemSettingsService systemSettingsService;
     private final com.wegotcha.backend.service.GigCoinLedgerService gigCoinLedgerService;
-    private final com.wegotcha.backend.service.GigCoinRefundService gigCoinRefundService;
+    private final com.wegotcha.backend.service.StrikeService strikes;
     private final com.wegotcha.backend.service.AdminAuditService adminAuditService;
     private final com.wegotcha.backend.common.CurrentUser currentUser;
     private final GigsterServiceRepository gigsterServiceRepository;
@@ -110,7 +110,7 @@ public class AdminController {
             if (request.getRiderStaleHours() != null) settings.setRiderStaleHours(request.getRiderStaleHours());
             if (request.getRidersEnabled() != null) settings.setRidersEnabled(request.getRidersEnabled());
             if (request.getRiderNearRequired() != null) settings.setRiderNearRequired(request.getRiderNearRequired());
-            if (request.getGigsterBookingFee() != null) settings.setGigsterBookingFee(request.getGigsterBookingFee());
+            if (request.getGigsterFeePercent() != null) settings.setGigsterFeePercent(request.getGigsterFeePercent());
             if (request.getInviteInviterCoins() != null) settings.setInviteInviterCoins(request.getInviteInviterCoins());
             if (request.getInviteFriendCoins() != null) settings.setInviteFriendCoins(request.getInviteFriendCoins());
             if (request.getGcashQrUrl() != null) settings.setGcashQrUrl(request.getGcashQrUrl());
@@ -356,7 +356,7 @@ public class AdminController {
             .riderStaleHours(settings.getRiderStaleHours())
             .ridersEnabled(Boolean.TRUE.equals(settings.getRidersEnabled()))
             .riderNearRequired(Boolean.TRUE.equals(settings.getRiderNearRequired()))
-            .gigsterBookingFee(settings.getGigsterBookingFee())
+            .gigsterFeePercent(com.wegotcha.backend.service.ServiceFee.percent(settings.getGigsterFeePercent()))
             .inviteInviterCoins(settings.getInviteInviterCoins())
             .inviteFriendCoins(settings.getInviteFriendCoins())
             .gcashQrUrl(settings.getGcashQrUrl())
@@ -613,12 +613,14 @@ public class AdminController {
     @PreAuthorize("hasRole('ADMIN')")
     @Transactional
     public AdminGigDTO cancelGig(@PathVariable Long id) {
-        JobPost j = jobRepo.findById(id).orElseThrow();
-        boolean live = j.getStatus() == JobStatus.OPEN || j.getStatus() == JobStatus.IN_PROGRESS;
+        JobPost j = jobRepo.findByIdForUpdate(id).orElseThrow();
+        if (j.getStatus() != JobStatus.OPEN && j.getStatus() != JobStatus.IN_PROGRESS) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This gig is already " + (j.getStatus() == JobStatus.COMPLETED ? "completed" : "cancelled"));
+        }
         j.setStatus(JobStatus.CANCELLED);
         j.setUpdatedAt(ManilaTime.now());
         jobRepo.save(j);
-        if (live) applicationRepo.findByJobId(id).forEach(a -> chatNotificationService.postGigCancelledNotice(a, ""));
+        applicationRepo.findByJobId(id).forEach(a -> chatNotificationService.postGigCancelledNotice(a, ""));
         return toAdminGigDetailDto(j);
     }
 
@@ -921,7 +923,7 @@ public class AdminController {
         String action = req.getAction() != null ? req.getAction().trim().toUpperCase() : "";
 
         // Idempotency: a report that already reached a terminal state is returned as-is so
-        // duplicate clicks cannot double-refund GigCoins or post duplicate outcome messages.
+        // duplicate clicks cannot count twice or post duplicate outcome messages.
         ReportStatus current = r.getStatus();
         boolean alreadyFinal = current == ReportStatus.REFUNDED
             || current == ReportStatus.RESOLVED
@@ -949,14 +951,13 @@ public class AdminController {
             } else if (r.getType() == ReportType.CHAT_REPORT && "REJECT".equals(action)) {
                 r.setStatus(ReportStatus.REJECTED);
             } else if (r.getType() == ReportType.CHAT_REPORT) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chat reports cannot be refunded");
-            } else if ("REFUND".equals(action)) {
-                // Locked, ledgered and idempotent: the same path the hourly evaluator uses.
-                gigCoinRefundService.refund(r);
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "action must be RESOLVE or REJECT");
+            } else if ("CONFIRM".equals(action)) {
+                strikes.confirm(r);
             } else if ("REJECT".equals(action)) {
                 r.setStatus(ReportStatus.REJECTED);
             } else {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "action must be REFUND, REJECT, or RESOLVE");
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "action must be CONFIRM or REJECT");
             }
 
             if (req.getNote() != null && !req.getNote().isBlank()) {
@@ -969,7 +970,7 @@ public class AdminController {
             }
             appealRepo.findByReportId(r.getId()).ifPresent(appeal -> {
                 // The reported party files the appeal: rejecting the report upholds the appeal,
-                // while resolving/refunding the report denies it.
+                // while confirming the report denies it.
                 appeal.setStatus("REJECT".equals(action) ? AppealStatus.APPROVED : AppealStatus.REJECTED);
                 appeal.setReviewedAt(ManilaTime.now());
                 appealRepo.save(appeal);

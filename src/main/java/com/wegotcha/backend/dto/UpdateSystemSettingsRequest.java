@@ -50,8 +50,8 @@ public class UpdateSystemSettingsRequest {
     private Integer riderStaleHours;
     private Boolean ridersEnabled;
     private Boolean riderNearRequired;
-    @Min(0) @Max(1000)
-    private Integer gigsterBookingFee;
+    @Min(0) @Max(50)
+    private Integer gigsterFeePercent;
     @Min(0) @Max(1000)
     private Integer inviteInviterCoins;
     @Min(0) @Max(1000)

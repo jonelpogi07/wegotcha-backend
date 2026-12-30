@@ -168,6 +168,34 @@ class RiderOrderTimeoutServiceTest {
     }
 
     @Test
+    void theSecondMissedPaymentCancelsTheOrder() {
+        MerchantOrder m = MerchantOrder.builder().id(50L).merchant(merchant).client(client).rider(rider).missedPayments(1)
+            .status(MerchantOrderStatus.PENDING_PAYMENT).paymentDeadline(ManilaTime.now().minusSeconds(1)).build();
+        when(merchantRepo.findUnpaidPastDeadlineForUpdate(any())).thenReturn(List.of(m));
+        assertEquals(1, service.releaseUnpaid());
+        assertEquals(MerchantOrderStatus.CANCELLED, m.getStatus());
+        assertNull(m.getFlagReason());
+        verifyNoInteractions(dispatch);
+        verify(notifications, times(3)).notify(any(), any(), eq(NotificationType.ORDER), eq("Order cancelled"), any(), any(), any());
+
+        m.setStatus(MerchantOrderStatus.PENDING_PAYMENT);
+        m.setNotReceivedCount(1); // the client did send something the store did not find
+        service.releaseUnpaid();
+        assertEquals("PAYMENT_DISPUTE", m.getFlagReason());
+        assertNotNull(m.getFlaggedAt());
+    }
+
+    @Test
+    void aPaidOrderNoNewRiderTookIsNotSilentlyExpired() {
+        MerchantOrder m = MerchantOrder.builder().id(50L).merchant(merchant).client(client)
+            .status(MerchantOrderStatus.SEARCHING_RIDER).resumeStatus(MerchantOrderStatus.PREPARING).build();
+        when(merchantRepo.findNoRiderForUpdate(any())).thenReturn(List.of(m));
+        assertEquals(1, service.expireNoRider());
+        verify(merchantOrders).cancelNoRider(m);
+        assertNotEquals(MerchantOrderStatus.EXPIRED, m.getStatus());
+    }
+
+    @Test
     void widenRingPushesOnceAndMarksTheOrder() {
         MerchantOrder m = MerchantOrder.builder().id(50L).merchant(merchant).client(client)
             .status(MerchantOrderStatus.SEARCHING_RIDER).searchStartedAt(ManilaTime.now().minusMinutes(3)).build();

@@ -79,6 +79,14 @@ public class MerchantOrderDTO {
     private LocalDateTime riderFeePaidAt;
     /** The rider says the store did not hand the fee over. */
     private LocalDateTime riderFeeReportedAt;
+    /** The rider is at the client's pin: the client has until waitEndsAt. */
+    private LocalDateTime waitStartedAt;
+    private LocalDateTime waitEndsAt;
+    /** Nobody came: the order is on its way back to the store. */
+    private LocalDateTime returnStartedAt;
+    private LocalDateTime returnedAt;
+    /** Set while a new rider is searched for an order the store already started. */
+    private MerchantOrderStatus resumeStatus;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 

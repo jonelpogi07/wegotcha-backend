@@ -323,6 +323,7 @@ public class JobController {
         // Lock the gigster row so two fast taps cannot both pass the duplicate check below.
         User gigster = userRepo.findByIdForUpdate(req.getGigsterId()).orElseThrow();
         requireNotBlocked(poster.getId(), gigster.getId());
+        if (CurrentUser.paused(gigster)) throw new ResponseStatusException(HttpStatus.CONFLICT, "This gigster can't take bookings right now");
         if (gigster.getIdVerifiedAt() == null) {
             lowBalance.idNeeded(gigster, "A customer tried to book you");
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This gigster can't take bookings right now");
@@ -362,7 +363,9 @@ public class JobController {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "You already have an open booking for this service with " + gigsterName);
         }
-        long gigsterRequired = (long) systemSettingsService.getOrCreate().getGigsterBookingFee() * (1 + jobRepo.countOpenGigsWithFee(gigster.getId(), 0L));
+        com.wegotcha.backend.domain.SystemSettings s = systemSettingsService.getOrCreate();
+        long gigsterRequired = ServiceFee.amount(serviceFee, s.getGigsterFeePercent())
+            + jobRepo.findOpenGigsWithFee(gigster.getId(), 0L).stream().mapToLong(open -> ServiceFee.gigster(open, s)).sum();
         if (gigsterRequired > (gigster.getGigCoins() == null ? 0 : gigster.getGigCoins())) {
             lowBalance.refused(gigster, "bookings", "A customer tried to book you");
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This gigster can't take bookings right now");
@@ -441,6 +444,16 @@ public class JobController {
         if (fixedPrice && !Objects.equals(req.getAmount(), j.getAmount())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This service has a fixed price");
         }
+        List<Application> applied = applicationRepo.findByJobId(id);
+        boolean priceChanged = !Objects.equals(req.getAmount(), j.getAmount())
+            || (!fixedPrice && req.getCompensationType() != j.getCompensationType());
+        boolean timeChanged = !Objects.equals(req.getScheduledAt(), j.getScheduledAt()) || req.getTiming() != j.getTiming();
+        if (priceChanged && j.getTargetGigsterId() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The price of a booking changes only when both of you agree. Send a new price instead");
+        }
+        if (priceChanged && applied.stream().anyMatch(a -> a.getStatus() == ApplicationStatus.OFFERED)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "You already offered this gig to someone, so the price can't change");
+        }
         // A booking's amount is the sum of package rates and may be under the minimum: only check a changed amount.
         if (!Objects.equals(req.getAmount(), j.getAmount())) requireValidAmount(req.getAmount());
         requireValidSchedule(req.getTiming(), req.getScheduledAt());
@@ -465,8 +478,18 @@ public class JobController {
         j.keepOpen();
         j.setUpdatedAt(ManilaTime.now());
         jobRepo.save(j);
+        if (priceChanged || timeChanged) {
+            String what = (priceChanged ? "New price: ₱" + String.format(java.util.Locale.US, "%,.0f", j.getAmount())
+                    + (j.getCompensationType() == CompensationType.HOURLY ? " an hour." : ".") : "")
+                + (priceChanged && timeChanged ? " " : "")
+                + (timeChanged ? "New time: " + (j.getScheduledAt() == null ? (j.getTiming() == JobTiming.URGENT ? "today" : "any day")
+                    : j.getScheduledAt().format(CHANGED_TIME)) + "." : "");
+            applied.forEach(a -> chatNotificationService.postGigChangedNotice(a, what));
+        }
         return toDto(j);
     }
+
+    private static final java.time.format.DateTimeFormatter CHANGED_TIME = java.time.format.DateTimeFormatter.ofPattern("MMM d, h:mm a", java.util.Locale.ENGLISH);
 
     /** Never null: installed apps before pin-only places split the city. */
     private static String trimmed(String s) {
@@ -516,6 +539,10 @@ public class JobController {
         if (!authorized && j.getTargetGigsterId() != null) {
             authorized = j.getTargetGigsterId().equals(viewer.getId());
         }
+        if (!authorized && j.getAcceptedApplicationId() != null) {
+            authorized = applicationRepo.findById(j.getAcceptedApplicationId())
+                .filter(a -> a.getApplicant().getId().equals(viewer.getId())).isPresent();
+        }
         User actor = viewer;
         if (!authorized) {
             User owner = staff.serviceOwner(viewer, j);
@@ -534,6 +561,24 @@ public class JobController {
             User by = actor;
             applicationRepo.findById(j.getAcceptedApplicationId())
                 .ifPresent(a -> chatNotificationService.postGigCompletedNotice(a, by));
+        }
+        return toDto(j);
+    }
+
+    /** The client stops the gig from closing by itself; the worker is told. */
+    @Transactional
+    @PostMapping("/{id}/not-finished")
+    public JobPostDTO notFinished(@PathVariable Long id) {
+        JobPost j = jobRepo.findByIdForUpdate(id).orElseThrow();
+        if (!j.getPoster().getId().equals(currentUser.requireNonAdmin().getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the poster can say this");
+        }
+        requireStatus(j, "This gig is already closed", JobStatus.IN_PROGRESS);
+        if (j.getArrivedAt() == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "The work has not started yet");
+        j.setNotFinishedAt(ManilaTime.now());
+        jobRepo.save(j);
+        if (j.getAcceptedApplicationId() != null) {
+            applicationRepo.findById(j.getAcceptedApplicationId()).ifPresent(chatNotificationService::postNotFinishedNotice);
         }
         return toDto(j);
     }
@@ -576,7 +621,7 @@ public class JobController {
         boolean directService = j.getSourceType() == GigSourceType.SERVICE && j.getTargetProviderId() != null;
         boolean noApplicants = directService || !applicationRepo.existsByJobId(id);
         if (noApplicants && j.getStatus() == JobStatus.OPEN) {
-            int refund = com.wegotcha.backend.service.GigCoinRefundService.postCost(j, systemSettingsService);
+            int refund = com.wegotcha.backend.service.ServiceFee.postCost(j, systemSettingsService);
             if (refund > 0) {
                 gigCoinLedgerService.creditUser(poster, refund, TransactionType.GIG_CANCEL_REFUND,
                     "Gig cancellation refund for gig #" + j.getId(), j, poster.getEmail());
@@ -615,6 +660,7 @@ public class JobController {
         return toApplicationDto(existing);
     }
         CurrentUser.requireIdVerified(u);
+        CurrentUser.requireNotPaused(u);
         Application a = Application.builder().job(j).applicant(u)
             .pitch(body != null ? body.getOrDefault("pitch","") : "")
             .build();
@@ -984,7 +1030,7 @@ public class JobController {
             .visibility(j.getVisibility() != null ? j.getVisibility() : GigVisibility.PUBLIC)
             .targetProviderId(j.getTargetProviderId())
             .targetGigsterId(j.getTargetGigsterId())
-            .declinedAt(j.getDeclinedAt()).arrivedAt(j.getArrivedAt())
+            .declinedAt(j.getDeclinedAt()).arrivedAt(j.getArrivedAt()).notFinishedAt(j.getNotFinishedAt())
             .orderItems(j.getOrderItems() != null ? j.getOrderItems() : List.of())
             .itemSubtotal(j.getItemSubtotal() != null ? j.getItemSubtotal() : 0.0)
             .serviceFee(j.getServiceFee() != null ? j.getServiceFee() : 0.0)

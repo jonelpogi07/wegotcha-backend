@@ -96,6 +96,19 @@ public class MerchantOrder {
     private LocalDateTime riderFeeUnpaidFlaggedAt;
     @Builder.Default
     private Integer notReceivedCount = 0;
+    /** Times a rider was found but the client did not pay in time; null means never. */
+    private Integer missedPayments;
+    /** The rider is at the client's pin and nobody answers. Cleared when the rider leaves the pin. */
+    private LocalDateTime waitStartedAt;
+    /** The last time the rider's phone showed them at the pin. */
+    private LocalDateTime waitSeenAt;
+    /** The rider waited long enough and is bringing the order back; still PICKED_UP until the store has it. */
+    private LocalDateTime returnStartedAt;
+    private LocalDateTime returnedAt;
+    /** A rider handed the order back after cooking started: where the next rider goes on. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 30)
+    private MerchantOrderStatus resumeStatus;
 
     @Builder.Default
     private LocalDateTime createdAt = ManilaTime.now();

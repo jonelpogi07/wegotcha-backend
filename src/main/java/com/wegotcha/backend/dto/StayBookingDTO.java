@@ -51,6 +51,7 @@ public class StayBookingDTO {
     private String hostGcashQrUrl;
     private String cancelReason;
     private Boolean cancelledByOwner;
+    private java.time.LocalDateTime noShowDisputedAt;
     /** GUEST, OWNER or ADMIN when status is CANCELLED, else null. */
     private String cancelledBy;
     private Long threadId;

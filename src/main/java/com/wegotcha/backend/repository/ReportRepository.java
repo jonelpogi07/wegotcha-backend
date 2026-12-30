@@ -57,7 +57,7 @@ public interface ReportRepository extends JpaRepository<Report, Long>, JpaSpecif
             "AND r.status IN :statuses")
     boolean existsOpenForUser(@Param("userId") Long userId, @Param("statuses") Collection<ReportStatus> statuses);
 
-    @Query("SELECT r FROM Report r WHERE r.status = :status AND r.appealDeadline IS NOT NULL AND r.appealDeadline < :now")
-    List<Report> findDueForRefund(@Param("status") ReportStatus status, @Param("now") java.time.LocalDateTime now);
+    long countByTargetUserIdAndTypeAndStatusAndReportedAtAfterAndIdNot(Long targetUserId, com.wegotcha.backend.domain.ReportType type,
+                                                                      ReportStatus status, java.time.LocalDateTime since, Long id);
 
 }

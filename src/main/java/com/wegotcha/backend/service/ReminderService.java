@@ -75,7 +75,7 @@ public class ReminderService {
 
     private void finished(JobPost j, LocalDate today) {
         notifications.notify(j.getPoster(), null, NotificationType.GIG, "Is the work done?",
-            "If \"" + j.getTitle() + "\" is finished, open it and mark it as completed. Then you can rate it.",
+            "If \"" + j.getTitle() + "\" is finished, open it and mark it as completed. If not, tap Not finished yet. It closes by itself after 3 days.",
             "/jobs/" + j.getId(), "remind-complete:" + j.getId() + ":" + today);
     }
 

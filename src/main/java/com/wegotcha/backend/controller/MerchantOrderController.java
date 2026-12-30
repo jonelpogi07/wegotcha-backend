@@ -96,6 +96,29 @@ public class MerchantOrderController {
     @PostMapping("/{id}/not-there")
     public MerchantOrderDTO notThere(@PathVariable Long id) { return orderService.reportNotThere(id); }
 
+    /** Rider: at the client's pin and nobody answers. */
+    @PostMapping("/{id}/wait")
+    public MerchantOrderDTO startWait(@PathVariable Long id) { return orderService.startWait(id); }
+
+    /** Rider: waited long enough, now bringing the order back. */
+    @PostMapping("/{id}/return")
+    public MerchantOrderDTO startReturn(@PathVariable Long id) { return orderService.startReturn(id); }
+
+    /** Store: the items are back. */
+    @PostMapping("/{id}/returned")
+    public MerchantOrderDTO returned(@PathVariable Long id) { return orderService.returned(id); }
+
+    @PostMapping("/{id}/store-cancel")
+    public MerchantOrderDTO storeCancel(@PathVariable Long id, @Valid @RequestBody DeclineMerchantOrderRequest request) {
+        return orderService.cancelByStore(id, request.getReason());
+    }
+
+    @PostMapping("/{id}/admin-cancel")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    public MerchantOrderDTO adminCancel(@PathVariable Long id, @Valid @RequestBody DeclineMerchantOrderRequest request) {
+        return orderService.cancelByAdmin(id, request.getReason());
+    }
+
     /** Admin only: ends an order someone reported. */
     @PostMapping("/{id}/close-undelivered")
     public MerchantOrderDTO closeUndelivered(@PathVariable Long id) { return orderService.closeUndelivered(id); }

@@ -158,6 +158,13 @@ public class StayController {
         return reloaded(id);
     }
 
+    /** The host marked a no-show, but the guest says they came. */
+    @PostMapping("/{id}/dispute-no-show")
+    public StayBookingDTO disputeNoShow(@PathVariable Long id) {
+        lifecycleService.disputeNoShow(currentUser.requireNonAdmin(), id);
+        return reloaded(id);
+    }
+
     @PostMapping("/{id}/complete")
     public StayBookingDTO complete(@PathVariable Long id) {
         lifecycleService.complete(currentUser.requireNonAdmin(), id);

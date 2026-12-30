@@ -89,7 +89,7 @@ class AdminControllerTest {
         JobPost job = JobPost.builder().id(9L).title("Fix the tap").status(status)
             .poster(User.builder().id(21L).firstName("Ana").lastName("Reyes").build()).build();
         Application hired = Application.builder().id(77L).job(job).status(ApplicationStatus.ACCEPTED).build();
-        when(jobs.findById(9L)).thenReturn(Optional.of(job));
+        when(jobs.findByIdForUpdate(9L)).thenReturn(Optional.of(job));
         when(applications.findByJobId(9L)).thenReturn(java.util.List.of(hired));
         controller(mock(MerchantRepository.class), mock(MerchantProductRepository.class),
             mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class)).cancelGig(9L);
@@ -103,8 +103,8 @@ class AdminControllerTest {
     }
 
     @Test
-    void adminCancellingAFinishedGigTellsNobody() {
-        cancelGigFrom(JobStatus.COMPLETED);
+    void adminCannotCancelAFinishedGig() {
+        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> cancelGigFrom(JobStatus.COMPLETED));
         verifyNoInteractions(chat);
     }
 
@@ -214,14 +214,14 @@ class AdminControllerTest {
     }
 
     @Test
-    void settingsPatchSavesGigsterBookingFee() {
+    void settingsPatchSavesTheGigsterFeePercent() {
         SystemSettingsService service = realSettingsService();
         AdminController controller = controller(mock(MerchantRepository.class), mock(MerchantProductRepository.class),
             mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class), service);
-        assertEquals(25, service.getOrCreate().getGigsterBookingFee());
+        assertEquals(10, service.getOrCreate().getGigsterFeePercent());
         var request = new com.wegotcha.backend.dto.UpdateSystemSettingsRequest();
-        request.setGigsterBookingFee(40);
-        assertEquals(40, controller.updateSettings(request).getGigsterBookingFee());
+        request.setGigsterFeePercent(15);
+        assertEquals(15, controller.updateSettings(request).getGigsterFeePercent());
     }
 
     @Test
@@ -300,7 +300,7 @@ class AdminControllerTest {
             packages,
             settings,
             mock(com.wegotcha.backend.service.GigCoinLedgerService.class),
-            mock(com.wegotcha.backend.service.GigCoinRefundService.class),
+            mock(com.wegotcha.backend.service.StrikeService.class),
             audit,
             currentUser,
             mock(GigsterServiceRepository.class),

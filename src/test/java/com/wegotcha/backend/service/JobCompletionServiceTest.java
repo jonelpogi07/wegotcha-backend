@@ -65,7 +65,7 @@ class JobCompletionServiceTest {
         NotificationService notifications = mock(NotificationService.class);
         JobCompletionService real = new JobCompletionService(jobs, users, merchants, providers,
             new GigCoinLedgerService(users, mock(GigCoinTransactionRepository.class), notifications), settings, mock(ApplicationRepository.class));
-        JobPost j = booking(10); // fee is 25, balance 10
+        JobPost j = booking(10); // fee is 80, balance 10
 
         real.complete(j, null);
 
@@ -96,7 +96,7 @@ class JobCompletionServiceTest {
         when(users.findByIdForUpdate(11L)).thenReturn(Optional.of(gigster));
         when(users.findByIdForUpdate(9L)).thenReturn(Optional.of(client));
         return JobPost.builder().id(72L).poster(client).status(JobStatus.IN_PROGRESS).arrivedAt(com.wegotcha.backend.common.ManilaTime.now())
-            .sourceType(GigSourceType.STANDARD).targetGigsterId(11L).amount(800.0).build();
+            .sourceType(GigSourceType.STANDARD).targetGigsterId(11L).amount(800.0).gigsterFee(80).build();
     }
 
     @Test
@@ -106,7 +106,7 @@ class JobCompletionServiceTest {
         svc.complete(j, null);
         svc.complete(j, null);
         verify(ledger, times(1)).debitUser(any(), anyInt(), any(), anyString(), any(), anyString());
-        verify(ledger).debitUser(eq(gigster), eq(25), eq(TransactionType.COMPLETION_DEDUCTION_GIGSTER_BOOKING), anyString(), eq(j), eq("system"));
+        verify(ledger).debitUser(eq(gigster), eq(80), eq(TransactionType.COMPLETION_DEDUCTION_GIGSTER_BOOKING), anyString(), eq(j), eq("system"));
     }
 
     @Test
@@ -117,7 +117,7 @@ class JobCompletionServiceTest {
         when(applications.findFirstByJobIdAndStatus(72L, ApplicationStatus.ACCEPTED))
             .thenReturn(Optional.of(Application.builder().applicant(gigster).build()));
         svc.complete(j, null);
-        verify(ledger).debitUser(eq(gigster), eq(25), any(), anyString(), eq(j), eq("system"));
+        verify(ledger).debitUser(eq(gigster), eq(80), any(), anyString(), eq(j), eq("system"));
         assertEquals(1, gigster.getCompletedGigs());
         assertEquals(1, client.getCompletedGigs());
     }

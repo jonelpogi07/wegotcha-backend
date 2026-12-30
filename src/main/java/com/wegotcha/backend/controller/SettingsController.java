@@ -42,7 +42,7 @@ public class SettingsController {
             .riderStaleHours(s.getRiderStaleHours())
             .ridersEnabled(Boolean.TRUE.equals(s.getRidersEnabled()))
             .riderNearRequired(Boolean.TRUE.equals(s.getRiderNearRequired()))
-            .gigsterBookingFee(s.getGigsterBookingFee())
+            .gigsterFeePercent(com.wegotcha.backend.service.ServiceFee.percent(s.getGigsterFeePercent()))
             .inviteInviterCoins(s.getInviteInviterCoins())
             .inviteFriendCoins(s.getInviteFriendCoins())
             .gcashQrUrl(s.getGcashQrUrl())

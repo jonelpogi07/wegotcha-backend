@@ -22,6 +22,8 @@ public class RiderOrderTimeoutService {
     public static final String RIDER_FEE_UNPAID = "RIDER_FEE_UNPAID";
     /** Hours a READY_FOR_PICKUP online order may wait for the store to hand over the fee before admin hears of it. */
     static final int RIDER_FEE_GRACE_HOURS = 2;
+    /** Riders drove for nothing this many times; the client can order again. */
+    static final int MAX_MISSED_PAYMENTS = 2;
 
     private final MerchantOrderRepository merchantRepo;
     private final SystemSettingsService settings;
@@ -57,6 +59,11 @@ public class RiderOrderTimeoutService {
         var cutoff = ManilaTime.now().minusMinutes(settings.getOrCreate().getRiderSearchMinutes());
         int n = 0;
         for (MerchantOrder o : merchantRepo.findNoRiderForUpdate(cutoff)) {
+            if (o.getResumeStatus() != null) { // cooked and maybe paid: it cannot just expire
+                merchantOrders.cancelNoRider(o);
+                n++;
+                continue;
+            }
             OrderTransitions.require(OrderTransitions.MERCHANT, o.getStatus(), MerchantOrderStatus.EXPIRED);
             o.setStatus(MerchantOrderStatus.EXPIRED);
             o.setStatusChangedAt(ManilaTime.now());
@@ -81,12 +88,34 @@ public class RiderOrderTimeoutService {
         int n = 0;
         for (MerchantOrder o : merchantRepo.findUnpaidPastDeadlineForUpdate(now)) {
             PartnerRider rider = o.getRider();
+            o.setMissedPayments((o.getMissedPayments() == null ? 0 : o.getMissedPayments()) + 1);
+            if (o.getMissedPayments() >= MAX_MISSED_PAYMENTS) {
+                cancelUnpaid(o, now);
+                n++;
+                continue;
+            }
             RiderOrderReleaserImpl.returnToSearch(o);
             dispatch.dispatch(merchantRepo.save(o));
             released(o, rider, "order-released:merchant:" + o.getId() + ":" + o.getStatusChangedAt());
             n++;
         }
         return n;
+    }
+
+    private void cancelUnpaid(MerchantOrder o, java.time.LocalDateTime now) {
+        OrderTransitions.require(OrderTransitions.MERCHANT, o.getStatus(), MerchantOrderStatus.CANCELLED);
+        o.setStatus(MerchantOrderStatus.CANCELLED);
+        o.setStatusChangedAt(now);
+        if (o.getNotReceivedCount() != null && o.getNotReceivedCount() > 0) { // the client did send proof once, so an admin has to look
+            o.setFlaggedAt(now);
+            o.setFlagReason("PAYMENT_DISPUTE");
+        }
+        merchantRepo.save(o);
+        String key = "order-cancelled:" + o.getId();
+        String body = "Order #" + o.getId() + " was cancelled because it was not paid in time twice.";
+        notifications.notify(o.getClient(), null, NotificationType.ORDER, "Order cancelled", body, "/orders/" + o.getId(), key);
+        tellStore(o, "Order cancelled", body, key);
+        if (o.getRider() != null) notifications.notify(o.getRider().getUser(), null, NotificationType.ORDER, "Order cancelled", body, "/rider", key);
     }
 
     /** No rider after the exclusive head start: push the wider ring once. */

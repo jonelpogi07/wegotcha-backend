@@ -112,6 +112,7 @@ public class PartnerRiderService {
         p.setLocationUpdatedAt(now);
         p.setUpdatedAt(now);
         riders.save(p);
+        releaser.trackWait(p.getId(), lat, lng);
     }
 
     @Transactional

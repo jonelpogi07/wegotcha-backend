@@ -73,7 +73,7 @@ public interface MerchantOrderRepository extends JpaRepository<MerchantOrder, Lo
 
     /** Atomic accept: only one caller can flip a still-open order; 0 rows means someone else won. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("UPDATE MerchantOrder o SET o.rider = :rider, o.status = :next, o.riderAcceptedAt = :now, "
+    @Query("UPDATE MerchantOrder o SET o.rider = :rider, o.status = :next, o.resumeStatus = NULL, o.riderAcceptedAt = :now, "
             + "o.statusChangedAt = :now, o.paymentDeadline = :paymentDeadline "
             + "WHERE o.id = :id AND o.rider IS NULL "
             + "AND o.status = com.wegotcha.backend.domain.MerchantOrderStatus.SEARCHING_RIDER")
@@ -81,6 +81,21 @@ public interface MerchantOrderRepository extends JpaRepository<MerchantOrder, Lo
               @Param("paymentDeadline") LocalDateTime paymentDeadline, @Param("now") LocalDateTime now);
 
 
+
+    /** Orders this rider is waiting with at the client's pin. */
+    @Query("SELECT o FROM MerchantOrder o WHERE o.rider.id = :riderId AND o.waitStartedAt IS NOT NULL AND o.returnStartedAt IS NULL "
+            + "AND o.status = com.wegotcha.backend.domain.MerchantOrderStatus.PICKED_UP")
+    List<MerchantOrder> findWaiting(@Param("riderId") Long riderId);
+
+    /** Only the two times, so a delivery saved at the same moment is never overwritten. */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE MerchantOrder o SET o.waitStartedAt = :started, o.waitSeenAt = :seen WHERE o.id = :id AND o.returnStartedAt IS NULL "
+            + "AND o.waitStartedAt IS NOT NULL AND o.status = com.wegotcha.backend.domain.MerchantOrderStatus.PICKED_UP")
+    int updateWait(@Param("id") Long id, @Param("started") LocalDateTime started, @Param("seen") LocalDateTime seen);
+
+    @Query("SELECT MAX(o.returnedAt) FROM MerchantOrder o WHERE o.client.id = :clientId AND o.returnedAt > :since "
+            + "AND o.paymentMethod = com.wegotcha.backend.domain.RiderPaymentMethod.COD")
+    LocalDateTime lastCashReturn(@Param("clientId") Long clientId, @Param("since") LocalDateTime since);
 
     /** Row-locked so a merchant answering at the same moment keeps their answer. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

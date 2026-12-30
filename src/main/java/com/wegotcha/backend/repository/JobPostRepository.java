@@ -81,14 +81,19 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
      * Open work that will charge this worker the gig fee: direct bookings, and gigs they were hired for.
      * Same rule as JobCompletionService. exceptJobId leaves out the booking being accepted (0 for none).
      */
-    @Query("SELECT COUNT(j) FROM JobPost j WHERE j.gigCoinCompletionProcessed = false AND j.id <> :exceptJobId " +
+    @Query("SELECT j FROM JobPost j WHERE j.gigCoinCompletionProcessed = false AND j.id <> :exceptJobId " +
            "AND (j.screeningFeePaid IS NULL OR j.screeningFeePaid = 0) " +
            "AND (j.sourceType IS NULL OR j.sourceType NOT IN (com.wegotcha.backend.domain.GigSourceType.SERVICE, com.wegotcha.backend.domain.GigSourceType.MERCHANT)) " +
            "AND ((j.targetGigsterId = :gigsterId AND j.status IN (com.wegotcha.backend.domain.JobStatus.OPEN, com.wegotcha.backend.domain.JobStatus.IN_PROGRESS)) " +
            "OR (j.targetGigsterId IS NULL AND j.status = com.wegotcha.backend.domain.JobStatus.IN_PROGRESS " +
            "AND EXISTS (SELECT a.id FROM Application a WHERE a.job = j AND a.applicant.id = :gigsterId " +
            "AND a.status = com.wegotcha.backend.domain.ApplicationStatus.ACCEPTED)))")
-    long countOpenGigsWithFee(@Param("gigsterId") Long gigsterId, @Param("exceptJobId") Long exceptJobId);
+    List<JobPost> findOpenGigsWithFee(@Param("gigsterId") Long gigsterId, @Param("exceptJobId") Long exceptJobId);
+
+    /** Work that started and that nobody closed or called unfinished since then. */
+    @Query("SELECT j.id FROM JobPost j WHERE j.status = com.wegotcha.backend.domain.JobStatus.IN_PROGRESS " +
+           "AND j.arrivedAt <= :cutoff AND (j.notFinishedAt IS NULL OR j.notFinishedAt <= :cutoff)")
+    List<Long> findDueForAutoCompleteIds(@Param("cutoff") LocalDateTime cutoff);
 
     boolean existsByPosterIdAndStatusIn(Long posterId, java.util.Collection<JobStatus> statuses);
     long countBySourceType(GigSourceType sourceType);

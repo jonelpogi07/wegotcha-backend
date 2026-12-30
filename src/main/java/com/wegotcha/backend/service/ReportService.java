@@ -57,6 +57,9 @@ public class ReportService {
         if (job.getStatus() != JobStatus.IN_PROGRESS) {
             throw new ResponseStatusException(CONFLICT, "You can only report a no-show on a gig that is in progress");
         }
+        if (job.getScheduledAt() != null && ManilaTime.now().isBefore(job.getScheduledAt())) {
+            throw new ResponseStatusException(CONFLICT, "You can report a no-show after the start time");
+        }
     }
 
     public static String noShowReason(JobPost job, NoShowReportRequest req, String by) {
@@ -88,7 +91,7 @@ public class ReportService {
         if (job.getReportId() != null) {
             throw new ResponseStatusException(CONFLICT, "A report already exists for this gig");
         }
-        if (job.getArrivedAt() != null) requireNoShowReportable(job);
+        if (job.getArrivedAt() != null || job.getStatus() == JobStatus.IN_PROGRESS) requireNoShowReportable(job);
 
         Report r = Report.builder()
             .reporter(reporter)
