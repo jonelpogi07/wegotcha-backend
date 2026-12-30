@@ -22,6 +22,7 @@ import java.util.stream.Collectors;
 /** Road distance via public OSRM; any failure falls back to haversine x 1.5, flagged estimated. */
 @Service
 public class RoadDistanceService {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RoadDistanceService.class);
     public record RoadDistance(double km, boolean estimated) {}
 
     /** OSRM servers tried in order (comma-separated), e.g. our own instance first, then the public demo server. */
@@ -71,8 +72,10 @@ public class RoadDistanceService {
             .limit(MAX_PLACES).toList();
         if (!missing.isEmpty() && now >= tableRetryAt) {
             List<Double> km = roadKmToEach(fromLat, fromLng, missing);
-            if (km == null) tableRetryAt = System.currentTimeMillis() + RETRY_MS;
-            else {
+            if (km == null) {
+                tableRetryAt = System.currentTimeMillis() + RETRY_MS;
+                log.warn("No road server answered; riders see estimated km for {} stores", missing.size());
+            } else {
                 if (kept.size() > MAX_KEPT) kept.clear();
                 for (int i = 0; i < missing.size(); i++) {
                     if (km.get(i) != null) kept.put(key(fromLat, fromLng, missing.get(i)), new Kept(km.get(i), now + KEEP_MS));
