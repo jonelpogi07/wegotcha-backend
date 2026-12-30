@@ -20,8 +20,10 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,6 +38,7 @@ public class RiderJobFeedService {
     private final BusinessStaffService staff;
     private final SystemSettingsService settings;
     private final MerchantProductRepository productRepo;
+    private final RoadDistanceService roads;
 
     /**
      * Open deliveries to pick up within the delivery limit of the rider, nearest first when the pin is sent (then stored as
@@ -57,7 +60,7 @@ public class RiderJobFeedService {
         Double fromLat = located ? lat : rider.getLastLat(), fromLng = located ? lng : rider.getLastLng();
         double maxKm = settings.getOrCreate().riderPickupKm();
         Set<Long> worksAt = staff.workplaces(user, com.wegotcha.backend.domain.BusinessKind.MERCHANT);
-        List<RiderJobDTO> out = new ArrayList<>();
+        List<MerchantOrder> open = new ArrayList<>();
         List<MerchantOrder> searching = merchantRepo.findSearching();
         Map<Long, String> pictures = productRepo.pictures(searching);
         for (MerchantOrder o : searching) {
@@ -65,9 +68,9 @@ public class RiderJobFeedService {
             if (m.getLat() == null || m.getLng() == null) continue;
             if (!GeoUtil.maybeWithin(maxKm, fromLat, fromLng, m.getLat(), m.getLng())) continue;
             if (isOwn(user, o.getClient()) || isOwn(user, m.getOwner()) || worksAt.contains(m.getId())) continue;
-            // 0 km means "unknown" (rider's pin not sent); the app hides the distance then.
-            out.add(merchantJob(o, located ? GeoUtil.haversineKm(lat, lng, m.getLat(), m.getLng()) : 0, pictures));
+            open.add(o);
         }
+        List<RiderJobDTO> out = jobs(open, located ? lat : null, lng, pictures);
         out.sort(Comparator.comparingDouble(RiderJobDTO::distanceToPickupKm)); // stable: ties keep oldest-first
         return out;
     }
@@ -76,14 +79,8 @@ public class RiderJobFeedService {
     @Transactional(readOnly = true)
     public List<RiderJobDTO> active() {
         PartnerRider rider = riders.requireActiveRider(currentUser.requireNonAdmin());
-        List<RiderJobDTO> out = new ArrayList<>();
         List<MerchantOrder> mine = merchantRepo.findForRider(rider.getId(), MerchantOrderService.ACTIVE_WITH_RIDER);
-        Map<Long, String> pictures = productRepo.pictures(mine);
-        for (MerchantOrder o : mine) {
-            Merchant m = o.getMerchant();
-            out.add(merchantJob(o, fromRider(rider, m.getLat(), m.getLng()), pictures));
-        }
-        return out;
+        return jobs(mine, rider.getLastLat(), rider.getLastLng(), productRepo.pictures(mine));
     }
 
     private static final Set<MerchantOrderStatus> HISTORY_STATUSES = EnumSet.of(MerchantOrderStatus.DELIVERED,
@@ -144,9 +141,18 @@ public class RiderJobFeedService {
 
     private static boolean isOwn(User rider, User other) { return other != null && other.getId().equals(rider.getId()); }
 
-    private static double fromRider(PartnerRider r, Double lat, Double lng) {
-        if (r.getLastLat() == null || r.getLastLng() == null || lat == null || lng == null) return 0;
-        return GeoUtil.haversineKm(r.getLastLat(), r.getLastLng(), lat, lng);
+    /** The orders with the road km from the rider to each store. 0 km means "unknown" (no pin) or already picked up; the app hides it then. */
+    private List<RiderJobDTO> jobs(List<MerchantOrder> orders, Double lat, Double lng, Map<Long, String> pictures) {
+        List<double[]> stores = lat == null || lng == null ? List.of() : orders.stream().filter(RiderJobFeedService::goesToStore)
+                .map(o -> new double[]{o.getMerchant().getLat(), o.getMerchant().getLng()}).toList();
+        Iterator<Double> km = stores.isEmpty() ? Collections.emptyIterator() : roads.kmToEach(lat, lng, stores).iterator();
+        List<RiderJobDTO> out = new ArrayList<>();
+        for (MerchantOrder o : orders) out.add(merchantJob(o, goesToStore(o) && km.hasNext() ? km.next() : 0, pictures));
+        return out;
+    }
+
+    private static boolean goesToStore(MerchantOrder o) {
+        return o.getStatus() != MerchantOrderStatus.PICKED_UP && o.getMerchant().getLat() != null && o.getMerchant().getLng() != null;
     }
 
     private static RiderJobDTO merchantJob(MerchantOrder o, double distanceToPickupKm, Map<Long, String> pictures) {

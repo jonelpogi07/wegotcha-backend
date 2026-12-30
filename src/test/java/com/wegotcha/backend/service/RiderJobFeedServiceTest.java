@@ -28,7 +28,8 @@ class RiderJobFeedServiceTest {
     private final MerchantOrderRepository merchantRepo = mock(MerchantOrderRepository.class);
     private final PartnerRiderService riders = mock(PartnerRiderService.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
-    private final RiderJobFeedService service = new RiderJobFeedService(merchantRepo, riders, currentUser, com.wegotcha.backend.support.TestStaff.none(), TestSettings.defaults(), mock(com.wegotcha.backend.repository.MerchantProductRepository.class));
+    private final RoadDistanceService roads = mock(RoadDistanceService.class);
+    private final RiderJobFeedService service = new RiderJobFeedService(merchantRepo, riders, currentUser, com.wegotcha.backend.support.TestStaff.none(), TestSettings.defaults(), mock(com.wegotcha.backend.repository.MerchantProductRepository.class), roads);
 
     // Rider stands at 14.5000, 121.0000. One degree of latitude is about 111 km.
     private static final double LAT = 14.5, LNG = 121.0;
@@ -41,6 +42,9 @@ class RiderJobFeedServiceTest {
     void setUp() {
         when(currentUser.requireNonAdmin()).thenReturn(riderUser);
         when(riders.requireActiveRider(riderUser)).thenReturn(rider);
+        // Roads are twice the straight line here, so a test can tell them apart.
+        when(roads.kmToEach(anyDouble(), anyDouble(), any())).thenAnswer(i -> i.<List<double[]>>getArgument(2).stream()
+            .map(p -> 2 * com.wegotcha.backend.common.GeoUtil.haversineKm(i.getArgument(0), i.getArgument(1), p[0], p[1])).toList());
     }
 
     private static double northKm(double km) { return LAT + km / 111.195; }
@@ -152,6 +156,20 @@ class RiderJobFeedServiceTest {
         rider.setLastLng(LNG);
         when(merchantRepo.findForRider(3L, MerchantOrderService.ACTIVE_WITH_RIDER)).thenReturn(List.of(deliveryAt(1, 5)));
         assertEquals(List.of("DELIVERY"), service.active().stream().map(RiderJobDTO::kind).toList());
+    }
+
+    @Test
+    void theWayToTheStoreIsMeasuredByRoadUntilPickup() {
+        assertEquals(6.0, feed(deliveryAt(3, 0)).get(0).distanceToPickupKm(), 0.01);
+        rider.setLastLat(LAT);
+        rider.setLastLng(LNG);
+        MerchantOrder carried = deliveryAt(1, 5), next = deliveryAt(2, 5);
+        carried.setStatus(MerchantOrderStatus.PICKED_UP);
+        next.setStatus(MerchantOrderStatus.READY_FOR_PICKUP);
+        when(merchantRepo.findForRider(3L, MerchantOrderService.ACTIVE_WITH_RIDER)).thenReturn(List.of(carried, next));
+        List<RiderJobDTO> jobs = service.active();
+        assertEquals(0.0, jobs.get(0).distanceToPickupKm());
+        assertEquals(4.0, jobs.get(1).distanceToPickupKm(), 0.01);
     }
 
     // ---- history + summary ----
