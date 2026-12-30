@@ -79,6 +79,8 @@ public class User {
     @Column(nullable = false)
     @Builder.Default
     private Boolean showActive = true;
+    /** Written at most every 10 minutes; the exact time is in Presence while the server runs. */
+    private LocalDateTime lastSeenAt;
     /** When an admin approved their ID; null means they cannot earn yet. */
     private LocalDateTime idVerifiedAt;
 

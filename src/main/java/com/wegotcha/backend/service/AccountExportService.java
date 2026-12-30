@@ -53,6 +53,7 @@ public class AccountExportService {
         profile.put("acceptedTermsVersion", u.getAcceptedTermsVersion());
         profile.put("acceptedTermsAt", u.getAcceptedTermsAt());
         profile.put("showActive", u.getShowActive());
+        profile.put("lastSeenAt", u.getLastSeenAt());
         profile.put("idVerifiedAt", u.getIdVerifiedAt());
         profile.put("gcashAccountName", u.getGcashAccountName());
         profile.put("gcashNumber", u.getGcashNumber());

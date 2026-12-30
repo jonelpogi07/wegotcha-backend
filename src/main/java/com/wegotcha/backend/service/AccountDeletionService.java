@@ -125,6 +125,7 @@ public class AccountDeletionService {
         u.setGcashQrUrl(null);
         u.setProfileImage(null);
         u.setBio(null);
+        u.setLastSeenAt(null);
         u.setViberNumber(null);
         u.setWhatsappNumber(null);
         u.setMessengerUsername(null);

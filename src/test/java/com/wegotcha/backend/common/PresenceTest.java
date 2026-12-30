@@ -38,8 +38,20 @@ class PresenceTest {
         assertEquals(0, after(0));
         assertEquals(0, after(1));
         assertEquals(5, after(5));
-        assertEquals(60, after(60));
-        assertNull(after(61));
+        assertEquals(7 * 60, after(7 * 60));
+        assertEquals(3 * 24 * 60, after(3 * 24 * 60));
+        assertNull(after(31 * 24 * 60));
+    }
+
+    @Test
+    void savedTimeCountsAfterARestart() {
+        User ben = User.builder().id(987654323L).build();
+        assertTrue(Presence.needsSaving(ben));
+        ben.setLastSeenAt(ManilaTime.now().minusHours(7));
+        assertEquals(7 * 60, Presence.minutesAgo(ben));
+        assertTrue(Presence.needsSaving(ben));
+        ben.setLastSeenAt(ManilaTime.now().minusMinutes(5));
+        assertFalse(Presence.needsSaving(ben));
     }
 
     @Test

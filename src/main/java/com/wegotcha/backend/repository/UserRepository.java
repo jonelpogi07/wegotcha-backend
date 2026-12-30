@@ -113,4 +113,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
            "AND u.role <> com.wegotcha.backend.domain.Role.ADMIN")
     List<User> findByBarangayAndCityAndHomeLatIsNull(@Param("barangay") String barangay,
                                                      @Param("city") String city);
+
+    @org.springframework.transaction.annotation.Transactional
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update User u set u.lastSeenAt = :at where u.id = :id")
+    void saveLastSeen(@org.springframework.data.repository.query.Param("id") Long id, @org.springframework.data.repository.query.Param("at") java.time.LocalDateTime at);
 }
