@@ -94,6 +94,9 @@ public class MerchantOrder {
     private LocalDateTime riderFeeReportedAt;
     /** The sweep added this unpaid fee to the admin queue. */
     private LocalDateTime riderFeeUnpaidFlaggedAt;
+    /** The rider's photo of the closed store, for the admin who settles the report. */
+    @Column(length = 1000)
+    private String notTherePhotoUrl;
     @Builder.Default
     private Integer notReceivedCount = 0;
     /** Times a rider was found but the client did not pay in time; null means never. */

@@ -57,6 +57,8 @@ public class MerchantOrderDTO {
     private LocalDateTime deliveredAt;
     private LocalDateTime flaggedAt;
     private String flagReason;
+    /** The rider's photo of the closed store; only an admin gets it. */
+    private String notTherePhotoUrl;
     private Integer notReceivedCount;
     /** The client has paid (or it is COD), so they can report a rider who goes quiet. */
     private Boolean canReportRider;

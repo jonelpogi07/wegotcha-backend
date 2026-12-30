@@ -383,7 +383,7 @@ public class MerchantOrderService {
 
     /** The rider or the store says the other person is not there, or will not show their code. */
     @Transactional
-    public MerchantOrderDTO reportNotThere(Long id) {
+    public MerchantOrderDTO reportNotThere(Long id, String photoUrl) {
         User caller = currentUser.requireNonAdmin();
         MerchantOrder o = lock(id);
         boolean isRider = o.getRider() != null && o.getRider().getUser().getId().equals(caller.getId());
@@ -393,8 +393,19 @@ public class MerchantOrderService {
         if (o.getStatus() == READY_FOR_PICKUP) reason = isRider ? STORE_NOT_THERE : RIDER_NOT_THERE;
         else if (o.getStatus() == PICKED_UP && isRider) reason = o.getReturnStartedAt() != null ? STORE_NOT_THERE : CLIENT_NOT_THERE;
         else throw conflict("You can't report this right now");
-        if (!disputed(o)) { // the first report stands until it is settled
-            o.setFlaggedAt(ManilaTime.now());
+        // The first report stands until it is settled, but a store closed at the return is a new problem.
+        if (!disputed(o) || (o.getReturnStartedAt() != null && CLIENT_NOT_THERE.equals(o.getFlagReason()))) {
+            LocalDateTime now = ManilaTime.now();
+            if (STORE_NOT_THERE.equals(reason)) {
+                Merchant m = o.getMerchant();
+                requireNear(o.getRider(), m.getLat(), m.getLng(), "the store. You can report this only when you are there", now);
+                if (photoUrl == null || photoUrl.isBlank()) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Take a photo of the closed store first");
+                }
+                UploadUrl.requireUploadUrl(photoUrl, true);
+                o.setNotTherePhotoUrl(photoUrl);
+            }
+            o.setFlaggedAt(now);
             o.setFlagReason(reason);
             String key = "order-not-there:" + id + ":" + reason;
             String body = "Order #" + id + ": the " + absent(reason) + " was reported as not there. Admin was told.";
@@ -416,7 +427,7 @@ public class MerchantOrderService {
         MerchantOrder o = lockRiderOrder(id, user);
         if (o.getStatus() != PICKED_UP || o.getReturnStartedAt() != null) throw conflict("You can't do this right now");
         LocalDateTime now = ManilaTime.now();
-        requireAtPin(o, now);
+        requireNear(o.getRider(), o.getDropoffLat(), o.getDropoffLng(), "the client's pin. Go to the pin first", now);
         if (o.getWaitStartedAt() == null || DoorWait.silent(o, now)) {
             o.setWaitStartedAt(now);
             notifyClient(o, user, "Your rider is here", "Your rider is at your address with order #" + id + ". Please meet them within "
@@ -426,17 +437,16 @@ public class MerchantOrderService {
         return toDto(orderRepo.save(o), user);
     }
 
-    private static void requireAtPin(MerchantOrder o, LocalDateTime now) {
-        PartnerRider r = o.getRider();
+    private static void requireNear(PartnerRider r, Double lat, Double lng, String place, LocalDateTime now) {
         if (r.getLastLat() == null || r.getLastLng() == null || r.getLocationUpdatedAt() == null
                 || r.getLocationUpdatedAt().isBefore(now.minusMinutes(2))) {
             throw conflict("We can't see your location. Turn on GPS, keep wegotcha open and try again");
         }
-        if (o.getDropoffLat() == null || o.getDropoffLng() == null) throw conflict("This order has no pin. Tell admin instead");
-        double meters = DoorWait.metersFromPin(o, r.getLastLat(), r.getLastLng());
+        if (lat == null || lng == null) throw conflict("This order has no pin. Tell admin instead");
+        double meters = GeoUtil.haversineKm(lat, lng, r.getLastLat(), r.getLastLng()) * 1000;
         if (meters > DoorWait.AT_PIN_METERS) {
             throw conflict("You are " + (meters < 1000 ? Math.round(meters) + " m" : String.format(Locale.US, "%.1f km", meters / 1000))
-                    + " from the client's pin. Go to the pin first");
+                    + " from " + place);
         }
     }
 
@@ -776,7 +786,9 @@ public class MerchantOrderService {
                 .riderAcceptedAt(o.getRiderAcceptedAt()).paymentDeadline(o.getPaymentDeadline())
                 .paymentSubmittedAt(o.getPaymentSubmittedAt()).paymentConfirmedAt(o.getPaymentConfirmedAt())
                 .statusChangedAt(o.getStatusChangedAt()).deliveredAt(o.getDeliveredAt())
-                .flaggedAt(o.getFlaggedAt()).flagReason(o.getFlagReason()).notReceivedCount(o.getNotReceivedCount())
+                .flaggedAt(o.getFlaggedAt()).flagReason(o.getFlagReason())
+                .notTherePhotoUrl(viewer != null && viewer.getRole() == Role.ADMIN ? o.getNotTherePhotoUrl() : null)
+                .notReceivedCount(o.getNotReceivedCount())
                 .merchantGcashAccountName(paysStore(o, viewer) ? m.getOwner().getGcashAccountName() : null)
                 .merchantGcashNumber(paysStore(o, viewer) ? m.getOwner().getGcashNumber() : null)
                 .merchantGcashQrUrl(paysStore(o, viewer) ? m.getOwner().getGcashQrUrl() : null)

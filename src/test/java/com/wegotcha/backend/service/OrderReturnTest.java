@@ -41,13 +41,14 @@ class OrderReturnTest {
     private final User riderUser = User.builder().id(31L).role(Role.USER).firstName("Rey").idVerifiedAt(ManilaTime.now()).build();
     private final User admin = User.builder().id(1L).role(Role.ADMIN).build();
     private final PartnerRider rider = PartnerRider.builder().id(3L).user(riderUser).build();
-    private final Merchant store = Merchant.builder().id(1L).owner(owner).name("Ana Store").build();
+    private final Merchant store = Merchant.builder().id(1L).owner(owner).name("Ana Store").lat(15.30).lng(120.55).build();
     private final MerchantOrder order = MerchantOrder.builder().id(50L).merchant(store).client(client).rider(rider)
         .itemSubtotal(400.0).serviceFee(40.0).feePercent(10).feeGigCoins(40).deliveryFee(39)
         .dropoffLat(15.25).dropoffLng(120.55).paymentMethod(RiderPaymentMethod.ONLINE_PAYMENT).build();
 
     @BeforeEach
     void setUp() {
+        com.wegotcha.backend.common.UploadUrl.configure("cloudinary://k:s@c");
         when(orders.findByIdForUpdate(50L)).thenReturn(Optional.of(order));
         when(orders.findById(50L)).thenReturn(Optional.of(order));
         when(orders.save(any(MerchantOrder.class))).thenAnswer(i -> i.getArgument(0));
@@ -68,6 +69,49 @@ class OrderReturnTest {
         rider.setLastLat(lat);
         rider.setLastLng(120.55);
         rider.setLocationUpdatedAt(when);
+    }
+
+    private static final String PHOTO = "https://res.cloudinary.com/c/closed.jpg";
+
+    /** 0.001 degrees of latitude is about 111 m. */
+    @Test
+    void onlyARiderStandingAtTheStoreWithAPhotoCanSayNobodyIsThere() {
+        for (MerchantOrderStatus st : List.of(MerchantOrderStatus.READY_FOR_PICKUP, MerchantOrderStatus.PICKED_UP)) {
+            paid(st);
+            order.setFlagReason(null);
+            order.setFlaggedAt(null);
+            order.setNotTherePhotoUrl(null);
+            order.setReturnStartedAt(st == MerchantOrderStatus.PICKED_UP ? ManilaTime.now() : null);
+            as(riderUser);
+            riderAt(15.25, ManilaTime.now()); // still at the client's place
+            assertEquals(409, refused(() -> service.reportNotThere(50L, PHOTO)));
+            riderAt(15.302, ManilaTime.now());
+            assertEquals(409, refused(() -> service.reportNotThere(50L, PHOTO)));
+            riderAt(15.30, ManilaTime.now().minusMinutes(3));
+            assertEquals(409, refused(() -> service.reportNotThere(50L, PHOTO)));
+            riderAt(15.301, ManilaTime.now());
+            assertEquals(400, refused(() -> service.reportNotThere(50L, null)));
+            assertEquals(400, refused(() -> service.reportNotThere(50L, "https://example.com/closed.jpg")));
+            assertNull(order.getFlaggedAt());
+
+            assertNull(service.reportNotThere(50L, PHOTO).getNotTherePhotoUrl(), "only admin sees the photo");
+            assertEquals("STORE_NOT_THERE", order.getFlagReason());
+            assertEquals(PHOTO, service.toDto(order, admin).getNotTherePhotoUrl());
+            service.reportNotThere(50L, null); // a second tap changes nothing
+            assertEquals(PHOTO, order.getNotTherePhotoUrl());
+        }
+    }
+
+    @Test
+    void anEarlierReportAboutTheClientDoesNotHideAClosedStore() {
+        paid(MerchantOrderStatus.PICKED_UP);
+        order.setFlagReason("CLIENT_NOT_THERE");
+        order.setFlaggedAt(ManilaTime.now().minusMinutes(30));
+        order.setReturnStartedAt(ManilaTime.now());
+        as(riderUser);
+        riderAt(15.30, ManilaTime.now());
+        assertEquals("STORE_NOT_THERE", service.reportNotThere(50L, PHOTO).getFlagReason());
+        verify(notifications).notify(eq(admin), any(), any(), eq("Order problem"), contains("the store was reported"), any(), any());
     }
 
     private static int refused(org.junit.jupiter.api.function.Executable e) {
@@ -240,7 +284,8 @@ class OrderReturnTest {
         assertEquals(409, refused(() -> service.reportNotDelivered(50L)));
         order.setReturnStartedAt(ManilaTime.now());
         as(riderUser);
-        assertEquals("STORE_NOT_THERE", service.reportNotThere(50L).getFlagReason());
+        riderAt(15.30, ManilaTime.now());
+        assertEquals("STORE_NOT_THERE", service.reportNotThere(50L, PHOTO).getFlagReason());
         MerchantOrderDTO dto = service.delivered(50L);
         assertEquals(MerchantOrderStatus.DELIVERED, dto.getStatus());
         assertNull(dto.getWaitStartedAt());

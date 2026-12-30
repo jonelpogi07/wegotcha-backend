@@ -574,18 +574,22 @@ class MerchantOrderServiceTest {
 
     @Test
     void riderAndStoreReportWhoIsNotThereAndPickingUpSettlesIt() {
+        String CLOSED = "https://res.cloudinary.com/c/closed.jpg";
+        merchant.setLat(15.25); merchant.setLng(120.55);
+        rider.setLastLat(15.25); rider.setLastLng(120.55);
+        rider.setLocationUpdatedAt(com.wegotcha.backend.common.ManilaTime.now());
         stored(MerchantOrderStatus.READY_FOR_PICKUP);
         withRider(rider);
         order.setRiderFeePaidAt(com.wegotcha.backend.common.ManilaTime.now());
-        assertEquals("STORE_NOT_THERE", service.reportNotThere(50L).getFlagReason());
+        assertEquals("STORE_NOT_THERE", service.reportNotThere(50L, CLOSED).getFlagReason());
         when(currentUser.requireNonAdmin()).thenReturn(owner);
-        assertEquals("STORE_NOT_THERE", service.reportNotThere(50L).getFlagReason()); // the first report stands
+        assertEquals("STORE_NOT_THERE", service.reportNotThere(50L, CLOSED).getFlagReason()); // the first report stands
         when(currentUser.requireNonAdmin()).thenReturn(stranger);
-        assertEquals(404, assertThrows(ResponseStatusException.class, () -> service.reportNotThere(50L)).getStatusCode().value());
+        assertEquals(404, assertThrows(ResponseStatusException.class, () -> service.reportNotThere(50L, CLOSED)).getStatusCode().value());
         when(currentUser.requireNonAdmin()).thenReturn(riderUser);
         assertNull(service.pickedUp(50L).getFlagReason());
         verify(notifications).notify(eq(order.getClient()), any(), any(), eq("Order on the way"), contains("Show delivery code"), eq("/orders/50"), any());
-        assertEquals("CLIENT_NOT_THERE", service.reportNotThere(50L).getFlagReason());
+        assertEquals("CLIENT_NOT_THERE", service.reportNotThere(50L, CLOSED).getFlagReason());
     }
 
     @Test

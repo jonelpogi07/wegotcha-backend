@@ -94,7 +94,9 @@ public class MerchantOrderController {
 
     /** Rider or store: the other person is not there. Goes to the admin queue. */
     @PostMapping("/{id}/not-there")
-    public MerchantOrderDTO notThere(@PathVariable Long id) { return orderService.reportNotThere(id); }
+    public MerchantOrderDTO notThere(@PathVariable Long id, @Valid @RequestBody(required = false) NotThereRequest request) {
+        return orderService.reportNotThere(id, request == null ? null : request.photoUrl());
+    }
 
     /** Rider: at the client's pin and nobody answers. */
     @PostMapping("/{id}/wait")
