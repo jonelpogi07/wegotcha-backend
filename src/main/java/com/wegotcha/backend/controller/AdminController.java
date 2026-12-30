@@ -618,7 +618,7 @@ public class AdminController {
         j.setStatus(JobStatus.CANCELLED);
         j.setUpdatedAt(ManilaTime.now());
         jobRepo.save(j);
-        if (live) applicationRepo.findByJobId(id).forEach(chatNotificationService::postGigCancelledNotice);
+        if (live) applicationRepo.findByJobId(id).forEach(a -> chatNotificationService.postGigCancelledNotice(a, ""));
         return toAdminGigDetailDto(j);
     }
 

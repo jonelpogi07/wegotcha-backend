@@ -15,6 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 /** Status changes for a stay. PENDING, AWAITING_PAYMENT, CONFIRMED and CHECKED_IN hold rooms. */
@@ -23,6 +26,9 @@ import java.util.List;
 public class StayLifecycleService {
     private static final Logger log = LoggerFactory.getLogger(StayLifecycleService.class);
     private static final int AUTO_COMPLETE_DAYS_AFTER_CHECKOUT = 3;
+    private static final int NO_SHOW_HOURS = 6;
+    private static final LocalTime USUAL_CHECK_IN = LocalTime.of(14, 0); // for a place that did not set its time
+    private static final DateTimeFormatter NO_SHOW_TIME = DateTimeFormatter.ofPattern("MMM d, h:mm a", java.util.Locale.ENGLISH);
 
     private final StayBookingRepository bookingRepo;
     private final ChatNotificationService chatNotifications;
@@ -321,6 +327,12 @@ public class StayLifecycleService {
         completionStep.finish(booking);
     }
 
+    /** Six hours after the check-in time, so a guest who is only late keeps the room and the downpayment. */
+    static LocalDateTime noShowFrom(StayBooking b) {
+        LocalTime opens = b.getProperty().getCheckInTime();
+        return b.getCheckIn().atTime(opens == null ? USUAL_CHECK_IN : opens).plusHours(NO_SHOW_HOURS);
+    }
+
     @Transactional
     public void noShow(User owner, Long bookingId) {
         StayBooking booking = locked(bookingId);
@@ -328,8 +340,9 @@ public class StayLifecycleService {
         if (booking.getStatus() != StayStatus.CONFIRMED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a confirmed stay can be marked as a no-show");
         }
-        if (ManilaTime.today().isBefore(booking.getCheckIn())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "The check-in date has not arrived");
+        LocalDateTime from = noShowFrom(booking);
+        if (ManilaTime.now().isBefore(from)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "You can mark a no-show from " + NO_SHOW_TIME.format(from) + ". The guest may still be on the way.");
         }
         booking.setStatus(StayStatus.NO_SHOW);
         booking.setDownpaymentRefund(StayDownpayment.refund(booking, true));

@@ -390,9 +390,11 @@ public class ApplicationController {
     @Transactional
     @PostMapping("/{id}/decline")
     public ApplicationDTO decline(@PathVariable Long id) {
-        Application a = accessService.getApplicationForPoster(id);
+        Application a = accessService.getApplicationForPosterForUpdate(id);
         JobPost job = jobRepo.findByIdForUpdate(a.getJob().getId()).orElseThrow();
         requireScreeningUnlocked(job);
+        // An old screen can still show Decline for someone who was hired or left meanwhile.
+        if (a.getStatus() == ApplicationStatus.ACCEPTED || ended(a)) throw conflict("This application can no longer be declined");
         a.setStatus(ApplicationStatus.REJECTED);
         a.closeOffer(OfferEntry.Status.REJECTED);
         restoreBudgetIfQuotationOfferDied(a, job);
@@ -407,6 +409,11 @@ public class ApplicationController {
         Application a = accessService.getApplicationForApplicantForUpdate(id);
         boolean wasAccepted = a.getStatus() == ApplicationStatus.ACCEPTED;
         JobPost job = jobRepo.findByIdForUpdate(a.getJob().getId()).orElseThrow();
+        // An old screen can still show Withdraw after the gig was completed or cancelled.
+        JobStatus now = jobRepo.findStatusById(job.getId());
+        if (ended(a) || now == JobStatus.COMPLETED || now == JobStatus.CANCELLED) {
+            throw conflict(now == JobStatus.COMPLETED ? "This gig is already completed" : "This application is already closed");
+        }
         a.setStatus(ApplicationStatus.CANCELLED);
         // Declining the poster's counteroffer rejects it; otherwise the gigster withdraws their own price.
         a.closeOffer(a.getOfferStatus() == OfferStatus.PENDING_APPLICANT ? OfferEntry.Status.REJECTED : OfferEntry.Status.WITHDRAWN);
@@ -463,13 +470,15 @@ public class ApplicationController {
         JobPost gig = a.getJob();
         // The client already picked this provider and package, so there is no pool to screen: accepting hires.
         boolean serviceBooking = !isOffer && gig.getSourceType() == GigSourceType.SERVICE && gig.getTargetProviderId() != null;
-        if (serviceBooking && "accept".equalsIgnoreCase(response)) {
-            // Locked: the client may be cancelling (and getting refunded) at this very moment.
-            JobPost job = jobRepo.findByIdForUpdate(gig.getId()).orElse(gig);
+        if ("accept".equalsIgnoreCase(response)) {
+            // Locked: the client may be cancelling (and getting refunded) or hiring someone else at this very moment.
+            jobRepo.findByIdForUpdate(gig.getId());
             if (jobRepo.findStatusById(gig.getId()) != JobStatus.OPEN) {
-                throw conflict("This booking is no longer available");
+                throw conflict(serviceBooking ? "This booking is no longer available" : "This gig is no longer available");
             }
-            hire(a, job, null);
+        }
+        if (serviceBooking && "accept".equalsIgnoreCase(response)) {
+            hire(a, gig, null);
             chatNotificationService.postBookingAcceptedNotice(a);
         } else if ("accept".equalsIgnoreCase(response) && !isOffer) {
             requireWorkerIdVerified(a, gig);
@@ -477,16 +486,9 @@ public class ApplicationController {
             appRepo.save(a);
             chatNotificationService.postInvitationAcceptedNotice(a);
         } else if ("accept".equalsIgnoreCase(response)) {
-            JobPost job = a.getJob();
-            if (job.getStatus() != JobStatus.OPEN
-                    || (job.getAcceptedApplicationId() != null
-                        && !job.getAcceptedApplicationId().equals(a.getId()))) {
-                throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.CONFLICT, "This gig is no longer available");
-            }
-            requireScreeningUnlocked(job);
+            requireScreeningUnlocked(gig);
             // The agreed quotation price becomes the budget only now that the gigster accepted.
-            hire(a, job, a.getAgreedFromAmount() != null ? a.getQuoteAmount() : null);
+            hire(a, gig, a.getAgreedFromAmount() != null ? a.getQuoteAmount() : null);
             chatNotificationService.postOfferAcceptedNotice(a);
         } else if ("decline".equalsIgnoreCase(response)) {
             JobPost job = jobRepo.findByIdForUpdate(gig.getId()).orElse(gig);
@@ -538,6 +540,10 @@ public class ApplicationController {
         appRepo.save(a);
         chatNotificationService.postReportNotice(r, "Gigster");
         return toDto(a);
+    }
+
+    private static boolean ended(Application a) {
+        return a.getStatus() == ApplicationStatus.REJECTED || a.getStatus() == ApplicationStatus.CANCELLED;
     }
 
     private void requireScreeningUnlocked(JobPost job) {

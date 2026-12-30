@@ -27,7 +27,7 @@ public class AuthController {
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest req) {
         loginThrottle.checkAllowed(req.getEmail());
-        User u = userRepository.findByEmail(req.getEmail()).orElse(null);
+        User u = userRepository.findFirstByEmailIgnoreCase(req.getEmail()).orElse(null);
         // A deleted or suspended account keeps its row but must never get a new token.
         if (u != null && Boolean.FALSE.equals(u.getEnabled())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "This account is not active");
@@ -91,6 +91,6 @@ public class AuthController {
 
     private AuthResponse build(User u) {
         return AuthResponse.builder().accessToken(jwtService.issue(u)).tokenType("Bearer")
-            .expiresIn(jwtService.getExpiryMs()).user(UserMapper.toDto(u)).build();
+            .expiresIn(jwtService.getExpiryMs(u)).user(UserMapper.toDto(u)).build();
     }
 }

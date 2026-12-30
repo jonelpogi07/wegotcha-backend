@@ -302,7 +302,7 @@ class StayLifecycleServiceTest {
     @Test
     void zeroFeeAndNoShowChargeNothing() {
         property.setCompletionFeePercent(0);
-        booking.setCheckIn(TODAY);
+        booking.setCheckIn(TODAY.minusDays(1));
         service.noShow(owner, 12L);
 
         assertEquals(StayStatus.NO_SHOW, booking.getStatus());
@@ -790,7 +790,7 @@ class StayLifecycleServiceTest {
         assertEquals(330.0, booking.getDownpaymentRefund());
 
         secured();
-        booking.setCheckIn(TODAY);
+        booking.setCheckIn(TODAY.minusDays(1));
         service.noShow(owner, 12L);
         assertEquals(0.0, booking.getDownpaymentRefund());
 
@@ -872,5 +872,19 @@ class StayLifecycleServiceTest {
         booking.setPaymentSubmittedAt(null);
         booking.setCheckIn(TODAY);
         assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L));
+    }
+
+    @Test
+    void noShowOpensSixHoursAfterTheCheckInTime() {
+        property.setCheckInTime(java.time.LocalTime.of(20, 30));
+        booking.setCheckIn(LocalDate.of(2027, 1, 10));
+        assertEquals(java.time.LocalDateTime.of(2027, 1, 11, 2, 30), StayLifecycleService.noShowFrom(booking));
+        property.setCheckInTime(null); // no time set: 2 PM
+        assertEquals(java.time.LocalDateTime.of(2027, 1, 10, 20, 0), StayLifecycleService.noShowFrom(booking));
+
+        property.setCheckInTime(java.time.LocalTime.of(23, 59));
+        booking.setCheckIn(TODAY);
+        assertStatus(HttpStatus.CONFLICT, () -> service.noShow(owner, 12L));
+        assertEquals(StayStatus.CONFIRMED, booking.getStatus());
     }
 }

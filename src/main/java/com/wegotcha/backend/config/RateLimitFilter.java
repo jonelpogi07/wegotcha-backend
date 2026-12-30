@@ -17,6 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Order(1)
 public class RateLimitFilter extends OncePerRequestFilter {
     private static final int MAX = 20;
+    private static final int PEOPLE_MAX = 200;
     private static final long WINDOW_MS = 60_000L;
     // Each email code costs one of a small daily number of free emails.
     private static final int EMAIL_CODE_MAX = 10;
@@ -34,15 +35,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
         boolean enterCode = "POST".equals(req.getMethod()) && path.startsWith("/api/v1/invites/code");
         // Its own bucket, so a phone that keeps crashing can still log in.
         boolean crash = "POST".equals(req.getMethod()) && path.startsWith("/api/v1/crash-reports");
-        if (path.startsWith("/api/v1/auth/") || savePhone || enterCode || crash) {
+        // Many phones on one mobile network can share an address, so this only stops a script.
+        boolean people = path.startsWith("/api/v1/jobs/search-nearby-gigsters");
+        if (path.startsWith("/api/v1/auth/") || savePhone || enterCode || crash || people) {
             boolean emailCode = path.startsWith("/api/v1/auth/email-code") || path.startsWith("/api/v1/auth/forgot-password");
-            int max = emailCode ? EMAIL_CODE_MAX : MAX;
+            int max = emailCode ? EMAIL_CODE_MAX : people ? PEOPLE_MAX : MAX;
             long window = emailCode ? EMAIL_CODE_WINDOW_MS : WINDOW_MS;
             long now = System.currentTimeMillis();
             if (buckets.size() > MAX_BUCKETS) {
                 buckets.entrySet().removeIf(e -> now - e.getValue()[0] > e.getValue()[2]);
             }
-            String key = (emailCode ? "email-code|" : crash ? "crash|" : enterCode ? "code|" : "") + clientKey(req);
+            String key = (emailCode ? "email-code|" : crash ? "crash|" : people ? "people|" : enterCode ? "code|" : "") + clientKey(req);
             long[] b = buckets.computeIfAbsent(key, k -> new long[]{now, 0, window});
             synchronized (b) {
                 if (now - b[0] > window) { b[0] = now; b[1] = 0; }

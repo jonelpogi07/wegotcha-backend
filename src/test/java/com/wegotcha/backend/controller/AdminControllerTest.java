@@ -99,7 +99,7 @@ class AdminControllerTest {
     @Test
     void adminCancellingALiveGigTellsTheHiredGigster() {
         Application hired = cancelGigFrom(JobStatus.IN_PROGRESS);
-        verify(chat).postGigCancelledNotice(hired);
+        verify(chat).postGigCancelledNotice(hired, "");
     }
 
     @Test

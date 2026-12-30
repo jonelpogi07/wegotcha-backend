@@ -50,6 +50,8 @@ public class ReminderService {
                 job(j, "tomorrow", "Tomorrow at " + TIME.format(j.getScheduledAt()));
             }
             for (StayBooking b : stays.findArriving(today.plusDays(1))) stay(b, "tomorrow", "Check-in is tomorrow");
+            // Without Complete the gig stays open for good and nobody can rate. Asked on the day of the work and the day after.
+            for (JobPost j : jobs.findWaitingToBeCompleted(today.minusDays(1).atStartOfDay(), now.minusHours(2))) finished(j, today);
         }
         if (!now.toLocalTime().isBefore(MORNING) && now.toLocalTime().isBefore(NOON)) {
             for (StayBooking b : stays.findArriving(today)) stay(b, "today", "Check-in is today");
@@ -69,6 +71,12 @@ public class ReminderService {
         if (j.getSourceType() == GigSourceType.SERVICE) {
             staff.alertStaff(BusinessKind.SERVICE, j.getTargetProviderId(), null, NotificationType.SERVICE, title, forWorker, key);
         }
+    }
+
+    private void finished(JobPost j, LocalDate today) {
+        notifications.notify(j.getPoster(), null, NotificationType.GIG, "Is the work done?",
+            "If \"" + j.getTitle() + "\" is finished, open it and mark it as completed. Then you can rate it.",
+            "/jobs/" + j.getId(), "remind-complete:" + j.getId() + ":" + today);
     }
 
     private void stay(StayBooking b, String when, String title) {

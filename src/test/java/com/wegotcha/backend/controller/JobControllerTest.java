@@ -1167,7 +1167,7 @@ class JobControllerTest {
     void cancelCompletedGigIsRefused() {
         User poster = User.builder().id(21L).phone("09170000021").build();
         JobPost job = gigWithStatus(poster, JobStatus.COMPLETED);
-        assertConflict("This gig can no longer be cancelled", () -> stateController(job, poster).cancel(9L));
+        assertConflict("This gig can no longer be cancelled", () -> stateController(job, poster).cancel(9L, null));
         assertEquals(JobStatus.COMPLETED, job.getStatus());
     }
 
@@ -1175,7 +1175,7 @@ class JobControllerTest {
     void cancelInProgressGigStillWorks() {
         User poster = User.builder().id(21L).phone("09170000021").build();
         JobPost job = gigWithStatus(poster, JobStatus.IN_PROGRESS);
-        stateController(job, poster).cancel(9L);
+        stateController(job, poster).cancel(9L, null);
         assertEquals(JobStatus.CANCELLED, job.getStatus());
     }
 
@@ -1195,9 +1195,9 @@ class JobControllerTest {
             cu, chat, mock(MerchantRepository.class), mock(MerchantProductRepository.class),
             mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class), gigsterServices(),
             mock(SystemSettingsService.class), mock(GigCoinLedgerService.class),
-            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none()).cancel(9L);
+            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none()).cancel(9L, null);
 
-        verify(chat).postGigCancelledNotice(hired);
+        verify(chat).postGigCancelledNotice(hired, "");
     }
 
     private GigCoinLedgerService cancelServiceBooking(JobStatus status) {
@@ -1217,7 +1217,7 @@ class JobControllerTest {
             cu, mock(ChatNotificationService.class), mock(MerchantRepository.class), mock(MerchantProductRepository.class),
             mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class), gigsterServices(),
             mock(SystemSettingsService.class), ledger,
-            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none()).cancel(9L);
+            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none()).cancel(9L, null);
         return ledger;
     }
 
@@ -1687,5 +1687,56 @@ class JobControllerTest {
             assertEquals("Add your mobile number first. If you do not see where, update your app.", e.getReason());
         }
         verify(jobs, never()).save(any());
+    }
+
+    @Test
+    void cancellingAfterTheArrivalNeedsAReason() {
+        User poster = User.builder().id(21L).phone("09170000021").build();
+        JobPost job = gigWithStatus(poster, JobStatus.IN_PROGRESS);
+        job.setArrivedAt(com.wegotcha.backend.common.ManilaTime.now());
+        var body = new com.wegotcha.backend.dto.CancelStayRequest();
+        body.setReason("  ");
+        assertEquals(400, assertThrows(ResponseStatusException.class, () -> stateController(job, poster).cancel(9L, body)).getStatusCode().value());
+        assertEquals(JobStatus.IN_PROGRESS, job.getStatus());
+        body.setReason("Wrong tools");
+        stateController(job, poster).cancel(9L, body);
+        assertEquals(JobStatus.CANCELLED, job.getStatus());
+    }
+
+    @Test
+    void anAppFromBeforeTheReasonCanStillCancelAfterTheArrival() {
+        User poster = User.builder().id(21L).phone("09170000021").build();
+        JobPost job = gigWithStatus(poster, JobStatus.IN_PROGRESS);
+        job.setArrivedAt(com.wegotcha.backend.common.ManilaTime.now());
+        stateController(job, poster).cancel(9L, null);
+        assertEquals(JobStatus.CANCELLED, job.getStatus());
+    }
+
+    @Test
+    void anOldScreenCannotInviteToAFinishedGig() {
+        User poster = User.builder().id(21L).phone("09170000021").build();
+        JobPost job = gigWithStatus(poster, JobStatus.COMPLETED);
+        assertConflict("This gig is no longer open", () -> stateController(job, poster).inviteGigster(9L, Map.of("id", 31L)));
+    }
+
+    @Test
+    void gigstersComeInPagesAndOnlyTheFirstWithoutALogin() {
+        UserRepository users = mock(UserRepository.class);
+        when(users.findNearbyByBarangayAndCity(any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean())).thenReturn(
+            java.util.stream.LongStream.rangeClosed(1, 60).mapToObj(i -> User.builder().id(100 + i).build()).toList());
+        CurrentUser visitor = mock(CurrentUser.class), member = mock(CurrentUser.class);
+        when(member.getOrNull()).thenReturn(User.builder().id(21L).phone("09170000021").build());
+        SearchNearbyGigstersRequest req = new SearchNearbyGigstersRequest();
+        req.setAnyLocation(true);
+        assertEquals(50, gigsters(users, visitor, req));
+        assertEquals(50, gigsters(users, member, req));
+        req.setPage(1);
+        assertEquals(0, gigsters(users, visitor, req));
+        assertEquals(10, gigsters(users, member, req));
+    }
+
+    private int gigsters(UserRepository users, CurrentUser who, SearchNearbyGigstersRequest req) {
+        return controllerWith(mock(JobPostRepository.class), mock(ApplicationRepository.class), users, who,
+            mock(SystemSettingsService.class)).searchNearbyGigsters(req).getGigsters().size();
     }
 }

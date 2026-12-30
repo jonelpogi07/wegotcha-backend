@@ -25,7 +25,7 @@ public class DeviceLoginController {
     public AuthResponse login(@Valid @RequestBody DeviceLoginRequest req) {
         User u = service.login(req.key());
         return AuthResponse.builder().accessToken(jwtService.issue(u)).tokenType("Bearer")
-            .expiresIn(jwtService.getExpiryMs()).user(UserMapper.toDto(u)).build();
+            .expiresIn(jwtService.getExpiryMs(u)).user(UserMapper.toDto(u)).build();
     }
 
     @PostMapping("/users/me/device-logins")

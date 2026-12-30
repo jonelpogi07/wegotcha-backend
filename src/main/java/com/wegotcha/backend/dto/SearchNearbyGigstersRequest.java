@@ -9,4 +9,5 @@ public class SearchNearbyGigstersRequest {
     private String barangay;
     private String city;
     private Boolean anyLocation;
+    private Integer page;
 }

@@ -33,6 +33,6 @@ public class PasswordController {
     public AuthResponse change(@Valid @RequestBody ChangePasswordRequest req) {
         User u = passwords.change(currentUser.get(), req.currentPassword(), req.newPassword());
         return AuthResponse.builder().accessToken(jwtService.issue(u)).tokenType("Bearer")
-            .expiresIn(jwtService.getExpiryMs()).user(UserMapper.toDto(u)).build();
+            .expiresIn(jwtService.getExpiryMs(u)).user(UserMapper.toDto(u)).build();
     }
 }

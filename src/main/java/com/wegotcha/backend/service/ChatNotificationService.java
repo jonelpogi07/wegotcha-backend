@@ -402,14 +402,14 @@ public class ChatNotificationService {
 
     /** Tells an applicant still in play that the gig was cancelled, so a hired gigster does not travel to it. */
     @Transactional
-    public void postGigCancelledNotice(Application application) {
+    public void postGigCancelledNotice(Application application, String reason) {
         if (application.getStatus() == ApplicationStatus.REJECTED || application.getStatus() == ApplicationStatus.CANCELLED) return;
         JobPost job = application.getJob();
-        notifications.notify(application.getApplicant(), null, NotificationType.GIG, "Gig cancelled",
-            "\"" + jobTitle(job) + "\" was cancelled.",
+        String body = "\"" + jobTitle(job) + "\" was cancelled." + (reason.isEmpty() ? "" : " Reason: " + reason);
+        notifications.notify(application.getApplicant(), null, NotificationType.GIG, "Gig cancelled", body,
             "/jobs/" + jobId(job), "gig-cancelled:" + application.getId());
         alertProviderStaff(application, null, NotificationType.GIG, "Booking cancelled",
-            "\"" + jobTitle(job) + "\" was cancelled.", "gig-cancelled:" + application.getId());
+            body, "gig-cancelled:" + application.getId());
     }
 
     /** Stay update for {@code recipient}; null notifies both the guest and the property owner. */

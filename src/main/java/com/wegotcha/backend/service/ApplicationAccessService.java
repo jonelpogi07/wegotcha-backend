@@ -55,8 +55,15 @@ public class ApplicationAccessService {
     }
 
     public Application getApplicationForPoster(Long applicationId) {
+        return forPoster(appRepo.findById(applicationId).orElseThrow());
+    }
+
+    public Application getApplicationForPosterForUpdate(Long applicationId) {
+        return forPoster(appRepo.findByIdForUpdate(applicationId).orElseThrow());
+    }
+
+    private Application forPoster(Application a) {
         User u = currentUser.requireNonAdmin();
-        Application a = appRepo.findById(applicationId).orElseThrow();
         if (!a.getJob().getPoster().getId().equals(u.getId())) {
             throw new ResponseStatusException(FORBIDDEN, "Only the poster can access this application");
         }

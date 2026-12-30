@@ -86,4 +86,21 @@ class ReminderServiceTest {
         verify(staff, times(2)).alertStaff(eq(BusinessKind.PROPERTY), eq(4L), isNull(), any(), anyString(), anyString(), anyString());
         verify(notifications).notify(eq(client), isNull(), any(), eq("Check-in is today"), eq("Inn from 2:00 PM. Have your check-in code ready."), anyString(), anyString());
     }
+
+    @Test
+    void theClientIsAskedToCompleteFinishedWorkThatEveningAndTheNextDay() {
+        job.setArrivedAt(DAY.atTime(15, 0));
+        when(jobs.findWaitingToBeCompleted(any(), any())).thenAnswer(i -> {
+            LocalDateTime from = i.getArgument(0), to = i.getArgument(1), at = job.getArrivedAt();
+            return !at.isBefore(from) && at.isBefore(to) ? List.of(job) : List.of();
+        });
+        service.remind(DAY.atTime(17, 0));
+        verifyNoInteractions(notifications);
+        service.remind(DAY.atTime(19, 0));
+        told(client, "Is the work done?", "remind-complete:9:2027-01-10");
+        service.remind(DAY.plusDays(1).atTime(19, 0));
+        told(client, "Is the work done?", "remind-complete:9:2027-01-11");
+        service.remind(DAY.plusDays(2).atTime(19, 0));
+        verify(notifications, times(2)).notify(any(), any(), any(), any(), any(), any(), any());
+    }
 }

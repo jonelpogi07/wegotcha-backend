@@ -234,7 +234,7 @@ class ChatNotificationServiceTest {
     @Test
     void gigCancelledTellsOnlyApplicantsStillInPlay() {
         for (ApplicationStatus status : ApplicationStatus.values()) {
-            service.postGigCancelledNotice(Application.builder().id(100L + status.ordinal()).applicant(gigster).job(job).status(status).build());
+            service.postGigCancelledNotice(Application.builder().id(100L + status.ordinal()).applicant(gigster).job(job).status(status).build(), "");
         }
 
         for (ApplicationStatus status : ApplicationStatus.values()) {

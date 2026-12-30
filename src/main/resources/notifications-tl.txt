@@ -121,6 +121,11 @@ Nobody has applied to "{0}" yet. Open it to raise the pay or invite gigsters. = 
 Gig cancelled = Kinansela ang gig
 Booking cancelled = Kinansela ang booking
 "{0}" was cancelled. = Kinansela ang "{0}".
+"{0}" was cancelled. Reason: {1} = Kinansela ang "{0}". Dahilan: {1}
+Cancelled after arrival = Kinansela pagkatapos dumating
+{0} cancelled "{1}" after the worker arrived. Reason: {2} = Kinansela ni {0} ang "{1}" pagkatapos dumating ang gagawa. Dahilan: {2}
+Is the work done? = Tapos na ba ang trabaho?
+If "{0}" is finished, open it and mark it as completed. Then you can rate it. = Kung tapos na ang "{0}", buksan ito at markahang tapos. Pagkatapos, puwede ka nang mag-rate.
 
 # Reminders
 Starts at {0} = Magsisimula ng {0}

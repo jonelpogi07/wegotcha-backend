@@ -554,7 +554,7 @@ public class JobController {
 
     @Transactional
     @PostMapping("/{id}/cancel")
-    public JobPostDTO cancel(@PathVariable Long id) {
+    public JobPostDTO cancel(@PathVariable Long id, @RequestBody(required = false) com.wegotcha.backend.dto.CancelStayRequest body) {
         JobPost j = jobRepo.findByIdForUpdate(id).orElseThrow();
         // Only the poster can cancel
         User poster = currentUser.requireNonAdmin();
@@ -563,6 +563,13 @@ public class JobController {
                 org.springframework.http.HttpStatus.FORBIDDEN, "Only the poster can cancel this gig");
         }
         requireStatus(j, "This gig can no longer be cancelled", JobStatus.OPEN, JobStatus.IN_PROGRESS);
+        // The worker already travelled there, so they and an admin are told why. An app from before this sends no body.
+        boolean arrived = j.getArrivedAt() != null;
+        String reason = !arrived || body == null || body.getReason() == null ? "" : body.getReason().trim();
+        if (arrived && body != null && reason.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The worker already arrived. Write why you are cancelling.");
+        }
+        if (reason.length() > 300) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The reason must be 300 characters or fewer");
 
         // Refund the posting cost if no applicants have applied. A direct service booking always holds
         // the provider's request, so it is refunded until the provider accepts (which makes it IN_PROGRESS).
@@ -579,7 +586,11 @@ public class JobController {
         j.setStatus(JobStatus.CANCELLED); 
         j.setUpdatedAt(ManilaTime.now());
         jobRepo.save(j);
-        applicationRepo.findByJobId(id).forEach(chatNotificationService::postGigCancelledNotice);
+        applicationRepo.findByJobId(id).forEach(a -> chatNotificationService.postGigCancelledNotice(a, reason));
+        if (arrived) {
+            publisher.publishEvent(new com.wegotcha.backend.service.AdminAlerts.Alert(poster.getId(), "Cancelled after arrival",
+                "cancelled \"" + j.getTitle() + "\" after the worker arrived. Reason: " + (reason.isEmpty() ? "none given" : reason), "/admin?tab=gigs", "late-cancel:" + id));
+        }
         return toDto(j);
     }
 
@@ -731,6 +742,7 @@ public class JobController {
             throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.FORBIDDEN, "Only the poster can invite gigsters to this gig");
         }
+        requireStatus(j, "This gig is no longer open", JobStatus.OPEN);
         requireNotPastDue(j);
         // A direct booking already belongs to one gigster; it is not a gig to invite others to.
         if (j.getVisibility() == GigVisibility.DIRECT) {
@@ -773,6 +785,8 @@ public class JobController {
         return toApplicationDto(a);
     }
 
+    static final int GIGSTER_PAGE = 50; // the apps ask for the next page while a page comes back full
+
     @PostMapping("/search-nearby-gigsters")
     public SearchNearbyGigstersResponse searchNearbyGigsters(@RequestBody SearchNearbyGigstersRequest req) {
         User current = currentUser.getOrNull();
@@ -793,7 +807,7 @@ public class JobController {
             users = userRepo.findNearbyByBarangayAndCity(barangay, city, currentUserId, false);
         }
         if (current != null) {
-            // The list is not paginated, so dropping blocked users here leaves every result count correct.
+            // Pages are cut below, after this, so every result count stays correct.
             java.util.Set<Long> blocked = blockService.blockedEitherWay(current.getId());
             if (!blocked.isEmpty()) users = users.stream().filter(u -> !blocked.contains(u.getId())).toList();
         }
@@ -803,10 +817,18 @@ public class JobController {
                     users.stream().map(User::getId).toList())
                 .stream()
                 .collect(Collectors.groupingBy(service -> service.getOwner().getId()));
-        List<NearbyGigsterDTO> gigsters = users.stream()
+        List<User> matching = users.stream()
             .filter(u -> req.getCategory() == null || servicesByOwner.getOrDefault(u.getId(), List.of()).stream()
                 .anyMatch(service -> service.getSkill() != null
                     && service.getSkill().name().equals(normalizeCategoryToken(req.getCategory()))))
+            .sorted(java.util.Comparator.comparing(User::getId))
+            .toList();
+        // Without a login only the first page is public, so nobody can copy the whole list.
+        // shortcut: everyone is read before the page is cut; page it in SQL once there are thousands of gigsters.
+        int page = req.getPage() == null ? 0 : Math.max(0, req.getPage());
+        if (current == null && page > 0) matching = List.of();
+        List<NearbyGigsterDTO> gigsters = matching.stream()
+            .skip((long) page * GIGSTER_PAGE).limit(GIGSTER_PAGE)
             .map(u -> {
                 List<GigsterService> services = servicesByOwner.getOrDefault(u.getId(), List.of());
                 NearbyGigsterDTO dto = toNearbyGigsterDto(u, current,
@@ -815,7 +837,7 @@ public class JobController {
                 return dto;
             })
             .collect(Collectors.toList());
-        return new SearchNearbyGigstersResponse(gigsters, gigsters.size());
+        return new SearchNearbyGigstersResponse(gigsters, current == null ? gigsters.size() : matching.size());
     }
 
     /** One person by a shared link, or from their name on a gig or chat: the same details as the Gigsters list. */

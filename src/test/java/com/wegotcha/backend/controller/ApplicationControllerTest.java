@@ -58,6 +58,7 @@ class ApplicationControllerTest {
             application.setAgreedFromAmount(1500.0);
             when(access.getApplicationForApplicantForUpdate(45L)).thenReturn(application);
             when(access.getRequestToAnswerForUpdate(45L)).thenReturn(application);
+            when(access.getApplicationForPosterForUpdate(45L)).thenReturn(application);
             when(access.getApplicationForPoster(45L)).thenReturn(application);
             when(access.currentUser()).thenReturn(gigster);
             when(jobs.findByIdForUpdate(8L)).thenReturn(java.util.Optional.of(job));
@@ -584,5 +585,37 @@ class ApplicationControllerTest {
 
         assertThrows(ResponseStatusException.class,
             () -> f.controller.counterOffer(45L, new OfferActionRequest(0, 1650.0, null)));
+    }
+
+    @Test
+    void anOldScreenCannotWithdrawFromAFinishedGig() {
+        Fixture f = new Fixture(ApplicationStatus.ACCEPTED);
+        when(f.access.getApplicationForApplicantForUpdate(45L)).thenReturn(f.application);
+        f.job.setStatus(JobStatus.COMPLETED);
+        assertThrows(ResponseStatusException.class, () -> f.controller.cancel(45L));
+        assertEquals(JobStatus.COMPLETED, f.job.getStatus());
+        assertEquals(ApplicationStatus.ACCEPTED, f.application.getStatus());
+    }
+
+    @Test
+    void anOldScreenCannotDeclineSomeoneWhoWasHired() {
+        Fixture f = new Fixture(ApplicationStatus.ACCEPTED);
+        f.job.setIsScreened(true);
+        when(f.access.getApplicationForPosterForUpdate(45L)).thenReturn(f.application);
+        assertEquals(409, assertThrows(ResponseStatusException.class, () -> f.controller.decline(45L)).getStatusCode().value());
+        assertEquals(ApplicationStatus.ACCEPTED, f.application.getStatus());
+    }
+
+    @Test
+    void acceptingAnOfferOrInviteOnAGigCancelledAMomentAgoIsRefused() {
+        for (ApplicationStatus status : new ApplicationStatus[] {ApplicationStatus.OFFERED, ApplicationStatus.INVITED}) {
+            Fixture f = new Fixture(status);
+            when(f.access.getApplicationForApplicantForUpdate(45L)).thenReturn(f.application);
+            when(f.access.getRequestToAnswerForUpdate(45L)).thenReturn(f.application);
+            when(f.jobs.findStatusById(8L)).thenReturn(JobStatus.CANCELLED);
+            assertThrows(ResponseStatusException.class, () -> f.controller.respondInvitation(45L, Map.of("response", "accept")));
+            assertEquals(status, f.application.getStatus());
+            assertNull(f.job.getAcceptedApplicationId());
+        }
     }
 }

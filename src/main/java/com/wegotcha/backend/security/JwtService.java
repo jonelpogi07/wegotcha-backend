@@ -1,5 +1,6 @@
 package com.wegotcha.backend.security;
 
+import com.wegotcha.backend.domain.Role;
 import com.wegotcha.backend.domain.User;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -12,6 +13,7 @@ import java.util.Date;
 
 @Service
 public class JwtService {
+    static final long ADMIN_EXPIRY_MS = 86_400_000L;
     @Value("${jwt.secret}") private String secret;
     @Value("${jwt.expiry-ms}") private long expiryMs;
 
@@ -29,7 +31,7 @@ public class JwtService {
             .claim("email", u.getEmail())
             .claim("ver", u.getTokenVersion() == null ? 0 : u.getTokenVersion())
             .issuedAt(new Date())
-            .expiration(new Date(System.currentTimeMillis() + expiryMs))
+            .expiration(new Date(System.currentTimeMillis() + getExpiryMs(u)))
             .signWith(key())
             .compact();
     }
@@ -45,5 +47,6 @@ public class JwtService {
         return version == null ? 0 : version;
     }
 
-    public long getExpiryMs() { return expiryMs; }
+    /** Admins log in every day; a lost admin phone must not stay open for a month. */
+    public long getExpiryMs(User u) { return u.getRole() == Role.ADMIN ? Math.min(expiryMs, ADMIN_EXPIRY_MS) : expiryMs; }
 }

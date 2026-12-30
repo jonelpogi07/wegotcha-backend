@@ -47,7 +47,7 @@ class AuthControllerTest {
         PasswordEncoder encoder = mock(PasswordEncoder.class);
         AuthController controller = controller(users, encoder);
         User victim = User.builder().id(1L).email("a@example.com").password("hash").build();
-        when(users.findByEmail("a@example.com")).thenReturn(java.util.Optional.of(victim));
+        when(users.findFirstByEmailIgnoreCase("a@example.com")).thenReturn(java.util.Optional.of(victim));
         when(encoder.matches(anyString(), eq("hash"))).thenReturn(false);
         com.wegotcha.backend.dto.LoginRequest bad = new com.wegotcha.backend.dto.LoginRequest();
         bad.setEmail("a@example.com"); bad.setPassword("wrong-pass-1");
@@ -71,7 +71,7 @@ class AuthControllerTest {
         PasswordEncoder encoder = mock(PasswordEncoder.class);
         AuthController controller = controller(users, encoder);
         User u = User.builder().id(1L).email("a@example.com").password("hash").build();
-        when(users.findByEmail("a@example.com")).thenReturn(java.util.Optional.of(u));
+        when(users.findFirstByEmailIgnoreCase("a@example.com")).thenReturn(java.util.Optional.of(u));
         com.wegotcha.backend.dto.LoginRequest req = new com.wegotcha.backend.dto.LoginRequest();
         req.setEmail("a@example.com"); req.setPassword("pw-123456");
         when(encoder.matches(anyString(), eq("hash"))).thenReturn(false);
@@ -102,7 +102,7 @@ class AuthControllerTest {
     private static AuthController controller(UserRepository users, PasswordEncoder encoder) {
         JwtService jwt = mock(JwtService.class);
         when(jwt.issue(any())).thenReturn("token");
-        when(jwt.getExpiryMs()).thenReturn(1000L);
+        when(jwt.getExpiryMs(any())).thenReturn(1000L);
         return new AuthController(users, encoder, jwt, new com.wegotcha.backend.common.LoginThrottle(), emailCodes, mock(com.wegotcha.backend.service.PasswordService.class), mock(com.wegotcha.backend.service.GoogleLoginService.class));
     }
 
@@ -249,7 +249,7 @@ class AuthControllerTest {
         AuthController controller = controller(users, encoder);
         User deleted = User.builder().id(1L).email("deleted-1@deleted.invalid").password("hash")
             .enabled(false).build();
-        when(users.findByEmail("deleted-1@deleted.invalid")).thenReturn(java.util.Optional.of(deleted));
+        when(users.findFirstByEmailIgnoreCase("deleted-1@deleted.invalid")).thenReturn(java.util.Optional.of(deleted));
         when(encoder.matches(anyString(), eq("hash"))).thenReturn(true);
         com.wegotcha.backend.dto.LoginRequest req = new com.wegotcha.backend.dto.LoginRequest();
         req.setEmail("deleted-1@deleted.invalid");
