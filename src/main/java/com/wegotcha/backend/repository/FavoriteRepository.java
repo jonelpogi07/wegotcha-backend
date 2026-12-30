@@ -1,6 +1,6 @@
 package com.wegotcha.backend.repository;
 
-import com.wegotcha.backend.domain.BusinessKind;
+import com.wegotcha.backend.domain.SavedKind;
 import com.wegotcha.backend.domain.Favorite;
 import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
@@ -19,7 +19,7 @@ public interface FavoriteRepository extends JpaRepository<Favorite, Long> {
             "ON CONFLICT (user_id, kind, business_id) DO NOTHING")
     void add(@Param("userId") Long userId, @Param("kind") String kind, @Param("businessId") Long businessId, @Param("now") LocalDateTime now);
 
-    void deleteByUserIdAndKindAndBusinessId(Long userId, BusinessKind kind, Long businessId);
+    void deleteByUserIdAndKindAndBusinessId(Long userId, SavedKind kind, Long businessId);
 
     void deleteByUserId(Long userId);
 }

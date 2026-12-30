@@ -49,7 +49,8 @@ public class MerchantController {
             @RequestParam(required = false) String city,
             @RequestParam(required = false) Boolean isOpen,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "false") boolean saved) {
         if (!systemSettingsService.isMerchantsEnabled()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Merchants feature is disabled");
         }
@@ -60,7 +61,7 @@ public class MerchantController {
         User viewer = currentUser.getOrNull();
         return merchantRepo.search(
                 clean(q), selectedCategories, filterByCategory, clean(barangay), clean(city), isOpen,
-                blockService.hiddenOwnerIds(viewer),
+                blockService.hiddenOwnerIds(viewer), com.wegotcha.backend.service.FavoriteService.savedBy(saved, viewer),
                 PageRequest.of(page, Math.min(size, 50), com.wegotcha.backend.common.NearSort.byHome(viewer, "m.lat", "m.lng",
                         Sort.by(Sort.Order.asc("name"), Sort.Order.asc("id")))))
             .map(merchant -> MerchantMapper.toDto(merchant, false));

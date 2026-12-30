@@ -21,6 +21,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 
 class PropertyPublicReadTest {
@@ -55,8 +56,8 @@ class PropertyPublicReadTest {
         when(roomRepo.findByPropertyIdOrderByIdAsc(2L)).thenReturn(List.of(openRoom));
         when(availability.freeUnits(fullRoom, in, out)).thenReturn(0);
         when(availability.freeUnits(openRoom, in, out)).thenReturn(2);
-        when(propertyRepo.search(any(), any(), any(), any(), any(), any()))
-                .thenAnswer(i -> new PageImpl<>(List.of(full, open), i.getArgument(5), 2));
+        when(propertyRepo.search(any(), any(), any(), any(), any(), any(), any()))
+                .thenAnswer(i -> new PageImpl<>(List.of(full, open), i.getArgument(6), 2));
     }
 
     private static void assertStatus(HttpStatus expected, Runnable call) {
@@ -81,7 +82,7 @@ class PropertyPublicReadTest {
         when(availability.bookedNights(eq(fullRoom), eq(ManilaTime.today()), any())).thenReturn(List.of(in));
         assertEquals(List.of(in), controller.get(1L, null, null).getRooms().get(0).getBookedNights());
         assertEquals(List.of(in), controller.get(1L, in, out).getRooms().get(0).getBookedNights());
-        assertNull(controller.search(null, null, null, null, null, null, null, 0, 20)
+        assertNull(controller.search(null, null, null, null, null, null, null, 0, 20, false)
                 .getContent().get(0).getRooms().get(0).getBookedNights());
     }
 
@@ -95,7 +96,7 @@ class PropertyPublicReadTest {
     @Test
     void featureDisabledHidesSearchAndDetail() {
         when(settings.isPropertiesEnabled()).thenReturn(false);
-        assertStatus(HttpStatus.NOT_FOUND, () -> controller.search(null, null, null, null, null, null, null, 0, 20));
+        assertStatus(HttpStatus.NOT_FOUND, () -> controller.search(null, null, null, null, null, null, null, 0, 20, false));
         assertStatus(HttpStatus.NOT_FOUND, () -> controller.get(1L, null, null));
     }
 
@@ -117,7 +118,7 @@ class PropertyPublicReadTest {
     void badDatesAreRejectedBeforeAvailability() {
         assertStatus(HttpStatus.BAD_REQUEST, () -> controller.get(1L, in, in));
         assertStatus(HttpStatus.BAD_REQUEST, () -> controller.get(1L, out, in));
-        assertStatus(HttpStatus.BAD_REQUEST, () -> controller.search(null, null, null, null, out, in, null, 0, 20));
+        assertStatus(HttpStatus.BAD_REQUEST, () -> controller.search(null, null, null, null, out, in, null, 0, 20, false));
         assertStatus(HttpStatus.BAD_REQUEST, () -> controller.get(1L, in, in.plusDays(31)));
         verify(availability, never()).freeUnits(any(), any(), any());
     }
@@ -130,21 +131,21 @@ class PropertyPublicReadTest {
 
     @Test
     void searchDropsPropertyWithNoFreeRoomForTheDates() {
-        Page<PropertyDTO> page = controller.search(null, null, null, null, in, out, 2, 0, 20);
+        Page<PropertyDTO> page = controller.search(null, null, null, null, in, out, 2, 0, 20, false);
         assertEquals(List.of(2L), page.getContent().stream().map(PropertyDTO::getId).toList());
         assertEquals(1, page.getTotalElements());
     }
 
     @Test
     void searchDropsRoomsTooSmallForTheGuests() {
-        assertTrue(controller.search(null, null, null, null, in, out, 3, 0, 20).getContent().isEmpty());
+        assertTrue(controller.search(null, null, null, null, in, out, 3, 0, 20, false).getContent().isEmpty());
     }
 
     @Test
     void searchWithoutDatesListsAllMatches() {
-        Page<PropertyDTO> page = controller.search("  ", null, null, null, null, null, null, 0, 20);
+        Page<PropertyDTO> page = controller.search("  ", null, null, null, null, null, null, 0, 20, false);
         assertEquals(2, page.getContent().size());
-        verify(propertyRepo).search(eq(""), any(), eq(""), eq(""), any(), any());
+        verify(propertyRepo).search(eq(""), any(), eq(""), eq(""), any(), isNull(), any());
         verify(availability, never()).freeUnits(any(), any(), any());
     }
 
@@ -152,7 +153,7 @@ class PropertyPublicReadTest {
     void searchHidesBlockedOwners() {
         when(currentUser.getOrNull()).thenReturn(stranger);
         when(blocks.hiddenOwnerIds(stranger)).thenReturn(java.util.Set.of(7L));
-        controller.search(null, null, null, null, null, null, null, 0, 20);
-        verify(propertyRepo).search(any(), any(), any(), any(), eq(java.util.Set.of(7L)), any());
+        controller.search(null, null, null, null, null, null, null, 0, 20, false);
+        verify(propertyRepo).search(any(), any(), any(), any(), eq(java.util.Set.of(7L)), isNull(), any());
     }
 }

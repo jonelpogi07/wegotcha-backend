@@ -43,13 +43,15 @@ public class ServiceProviderController {
             @RequestParam(required = false) String city,
             @RequestParam(required = false) Boolean isAvailable,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "false") boolean saved) {
         if (!systemSettingsService.isServicesEnabled()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Services feature is disabled");
         }
         User viewer = currentUser.getOrNull();
         return providerRepo.search(
                 clean(q), category, clean(barangay), clean(city), isAvailable, blockService.hiddenOwnerIds(viewer),
+                com.wegotcha.backend.service.FavoriteService.savedBy(saved, viewer),
                 PageRequest.of(page, Math.min(size, 50), com.wegotcha.backend.common.NearSort.byHome(viewer,
                         com.wegotcha.backend.common.NearSort.privatePin("p.lat"), com.wegotcha.backend.common.NearSort.privatePin("p.lng"),
                         Sort.by(Sort.Order.asc("name"), Sort.Order.asc("id")))))

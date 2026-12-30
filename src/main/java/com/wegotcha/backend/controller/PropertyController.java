@@ -57,20 +57,22 @@ public class PropertyController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate checkOut,
             @RequestParam(required = false) Integer guests,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "false") boolean saved) {
         requireEnabled();
         boolean dated = hasStayDates(checkIn, checkOut);
         User viewer = currentUser.getOrNull();
+        Long savedBy = com.wegotcha.backend.service.FavoriteService.savedBy(saved, viewer);
         java.util.Collection<Long> hidden = blockService.hiddenOwnerIds(viewer);
         Sort order = com.wegotcha.backend.common.NearSort.byHome(viewer, "p.lat", "p.lng", Sort.by(Sort.Order.asc("name"), Sort.Order.asc("id")));
         Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 50), order);
         if (!dated && guests == null) {
-            return propertyRepo.search(clean(q), type, clean(city), clean(barangay), hidden, pageable)
+            return propertyRepo.search(clean(q), type, clean(city), clean(barangay), hidden, savedBy, pageable)
                     .map(p -> publicDto(p, null, null, false));
         }
         // shortcut: availability is filtered in memory over at most 200 candidates (nearest first, or by name), so later matches
         // can be missed; move it into SQL if listings reach the hundreds.
-        List<PropertyDTO> hits = propertyRepo.search(clean(q), type, clean(city), clean(barangay), hidden,
+        List<PropertyDTO> hits = propertyRepo.search(clean(q), type, clean(city), clean(barangay), hidden, savedBy,
                         PageRequest.of(0, 200, order))
                 .stream()
                 .map(p -> publicDto(p, dated ? checkIn : null, dated ? checkOut : null, false))

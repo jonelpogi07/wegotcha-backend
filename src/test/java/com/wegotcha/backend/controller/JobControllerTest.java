@@ -365,16 +365,16 @@ class JobControllerTest {
         for (long i = 1; i <= 3; i++) open.add(JobPost.builder().id(i).poster(poster).locationLat(15.285).locationLng(120.565).build());
         open.add(JobPost.builder().id(4L).poster(poster).locationLat(15.40).locationLng(120.565).build());
         open.add(JobPost.builder().id(5L).poster(poster).build());
-        when(jobRepository.searchOpenJobs(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyDouble(), anyDouble(), anyDouble(), anyDouble(), any()))
+        when(jobRepository.searchOpenJobs(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyDouble(), anyDouble(), anyDouble(), anyDouble(), any(), any()))
             .thenReturn(new org.springframework.data.domain.PageImpl<>(open));
 
-        var first = controller.search(null, null, null, null, null, null, null, null, 3.0, null, 0, 2);
-        var second = controller.search(null, null, null, null, null, null, null, null, 3.0, null, 1, 2);
-        var any = controller.search(null, null, null, null, null, null, null, null, null, null, 0, 20);
+        var first = controller.search(null, null, null, null, null, null, null, null, 3.0, null, 0, 2, false);
+        var second = controller.search(null, null, null, null, null, null, null, null, 3.0, null, 1, 2, false);
+        var any = controller.search(null, null, null, null, null, null, null, null, null, null, 0, 20, false);
 
-        when(jobRepository.searchOpenJobs(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyDouble(), anyDouble(), anyDouble(), anyDouble(), any()))
+        when(jobRepository.searchOpenJobs(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyDouble(), anyDouble(), anyDouble(), anyDouble(), any(), any()))
             .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(open.get(4), open.get(3), open.get(1), open.get(0))));
-        var nearest = controller.search(null, null, null, null, null, null, null, null, null, "nearest", 0, 3);
+        var nearest = controller.search(null, null, null, null, null, null, null, null, null, "nearest", 0, 3, false);
         assertEquals(List.of(2L, 1L, 4L), nearest.getContent().stream().map(JobPostDTO::getId).toList());
         assertEquals(4, nearest.getTotalElements());
 
@@ -392,18 +392,18 @@ class JobControllerTest {
         JobPostRepository jobRepository = mock(JobPostRepository.class);
         CurrentUser currentUser = mock(CurrentUser.class);
         JobController controller = controller(jobRepository, mock(ServiceProviderRepository.class), currentUser);
-        when(jobRepository.searchOpenJobs(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyDouble(), anyDouble(), anyDouble(), anyDouble(), any()))
+        when(jobRepository.searchOpenJobs(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyDouble(), anyDouble(), anyDouble(), anyDouble(), any(), any()))
             .thenReturn(org.springframework.data.domain.Page.empty());
 
-        controller.search(null, null, null, null, null, null, java.util.List.of(JobTiming.URGENT), true, null, null, 0, 20);
-        controller.search(null, null, null, null, null, null, java.util.List.of(), null, null, null, 0, 20);
+        controller.search(null, null, null, null, null, null, java.util.List.of(JobTiming.URGENT), true, null, null, 0, 20, false);
+        controller.search(null, null, null, null, null, null, java.util.List.of(), null, null, null, 0, 20, false);
 
         verify(jobRepository).searchOpenJobs(eq(""), isNull(), eq(""), eq(""), isNull(), isNull(),
-            eq(java.util.List.of(JobTiming.URGENT)), eq(true), any(java.time.LocalDateTime.class), isNull(), isNull(), eq(false), eq(0.0), eq(0.0), eq(1.0), eq(JobPostRepository.ANYWHERE),
+            eq(java.util.List.of(JobTiming.URGENT)), eq(true), any(java.time.LocalDateTime.class), isNull(), isNull(), eq(false), eq(0.0), eq(0.0), eq(1.0), eq(JobPostRepository.ANYWHERE), isNull(),
             any());
         // An empty schedule list means "any schedule", not "no schedule".
         verify(jobRepository).searchOpenJobs(eq(""), isNull(), eq(""), eq(""), isNull(), isNull(),
-            isNull(), isNull(), any(java.time.LocalDateTime.class), isNull(), isNull(), eq(false), eq(0.0), eq(0.0), eq(1.0), eq(JobPostRepository.ANYWHERE),
+            isNull(), isNull(), any(java.time.LocalDateTime.class), isNull(), isNull(), eq(false), eq(0.0), eq(0.0), eq(1.0), eq(JobPostRepository.ANYWHERE), isNull(),
             any());
     }
 

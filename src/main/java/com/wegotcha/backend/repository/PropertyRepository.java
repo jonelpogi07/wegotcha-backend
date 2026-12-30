@@ -34,11 +34,13 @@ public interface PropertyRepository extends JpaRepository<Property, Long> {
             "AND (:type IS NULL OR p.type = :type) " +
             "AND (:city = '' OR LOWER(TRIM(p.city)) = LOWER(TRIM(:city))) " +
             "AND (:barangay = '' OR LOWER(TRIM(p.barangay)) = LOWER(TRIM(:barangay))) " +
-            "AND p.owner.id NOT IN :hiddenOwnerIds")
+            "AND p.owner.id NOT IN :hiddenOwnerIds " +
+            "AND (:savedBy IS NULL OR p.id IN (SELECT f.businessId FROM Favorite f WHERE f.userId = :savedBy AND f.kind = com.wegotcha.backend.domain.SavedKind.PROPERTY))")
     Page<Property> search(@Param("q") String q,
                           @Param("type") PropertyType type,
                           @Param("city") String city,
                           @Param("barangay") String barangay,
                           @Param("hiddenOwnerIds") java.util.Collection<Long> hiddenOwnerIds,
+                          @Param("savedBy") Long savedBy,
                           Pageable pageable);
 }

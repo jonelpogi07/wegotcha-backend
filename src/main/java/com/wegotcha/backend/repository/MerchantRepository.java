@@ -56,7 +56,8 @@ public interface MerchantRepository extends JpaRepository<Merchant, Long> {
             "AND (:barangay = '' OR LOWER(TRIM(m.barangay)) = LOWER(TRIM(:barangay))) " +
             "AND (:city = '' OR LOWER(TRIM(m.city)) = LOWER(TRIM(:city))) " +
             "AND (:isOpen IS NULL OR m.isOpen = :isOpen) " +
-            "AND m.owner.id NOT IN :hiddenOwnerIds")
+            "AND m.owner.id NOT IN :hiddenOwnerIds " +
+            "AND (:savedBy IS NULL OR m.id IN (SELECT f.businessId FROM Favorite f WHERE f.userId = :savedBy AND f.kind = com.wegotcha.backend.domain.SavedKind.MERCHANT))")
     Page<Merchant> search(@Param("q") String q,
                           @Param("categories") List<MerchantCategory> categories,
                           @Param("filterByCategory") boolean filterByCategory,
@@ -64,5 +65,6 @@ public interface MerchantRepository extends JpaRepository<Merchant, Long> {
                           @Param("city") String city,
                           @Param("isOpen") Boolean isOpen,
                           @Param("hiddenOwnerIds") java.util.Collection<Long> hiddenOwnerIds,
+                          @Param("savedBy") Long savedBy,
                           Pageable pageable);
 }

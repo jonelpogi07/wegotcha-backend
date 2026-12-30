@@ -18,6 +18,9 @@ import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Modifying;
 
 public interface JobPostRepository extends JpaRepository<JobPost, Long> {
+    @EntityGraph(attributePaths = {"poster"})
+    List<JobPost> findWithPosterByIdIn(java.util.Collection<Long> ids);
+
     List<JobPost> findByPosterIdAndStatus(Long posterId, JobStatus status);
 
     /** Open gigs whose scheduled time has passed; ExpiredGigService closes these. */
@@ -167,6 +170,7 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
             "  OR (:providerId IS NOT NULL AND j.targetProviderId = :providerId)) " +
             // The viewer's own gigs are in their own list.
             "AND (:viewerId IS NULL OR j.poster.id <> :viewerId) " +
+            "AND (:savedBy IS NULL OR j.id IN (SELECT f.businessId FROM Favorite f WHERE f.userId = :savedBy AND f.kind = com.wegotcha.backend.domain.SavedKind.GIG)) " +
             // timing is saved as text, so sorting by the column itself would put FLEXIBLE first.
             // Gigs near home come first in the usual order, then the rest by distance; without a home pin all are 0.
             // Uses the middle of the 500 m grid square, like the distance shown: the exact place stays private.
@@ -189,6 +193,7 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
                                  @Param("homeLng") double homeLng,
                                  @Param("lngScale") double lngScale,
                                  @Param("nearSq") double nearSq,
+                                 @Param("savedBy") Long savedBy,
                                  Pageable pageable);
 
     /** Squared distance from the viewer's home, in degrees of latitude. */

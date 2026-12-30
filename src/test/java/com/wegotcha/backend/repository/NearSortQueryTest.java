@@ -44,7 +44,7 @@ class NearSortQueryTest {
 
     private List<String> stores(User who, int size) {
         Pageable page = PageRequest.of(0, size, NearSort.byHome(who, "m.lat", "m.lng", BY_NAME));
-        return merchants.search(tag, List.of(MerchantCategory.values()), false, "", "", null, List.of(-1L), page).map(m -> m.getName().substring(tag.length())).getContent();
+        return merchants.search(tag, List.of(MerchantCategory.values()), false, "", "", null, List.of(-1L), null, page).map(m -> m.getName().substring(tag.length())).getContent();
     }
 
     @Test
@@ -68,9 +68,9 @@ class NearSortQueryTest {
                 .barangay("b").city("c").lat(lat).lng(120.565).startingRate(100.0).isVerified(true).isActive(true).build());
             packages.saveAndFlush(ServicePackage.builder().provider(p).name("On").rate(100.0).build());
         }
-        assertEquals(List.of(tag + " B near", tag + " A far"), properties.search(tag, null, "", "", List.of(-1L),
+        assertEquals(List.of(tag + " B near", tag + " A far"), properties.search(tag, null, "", "", List.of(-1L), null,
             PageRequest.of(0, 10, NearSort.byHome(viewer, "p.lat", "p.lng", BY_NAME))).map(Property::getName).getContent());
-        assertEquals(List.of(tag + " B near", tag + " A far"), providers.search(tag, null, "", "", null, List.of(-1L),
+        assertEquals(List.of(tag + " B near", tag + " A far"), providers.search(tag, null, "", "", null, List.of(-1L), null,
             PageRequest.of(0, 10, NearSort.byHome(viewer, NearSort.privatePin("p.lat"), NearSort.privatePin("p.lng"), BY_NAME)))
             .map(ServiceProvider::getName).getContent());
     }
@@ -83,7 +83,7 @@ class NearSortQueryTest {
 
     private List<String> gigs(double nearSq, int size) {
         return jobs.searchOpenJobs(tag, null, "", "", null, null, null, null, ManilaTime.now(), null, null, false,
-            BAMBAN, 120.565, NearSort.lngScale(BAMBAN), nearSq, PageRequest.of(0, size)).map(j -> j.getTitle().substring(tag.length())).getContent();
+            BAMBAN, 120.565, NearSort.lngScale(BAMBAN), nearSq, null, PageRequest.of(0, size)).map(j -> j.getTitle().substring(tag.length())).getContent();
     }
 
     @Test

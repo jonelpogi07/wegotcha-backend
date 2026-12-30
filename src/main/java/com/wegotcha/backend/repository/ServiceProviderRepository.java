@@ -56,12 +56,14 @@ public interface ServiceProviderRepository extends JpaRepository<ServiceProvider
             "AND (:isAvailable IS NULL OR p.isAvailable = :isAvailable) " +
             // Nothing to book yet: the owner sees why on their service page.
             "AND EXISTS (SELECT 1 FROM ServicePackage sp WHERE sp.provider = p AND sp.isActive = true) " +
-            "AND p.owner.id NOT IN :hiddenOwnerIds")
+            "AND p.owner.id NOT IN :hiddenOwnerIds " +
+            "AND (:savedBy IS NULL OR p.id IN (SELECT f.businessId FROM Favorite f WHERE f.userId = :savedBy AND f.kind = com.wegotcha.backend.domain.SavedKind.SERVICE))")
     Page<ServiceProvider> search(@Param("q") String q,
                                  @Param("category") ServiceCategory category,
                                  @Param("barangay") String barangay,
                                  @Param("city") String city,
                                  @Param("isAvailable") Boolean isAvailable,
                                  @Param("hiddenOwnerIds") java.util.Collection<Long> hiddenOwnerIds,
+                                 @Param("savedBy") Long savedBy,
                                  Pageable pageable);
 }

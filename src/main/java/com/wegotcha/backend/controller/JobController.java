@@ -84,7 +84,8 @@ public class JobController {
             @RequestParam(required = false) Double maxKm,
             @RequestParam(required = false) String sort,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "false") boolean saved) {
         Pageable pageable = PageRequest.of(
             Math.max(0, page),
             Math.min(size, 50)); // searchOpenJobs sorts: near home first, then urgent, dated, flexible, newest first
@@ -111,6 +112,7 @@ public class JobController {
                 hasHome ? viewer.getHomeLng() : 0,
                 hasHome ? NearSort.lngScale(viewer.getHomeLat()) : 1,
                 !hasHome ? JobPostRepository.ANYWHERE : nearest ? -1 : NearSort.squaredDegrees(NearSort.LOCAL_KM),
+                com.wegotcha.backend.service.FavoriteService.savedBy(saved, viewer),
                 // shortcut: a distance filter looks at the 200 nearest gigs; move it into SQL if one area has more open at once.
                 maxKm == null && !nearest ? pageable : PageRequest.of(0, 200))
             .map(j -> toDto(j, viewer));

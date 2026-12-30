@@ -39,7 +39,7 @@ class SearchTextQueryTest {
     }
 
     private List<String> stayNames(String q) {
-        return properties.search(q, null, "", "", List.of(-1L), PAGE).map(Property::getName).getContent();
+        return properties.search(q, null, "", "", List.of(-1L), null, PAGE).map(Property::getName).getContent();
     }
 
     @Test
