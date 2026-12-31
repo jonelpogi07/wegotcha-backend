@@ -35,6 +35,8 @@ public class ApplicationController {
     private final com.wegotcha.backend.service.BusinessStaffService staff;
     private final com.wegotcha.backend.repository.ServiceProviderRepository providerRepo;
     private final com.wegotcha.backend.service.BlockService blockService;
+    private final com.wegotcha.backend.service.OpenFees openFees;
+    private final org.springframework.context.ApplicationEventPublisher publisher;
 
     @GetMapping("/mine")
     public Page<ApplicationDTO> mine(
@@ -293,6 +295,7 @@ public class ApplicationController {
     /** Hires the gigster: one accepted application per gig, enforced by the caller holding the gig lock. */
     private void hire(Application a, JobPost job, Double agreedPrice) {
         if (com.wegotcha.backend.common.CurrentUser.paused(job.getPoster())) throw conflict("This client can't hire right now");
+        if (com.wegotcha.backend.common.CurrentUser.suspended(a.getApplicant())) throw conflict("This person can't take gigs right now");
         requireWorkerIdVerified(a, job);
         requireWorkerCanPayFee(a, job, agreedPrice != null ? agreedPrice : job.getAmount());
         a.setStatus(ApplicationStatus.ACCEPTED);
@@ -306,6 +309,10 @@ public class ApplicationController {
         job.setStatus(JobStatus.IN_PROGRESS);
         job.setUpdatedAt(ManilaTime.now());
         jobRepo.save(job);
+        // Their own status stays as it is: changing it here would lock their row after the gig, the other way around from cancel().
+        appRepo.findByJobId(job.getId()).stream()
+            .filter(other -> !other.getId().equals(a.getId()) && other.getStatus() != ApplicationStatus.INVITED && !ended(other))
+            .forEach(chatNotificationService::postNotChosenNotice);
     }
 
     /** Stores and service providers are checked when they create their profile, so ones from before the ID check keep working. */
@@ -333,10 +340,10 @@ public class ApplicationController {
         int fee = com.wegotcha.backend.service.ServiceFee.amount(price == null ? 0 : price, s.getGigsterFeePercent());
         User worker = a.getApplicant();
         int balance = worker.getGigCoins() == null ? 0 : worker.getGigCoins();
-        long required = fee + jobRepo.findOpenGigsWithFee(worker.getId(), job.getId()).stream()
-            .mapToLong(open -> com.wegotcha.backend.service.ServiceFee.gigster(open, s)).sum();
+        long required = fee + openFees.of(worker.getId(), job.getId());
         if (balance >= required) {
             job.setGigsterFee(fee); // hire() saves the gig
+            job.setGigsterFeePercent(com.wegotcha.backend.service.ServiceFee.percent(s.getGigsterFeePercent()));
             return;
         }
         if (accessService.isPoster(a)) {
@@ -346,7 +353,7 @@ public class ApplicationController {
         throw conflict(required == fee
                 ? "A " + fee + " GigCoin system fee is charged when this gig is completed. You have " + balance
                         + ", which is not enough to pay it."
-                : "This gig's system fee is " + fee + " GigCoins. With your other open gigs you need "
+                : "This gig's system fee is " + fee + " GigCoins. With your other open work you need "
                         + required + ", and you have " + balance + ".");
     }
 
@@ -413,7 +420,7 @@ public class ApplicationController {
 
 @Transactional
     @PostMapping("/{id}/cancel")
-    public ApplicationDTO cancel(@PathVariable Long id) {
+    public ApplicationDTO cancel(@PathVariable Long id, @RequestBody(required = false) com.wegotcha.backend.dto.CancelStayRequest body) {
         Application a = accessService.getApplicationForApplicantForUpdate(id);
         boolean wasAccepted = a.getStatus() == ApplicationStatus.ACCEPTED;
         JobPost job = jobRepo.findByIdForUpdate(a.getJob().getId()).orElseThrow();
@@ -422,6 +429,11 @@ public class ApplicationController {
         if (ended(a) || now == JobStatus.COMPLETED || now == JobStatus.CANCELLED) {
             throw conflict(now == JobStatus.COMPLETED ? "This gig is already completed" : "This application is already closed");
         }
+        // Same rule as the client who cancels after the arrival. An app from before this sends no body.
+        boolean arrived = wasAccepted && job.getArrivedAt() != null;
+        String reason = !arrived || body == null || body.getReason() == null ? "" : body.getReason().trim();
+        if (arrived && body != null && reason.isEmpty()) throw badRequest("You already arrived. Write why you are leaving.");
+        if (reason.length() > 300) throw badRequest("The reason must be 300 characters or fewer");
         a.setStatus(ApplicationStatus.CANCELLED);
         // Declining the poster's counteroffer rejects it; otherwise the gigster withdraws their own price.
         a.closeOffer(a.getOfferStatus() == OfferStatus.PENDING_APPLICANT ? OfferEntry.Status.REJECTED : OfferEntry.Status.WITHDRAWN);
@@ -442,7 +454,11 @@ public class ApplicationController {
             job.setUpdatedAt(ManilaTime.now());
             jobRepo.save(job);
             // Notify the client via a system message in the application's chat thread.
-            chatNotificationService.postWithdrawalNotice(a.getId(), accessService.currentUser(), job.getPoster(), job.getTitle());
+            chatNotificationService.postWithdrawalNotice(a.getId(), accessService.currentUser(), job.getPoster(), job.getTitle(), reason);
+            if (arrived) {
+                publisher.publishEvent(new com.wegotcha.backend.service.AdminAlerts.Alert(a.getApplicant().getId(), "Left after arrival",
+                    "left \"" + job.getTitle() + "\" after arriving. Reason: " + (reason.isEmpty() ? "none given" : reason), "/admin?tab=gigs", "late-withdraw:" + a.getId()));
+            }
         }
         return toDto(a);
     }
@@ -526,6 +542,11 @@ public class ApplicationController {
         if (a.getReportId() != null) {
             throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.CONFLICT, "A report already exists for this gig");
+        }
+        // Someone who only applied, or who left the gig, has nobody to report.
+        if (a.getStatus() != ApplicationStatus.ACCEPTED || !a.getId().equals(a.getJob().getAcceptedApplicationId())) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.FORBIDDEN, "Only the person hired for this gig can report it");
         }
         // The client can cancel after accepting; the gigster still needs to be able to report that.
         com.wegotcha.backend.service.ReportService.requireNoShowReportable(a.getJob());

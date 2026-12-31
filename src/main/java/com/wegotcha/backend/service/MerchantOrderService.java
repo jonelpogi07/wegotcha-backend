@@ -46,6 +46,7 @@ public class MerchantOrderService {
     private final ReviewRepository reviewRepo;
     private final BusinessStaffService staff;
     private final MerchantProductRepository productRepo;
+    private final OpenFees openFees;
 
     // ---- client ----
 
@@ -91,7 +92,7 @@ public class MerchantOrderService {
             codPolicy.requireAllowed(client, itemSubtotal + fee + quote.getDeliveryFee());
         }
         int balance = merchant.getOwner().getGigCoins() == null ? 0 : merchant.getOwner().getGigCoins();
-        if (fee + orderRepo.sumOpenFees(merchant.getId()) > balance) {
+        if (fee + openFees.of(merchant.getOwner().getId(), 0L) > balance) {
             lowBalance.refused(merchant.getOwner(), "orders", "A customer tried to order from " + merchant.getName());
             throw conflict("This store can't take orders right now");
         }
@@ -207,6 +208,10 @@ public class MerchantOrderService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can't take your own order");
         }
         staff.refuseOwnWorkplace(BusinessKind.MERCHANT, o.getMerchant().getId(), user);
+        // Same words as losing the race: a block is never told to the other side.
+        if (blockService.isBlocked(user.getId(), o.getClient().getId()) || blockService.isBlocked(user.getId(), o.getMerchant().getOwner().getId())) {
+            throw conflict("Another rider took this");
+        }
         SystemSettings s = settings.getOrCreate();
         // shortcut: count-then-claim can let one rider's two simultaneous accepts both pass; a per-rider lock if that matters.
         if (orderRepo.countActiveForRider(rider.getId()) >= s.getRiderMaxActiveOrders()) {
@@ -379,7 +384,8 @@ public class MerchantOrderService {
         if (!o.getClient().getId().equals(caller.getId())) throw notFound();
         if (o.getStatus() != PICKED_UP) throw conflict("You can only report an order that is on the way");
         if (o.getReturnStartedAt() != null) throw conflict("Your rider waited for you, so the order is going back to the store");
-        if (o.getWaitStartedAt() != null) throw conflict("Your rider is at your address now. Please meet them");
+        // A rider whose phone went quiet may not be there at all, so the client can speak up again.
+        if (o.getWaitStartedAt() != null && !DoorWait.silent(o, ManilaTime.now())) throw conflict("Your rider is at your address now. Please meet them");
         if (!CLIENT_NOT_RECEIVED.equals(o.getFlagReason())) {
             o.setFlaggedAt(ManilaTime.now());
             o.setFlagReason(CLIENT_NOT_RECEIVED);
@@ -817,6 +823,7 @@ public class MerchantOrderService {
                 .riderStoreChatThreadId(riderStoreChat(o, viewer))
                 .chatThreadId(o.getRider() == null ? null : ChatNotificationService.deliveryThreadId(o.getId()))
                 .waitStartedAt(o.getWaitStartedAt()).waitEndsAt(DoorWait.endsAt(o))
+                .waitSilent(o.getWaitStartedAt() != null && DoorWait.silent(o, ManilaTime.now()))
                 .returnStartedAt(o.getReturnStartedAt()).returnedAt(o.getReturnedAt()).resumeStatus(o.getResumeStatus())
                 .createdAt(o.getCreatedAt()).updatedAt(o.getUpdatedAt())
                 .build();
@@ -938,7 +945,7 @@ public class MerchantOrderService {
     }
 
     private MerchantOrder lockRiderOrder(Long id, User user) {
-        PartnerRider rider = riders.requireActiveRider(user);
+        PartnerRider rider = riders.requireRider(user);
         MerchantOrder o = lock(id);
         if (o.getRider() == null || !o.getRider().getId().equals(rider.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This isn't your order");
@@ -947,7 +954,8 @@ public class MerchantOrderService {
     }
 
     void requireOrderable(Merchant merchant) {
-        if (!Boolean.TRUE.equals(merchant.getIsVerified()) || !Boolean.TRUE.equals(merchant.getIsActive())) {
+        if (!Boolean.TRUE.equals(merchant.getIsVerified()) || !Boolean.TRUE.equals(merchant.getIsActive())
+                || CurrentUser.suspended(merchant.getOwner())) {
             throw conflict("This merchant is not currently approved for orders");
         }
         if (!Boolean.TRUE.equals(merchant.getIsOpen())) throw conflict("This merchant is currently closed");

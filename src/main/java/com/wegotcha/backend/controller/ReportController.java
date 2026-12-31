@@ -39,12 +39,6 @@ public class ReportController {
         return reportService.toDto(r);
     }
 
-    @PostMapping
-    public ReportDTO create(@RequestBody CreateReportRequest req) {
-        User u = currentUser.requireNonAdmin();
-        return reportService.createReport(u, req);
-    }
-
     /** Report a user's profile or a gig, store, service or property listing. */
     @PostMapping("/target")
     public ReportDTO createTarget(@jakarta.validation.Valid @RequestBody CreateTargetReportRequest req) {

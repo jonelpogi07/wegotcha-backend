@@ -107,8 +107,14 @@ public class JobPost {
     private Integer screeningFeePaid;
     /** GigCoins the worker pays on completion, saved when they are hired so a later change by the admin does not touch it. */
     private Integer gigsterFee;
+    /** The percent behind gigsterFee, kept for hourly gigs: their full fee is known only when the hours are. */
+    private Integer gigsterFeePercent;
     /** The client said the work is not finished yet; the days before it closes by itself count from here. */
     private LocalDateTime notFinishedAt;
+    /** The worker said the work is done. It completes 24 hours later unless the client objects, which empties this. */
+    private LocalDateTime workerDoneAt;
+    /** Hourly gigs: the hours given when the work was done. Empty counts as one hour. */
+    private Double hoursWorked;
 
     /** Set when the gig ends. Empty on gigs that ended before these were saved. */
     private LocalDateTime completedAt;

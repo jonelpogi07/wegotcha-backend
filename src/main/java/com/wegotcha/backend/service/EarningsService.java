@@ -61,11 +61,11 @@ public class EarningsService {
           UNION ALL
           SELECT CASE WHEN j.source_type = 'SERVICE' THEN 'SERVICE' ELSE 'GIG' END, j.id, j.title, concat_ws(' ', u.first_name, u.last_name),
                  COALESCE(j.completed_at, j.cancelled_at, j.updated_at),
-                 CASE WHEN j.status <> 'COMPLETED' THEN 0 WHEN j.source_type = 'SERVICE' THEN j.amount + COALESCE(j.platform_fee, 0) ELSE COALESCE(j.amount, 0) END,
+                 CASE WHEN j.status <> 'COMPLETED' THEN 0 WHEN j.source_type = 'SERVICE' THEN j.amount + COALESCE(j.platform_fee, 0) ELSE COALESCE(j.amount, 0) * COALESCE(j.hours_worked, 1) END,
                  CASE WHEN j.status <> 'COMPLETED' THEN 0 WHEN j.source_type = 'SERVICE' THEN COALESCE(j.platform_fee, 0)
                       ELSE COALESCE((SELECT -SUM(t.amount) FROM gig_coin_transactions t
                              WHERE t.job_id = j.id AND t.user_id = :me AND t.type = 'COMPLETION_DEDUCTION_GIGSTER_BOOKING'), 0) END, 0,
-                 CASE j.status WHEN 'COMPLETED' THEN 'DONE' ELSE 'CANCELLED' END, COALESCE(j.compensation_type = 'HOURLY', FALSE)
+                 CASE j.status WHEN 'COMPLETED' THEN 'DONE' ELSE 'CANCELLED' END, COALESCE(j.compensation_type = 'HOURLY' AND j.hours_worked IS NULL, FALSE)
             FROM applications a JOIN job_posts j ON j.accepted_application_id = a.id AND j.id = a.job_id JOIN users u ON u.id = j.poster_id
            WHERE a.applicant_id = :me AND j.status IN ('COMPLETED', 'CANCELLED')
         ) e WHERE at >= :from AND at < :end""";

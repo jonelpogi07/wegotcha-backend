@@ -33,7 +33,8 @@ class StayBookingServiceTest {
     private final ChatNotificationService chatNotifications = mock(ChatNotificationService.class);
     private final BlockService blocks = mock(BlockService.class);
     private final LowBalanceNotifier lowBalance = mock(LowBalanceNotifier.class);
-    private final StayBookingService service = new StayBookingService(roomRepo, bookingRepo, availability, settings, chatNotifications, blocks, lowBalance, com.wegotcha.backend.support.TestStaff.none());
+    private final OpenFees openFees = mock(OpenFees.class);
+    private final StayBookingService service = new StayBookingService(roomRepo, bookingRepo, availability, settings, chatNotifications, blocks, lowBalance, com.wegotcha.backend.support.TestStaff.none(), openFees);
 
     private static final LocalDate TODAY = ManilaTime.today();
     private final User owner = User.builder().id(7L).firstName("Olive").phone("09170000007").build();
@@ -86,7 +87,7 @@ class StayBookingServiceTest {
     @Test
     void ownerWhoCannotCoverThisAndOpenStaysIsRefusedAndNotified() {
         owner.setGigCoins(500); // this stay 480 + open 100
-        when(bookingRepo.findOpenFeeBasesByOwner(7L)).thenReturn(java.util.List.<Object[]>of(new Object[]{1000.0, null}));
+        when(openFees.of(7L, 0L)).thenReturn(100L);
         assertStatus(HttpStatus.CONFLICT, validReq(), guest);
         verify(lowBalance).refused(owner, "bookings", "A guest tried to book Villa");
     }
@@ -94,7 +95,7 @@ class StayBookingServiceTest {
     @Test
     void ownerWhoCoversThisAndOpenStaysIsAllowed() {
         owner.setGigCoins(580);
-        when(bookingRepo.findOpenFeeBasesByOwner(7L)).thenReturn(java.util.List.<Object[]>of(new Object[]{1000.0, null}));
+        when(openFees.of(7L, 0L)).thenReturn(100L);
         service.book(guest, validReq());
         verify(bookingRepo).save(any(StayBooking.class));
         verifyNoInteractions(lowBalance);

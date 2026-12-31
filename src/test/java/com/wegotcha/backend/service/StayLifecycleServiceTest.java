@@ -73,6 +73,30 @@ class StayLifecycleServiceTest {
     }
 
     @Test
+    void aRequestForTodayCanBeTakenBackUntilTheHostAccepts() {
+        booking.setCheckIn(TODAY);
+        booking.setStatus(StayStatus.PENDING);
+        service.cancel(guest, 12L, null);
+        assertEquals(StayStatus.CANCELLED, booking.getStatus());
+    }
+
+    @Test
+    void theGuestMustBeAtThePropertyToReportAMissingHost() {
+        booking.setCheckIn(TODAY);
+        property.setCheckInTime(java.time.LocalTime.MIDNIGHT);
+        property.setLat(15.2);
+        property.setLng(120.5);
+        assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L, new com.wegotcha.backend.dto.PinDTO(15.21, 120.5, null))); // 1.1 km away
+        assertStatus(HttpStatus.BAD_REQUEST, () -> service.hostNoShow(guest, 12L, new com.wegotcha.backend.dto.PinDTO()));
+        service.hostNoShow(guest, 12L, new com.wegotcha.backend.dto.PinDTO(15.201, 120.5, null));
+        verify(reports).save(argThat(r -> r.getNote().contains("111 m from the pin")));
+
+        booking.setStatus(StayStatus.CONFIRMED);
+        service.hostNoShow(guest, 12L, null); // an app from before this sends nothing: the admin is told
+        verify(reports).save(argThat(r -> r.getNote().contains("sent no location")));
+    }
+
+    @Test
     void ownerCancelNeedsAReasonAndCountsAgainstTheProperty() {
         assertStatus(HttpStatus.BAD_REQUEST, () -> service.cancel(owner, 12L, " "));
         verify(bookingRepo, never()).save(any());
@@ -655,19 +679,19 @@ class StayLifecycleServiceTest {
 
     @Test
     void theGuestReportsAMissingHostOnceTheDateArrives() {
-        assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L)); // two days early
+        assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L, null)); // two days early
         booking.setCheckIn(TODAY);
         property.setCheckInTime(java.time.LocalTime.of(23, 59));
-        assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L)); // the host only has to be there from the check-in time
+        assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L, null)); // the host only has to be there from the check-in time
         property.setCheckInTime(java.time.LocalTime.MIDNIGHT);
-        assertStatus(HttpStatus.FORBIDDEN, () -> service.hostNoShow(owner, 12L));
-        service.hostNoShow(guest, 12L);
+        assertStatus(HttpStatus.FORBIDDEN, () -> service.hostNoShow(owner, 12L, null));
+        service.hostNoShow(guest, 12L, null);
         assertEquals(StayStatus.CANCELLED, booking.getStatus());
         verify(reports).save(argThat(r -> r.getTargetUser() == owner && r.getReporter() == guest && r.getTargetId() == 3L));
         assertStatus(HttpStatus.CONFLICT, () -> service.noShow(owner, 12L)); // the host cannot answer with a no-show
 
         booking.setStatus(StayStatus.CHECKED_IN);
-        assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L));
+        assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L, null));
     }
 
     // ---- downpayment ----
@@ -876,10 +900,10 @@ class StayLifecycleServiceTest {
     void aSilentHostCannotKeepTheMoney() {
         property.setCheckInTime(java.time.LocalTime.MIDNIGHT);
         paid();
-        assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L));
+        assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L, null));
         booking.setCheckIn(TODAY);
         assertFalse(step.closeUnpaid(12L));
-        service.hostNoShow(guest, 12L);
+        service.hostNoShow(guest, 12L, null);
         assertEquals(330.0, booking.getDownpaymentRefund());
         verify(reports).save(any(Report.class));
 
@@ -892,7 +916,7 @@ class StayLifecycleServiceTest {
         awaiting(); // nothing sent: no missing-host report
         booking.setPaymentSubmittedAt(null);
         booking.setCheckIn(TODAY);
-        assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L));
+        assertStatus(HttpStatus.CONFLICT, () -> service.hostNoShow(guest, 12L, null));
     }
 
     @Test

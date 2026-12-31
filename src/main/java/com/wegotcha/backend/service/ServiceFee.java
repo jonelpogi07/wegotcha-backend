@@ -12,6 +12,9 @@ public final class ServiceFee {
 
     /** The worker's fee for a gig: the saved one, or for an open gig today's percent. Hired before the percent existed: the old flat fee. */
     public static int gigster(JobPost j, SystemSettings s) {
+        if (j.getGigsterFee() != null && j.getHoursWorked() != null && j.getAmount() != null) {
+            return amount(j.getAmount() * j.getHoursWorked(), j.getGigsterFeePercent() != null ? j.getGigsterFeePercent() : s.getGigsterFeePercent());
+        }
         if (j.getGigsterFee() != null) return j.getGigsterFee();
         return j.getStatus() == JobStatus.OPEN ? amount(j.getAmount() == null ? 0 : j.getAmount(), s.getGigsterFeePercent()) : s.getGigsterBookingFee();
     }

@@ -30,17 +30,17 @@ class GigAutoCompleteServiceTest {
     @Test
     void oneBadGigDoesNotStopTheRest() {
         JobPost bad = gig(1), good = gig(2);
-        when(jobs.findDueForAutoCompleteIds(any())).thenReturn(List.of(1L, 2L));
+        when(jobs.findDueForAutoCompleteIds(any(), any())).thenReturn(List.of(1L, 2L));
         doThrow(new IllegalStateException("boom")).when(completion).complete(bad, null);
         service.closeDue();
         verify(completion).complete(good, null);
-        verify(notices, times(1)).postGigAutoCompletedNotice(any());
+        verify(notices, times(1)).postGigAutoCompletedNotice(any(), eq(false));
     }
 
     @Test
     void aClientWhoObjectedInTheMeantimeKeepsItOpen() {
         gig(1).setNotFinishedAt(ManilaTime.now());
-        when(jobs.findDueForAutoCompleteIds(any())).thenReturn(List.of(1L));
+        when(jobs.findDueForAutoCompleteIds(any(), any())).thenReturn(List.of(1L));
         service.closeDue();
         verifyNoInteractions(completion, notices);
     }

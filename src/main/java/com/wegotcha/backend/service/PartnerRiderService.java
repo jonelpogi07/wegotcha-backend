@@ -93,6 +93,13 @@ public class PartnerRiderService {
                 .orElseThrow(() -> forbidden("You're not an approved rider"));
     }
 
+    /** A suspended rider takes nothing new, but still finishes the orders they already hold. */
+    public PartnerRider requireRider(User user) {
+        return riders.findByUserId(user.getId())
+                .filter(r -> r.getStatus() == PartnerRiderStatus.APPROVED || r.getStatus() == PartnerRiderStatus.SUSPENDED)
+                .orElseThrow(() -> forbidden("You're not an approved rider"));
+    }
+
     @Transactional
     public PartnerRiderDTO setAvailable(boolean available) {
         PartnerRider p = requireActiveRider(currentUser.requireNonAdmin());
@@ -105,7 +112,7 @@ public class PartnerRiderService {
     @Transactional
     public boolean updateLocation(double lat, double lng) {
         GeoUtil.requireValidPin(lat, lng, true);
-        PartnerRider p = requireActiveRider(currentUser.requireNonAdmin());
+        PartnerRider p = requireRider(currentUser.requireNonAdmin());
         var now = ManilaTime.now();
         p.setLastLat(lat);
         p.setLastLng(lng);

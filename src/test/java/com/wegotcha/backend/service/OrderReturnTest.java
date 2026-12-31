@@ -32,7 +32,7 @@ class OrderReturnTest {
     private final MerchantOrderService service = new MerchantOrderService(orders, mock(MerchantRepository.class), currentUser,
         settings, mock(DeliveryFeeCalculator.class), riders, mock(CodPolicy.class), ledger, users, mock(BlockService.class),
         notifications, mock(LowBalanceNotifier.class), dispatch, mock(ReviewRepository.class),
-        com.wegotcha.backend.support.TestStaff.none(), mock(MerchantProductRepository.class));
+        com.wegotcha.backend.support.TestStaff.none(), mock(MerchantProductRepository.class), mock(OpenFees.class));
     private final RiderOrderReleaserImpl tracker = new RiderOrderReleaserImpl(orders, dispatch, notifications,
         com.wegotcha.backend.support.TestStaff.none());
 
@@ -54,6 +54,7 @@ class OrderReturnTest {
         when(orders.save(any(MerchantOrder.class))).thenAnswer(i -> i.getArgument(0));
         when(settings.getOrCreate()).thenReturn(SystemSettings.builder().build());
         when(riders.requireActiveRider(riderUser)).thenReturn(rider);
+        when(riders.requireRider(riderUser)).thenReturn(rider);
         when(users.findByRole(Role.ADMIN)).thenReturn(List.of(admin));
     }
 
@@ -322,9 +323,20 @@ class OrderReturnTest {
     }
 
     @Test
+    void aRiderWhosePhoneWentQuietCanBeReported() {
+        paid(MerchantOrderStatus.PICKED_UP);
+        order.setWaitStartedAt(ManilaTime.now().minusMinutes(20));
+        order.setWaitSeenAt(ManilaTime.now().minusMinutes(6));
+        as(client);
+        assertTrue(service.reportNotDelivered(50L).getWaitSilent());
+        assertEquals("CLIENT_NOT_RECEIVED", order.getFlagReason());
+    }
+
+    @Test
     void theClientCanStillGetTheOrderUntilTheStoreHasItAndCannotReportItMeanwhile() {
         paid(MerchantOrderStatus.PICKED_UP);
         order.setWaitStartedAt(ManilaTime.now());
+        order.setWaitSeenAt(ManilaTime.now());
         as(client);
         assertEquals(409, refused(() -> service.reportNotDelivered(50L)));
         order.setReturnStartedAt(ManilaTime.now());

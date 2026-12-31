@@ -19,6 +19,8 @@ import java.time.LocalDateTime;
 @RequiredArgsConstructor
 public class GigAutoCompleteService {
     static final int DAYS = 3;
+    /** The client's time to object after the worker says the work is done. */
+    static final int HOURS_TO_OBJECT = 24;
 
     private final JobPostRepository jobs;
     private final ApplicationRepository applications;
@@ -28,22 +30,23 @@ public class GigAutoCompleteService {
 
     @Scheduled(fixedRate = 3_600_000)
     public void closeDue() {
-        LocalDateTime cutoff = ManilaTime.now().minusDays(DAYS);
-        for (Long id : jobs.findDueForAutoCompleteIds(cutoff)) {
+        LocalDateTime cutoff = ManilaTime.now().minusDays(DAYS), saidDone = ManilaTime.now().minusHours(HOURS_TO_OBJECT);
+        for (Long id : jobs.findDueForAutoCompleteIds(cutoff, saidDone)) {
             try {
-                new TransactionTemplate(txManager).executeWithoutResult(tx -> close(id, cutoff));
+                new TransactionTemplate(txManager).executeWithoutResult(tx -> close(id, cutoff, saidDone));
             } catch (RuntimeException e) {
                 log.error("Auto-complete of gig #{} failed; continuing with the rest", id, e);
             }
         }
     }
 
-    private void close(Long id, LocalDateTime cutoff) {
+    private void close(Long id, LocalDateTime cutoff, LocalDateTime saidDone) {
         JobPost j = jobs.findByIdForUpdate(id).orElseThrow();
         // The client may have said "not finished" since the list was made.
-        if (j.getNotFinishedAt() != null && j.getNotFinishedAt().isAfter(cutoff)) return;
+        boolean workerDone = j.getWorkerDoneAt() != null && !j.getWorkerDoneAt().isAfter(saidDone);
+        if (!workerDone && j.getNotFinishedAt() != null && j.getNotFinishedAt().isAfter(cutoff)) return;
         if (j.getStatus() != com.wegotcha.backend.domain.JobStatus.IN_PROGRESS) return;
         completion.complete(j, null);
-        if (j.getAcceptedApplicationId() != null) applications.findById(j.getAcceptedApplicationId()).ifPresent(notices::postGigAutoCompletedNotice);
+        if (j.getAcceptedApplicationId() != null) applications.findById(j.getAcceptedApplicationId()).ifPresent(a -> notices.postGigAutoCompletedNotice(a, workerDone));
     }
 }

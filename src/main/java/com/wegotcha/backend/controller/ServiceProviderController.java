@@ -71,7 +71,7 @@ public class ServiceProviderController {
     public ServiceProviderDTO get(@PathVariable Long id) {
         ServiceProvider provider = providerRepo.findWithPackagesById(id).orElseThrow();
         if ((!Boolean.TRUE.equals(provider.getIsVerified()) || !Boolean.TRUE.equals(provider.getIsActive())
-                || provider.getOwner().getRole() == Role.ADMIN)
+                || provider.getOwner().getRole() == Role.ADMIN || CurrentUser.suspended(provider.getOwner()))
                 && !canManageHiddenProfile(provider.getOwner().getId())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }

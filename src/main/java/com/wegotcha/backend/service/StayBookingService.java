@@ -31,6 +31,7 @@ public class StayBookingService {
     private final BlockService blockService;
     private final LowBalanceNotifier lowBalance;
     private final BusinessStaffService staff;
+    private final OpenFees openFees;
 
     @Transactional
     public StayBookingDTO book(User guest, CreateStayRequest req) {
@@ -50,7 +51,8 @@ public class StayBookingService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         Property property = room.getProperty();
         if (!Boolean.TRUE.equals(room.getIsActive()) || !Boolean.TRUE.equals(property.getIsVerified())
-                || !Boolean.TRUE.equals(property.getIsActive()) || property.getOwner().getRole() == Role.ADMIN) {
+                || !Boolean.TRUE.equals(property.getIsActive()) || property.getOwner().getRole() == Role.ADMIN
+                || com.wegotcha.backend.common.CurrentUser.suspended(property.getOwner())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         if (property.getOwner().getId().equals(guest.getId())) {
@@ -90,12 +92,9 @@ public class StayBookingService {
         return StayMapper.toDto(booking, guest);
     }
 
-    /** Same rule as store orders: this stay's fee plus the owner's other open stays must fit the owner's balance. */
+    /** Same rule as store orders: this stay's fee plus the fees of the owner's other open work must fit the owner's balance. */
     private void requireOwnerCanCover(Property property, double total) {
-        long required = ServiceFee.amount(total, property.getCompletionFeePercent());
-        for (Object[] open : bookingRepo.findOpenFeeBasesByOwner(property.getOwner().getId())) {
-            required += open[0] == null ? 0 : ServiceFee.amount((Double) open[0], (Integer) open[1]);
-        }
+        long required = ServiceFee.amount(total, property.getCompletionFeePercent()) + openFees.of(property.getOwner().getId(), 0L);
         Integer balance = property.getOwner().getGigCoins();
         if (required > (balance == null ? 0 : balance)) {
             lowBalance.refused(property.getOwner(), "bookings", "A guest tried to book " + property.getName());

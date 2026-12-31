@@ -58,6 +58,9 @@ public class JobPostDTO {
     /** The hired gigster or provider entered the client's arrival code. */
     private LocalDateTime arrivedAt;
     private LocalDateTime notFinishedAt;
+    /** The worker said it is done; the client has 24 hours from here to object. */
+    private LocalDateTime workerDoneAt;
+    private Double hoursWorked;
     /** Poster only: STILL_NEEDED (closes 24 hours after we asked) or NO_APPLICANTS. */
     private String ownerPrompt;
     /** Direct bookings in the viewer's own lists; null elsewhere. */

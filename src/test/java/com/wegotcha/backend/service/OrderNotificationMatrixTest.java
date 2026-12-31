@@ -30,7 +30,7 @@ class OrderNotificationMatrixTest {
     private final RiderDispatchNotifier dispatch = mock(RiderDispatchNotifier.class);
     private final MerchantOrderService service = new MerchantOrderService(orderRepo, mock(MerchantRepository.class), currentUser,
         settings, mock(DeliveryFeeCalculator.class), riders, mock(CodPolicy.class), mock(GigCoinLedgerService.class), userRepo,
-        mock(BlockService.class), notifications, mock(LowBalanceNotifier.class), dispatch, mock(ReviewRepository.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.repository.MerchantProductRepository.class));
+        mock(BlockService.class), notifications, mock(LowBalanceNotifier.class), dispatch, mock(ReviewRepository.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.repository.MerchantProductRepository.class), mock(OpenFees.class));
 
     private final User owner = User.builder().id(5L).role(Role.USER).build();
     private final User client = User.builder().id(9L).role(Role.USER).build();
@@ -50,6 +50,7 @@ class OrderNotificationMatrixTest {
         when(currentUser.requireNonAdmin()).thenReturn(actor);
         when(currentUser.get()).thenReturn(actor);
         when(riders.requireActiveRider(riderUser)).thenReturn(rider);
+        when(riders.requireRider(riderUser)).thenReturn(rider);
     }
 
     /** Recipients that actually receive it: NotificationService itself drops the actor, so mirror that here. */

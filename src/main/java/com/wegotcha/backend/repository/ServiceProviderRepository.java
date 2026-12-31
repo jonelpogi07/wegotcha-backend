@@ -47,7 +47,7 @@ public interface ServiceProviderRepository extends JpaRepository<ServiceProvider
                                       Pageable pageable);
 
     @Query("SELECT p FROM ServiceProvider p WHERE " +
-            "p.isVerified = true AND p.isActive = true AND p.owner.role <> com.wegotcha.backend.domain.Role.ADMIN AND " +
+            "p.isVerified = true AND p.isActive = true AND p.owner.role <> com.wegotcha.backend.domain.Role.ADMIN AND COALESCE(p.owner.enabled, true) = true AND " +
             "(:q = '' OR LOCATE(LOWER(:q), LOWER(p.name)) > 0 " +
             "OR LOCATE(LOWER(:q), LOWER(COALESCE(p.bio, ''))) > 0) " +
             "AND (:category IS NULL OR p.category = :category) " +

@@ -22,6 +22,7 @@ public class RiderDispatchNotifier {
     private final NotificationService notifications;
     private final BusinessStaffService staff;
     private final SystemSettingsService settings;
+    private final BlockService blocks;
 
     /** Call whenever an order enters SEARCHING_RIDER (first time or released back). */
     public void dispatch(MerchantOrder o) {
@@ -37,13 +38,15 @@ public class RiderDispatchNotifier {
         Merchant m = o.getMerchant();
         Long clientId = o.getClient().getId(), ownerId = m.getOwner().getId();
         var staffIds = staff.activeStaff(com.wegotcha.backend.domain.BusinessKind.MERCHANT, m.getId()).stream().map(u -> u.getId()).toList();
+        var blocked = blocks.blockedEitherWay(clientId);
+        blocked.addAll(blocks.blockedEitherWay(ownerId));
         String title = "New delivery job nearby";
         String body = (m.getName() == null ? "" : m.getName().trim())
                 + (o.getDeliveryFee() == null ? "" : " · ₱" + o.getDeliveryFee() + " fee");
         double maxKm = settings.getOrCreate().riderPickupKm();
         for (PartnerRider r : riders.findByStatusAndIsAvailableTrue(PartnerRiderStatus.APPROVED)) {
             Long uid = r.getUser().getId();
-            if (Objects.equals(uid, clientId) || Objects.equals(uid, ownerId) || staffIds.contains(uid)) continue;
+            if (Objects.equals(uid, clientId) || Objects.equals(uid, ownerId) || staffIds.contains(uid) || blocked.contains(uid)) continue;
             if (!GeoUtil.maybeWithin(maxKm, r.getLastLat(), r.getLastLng(), m.getLat(), m.getLng())) continue;
             // The search start is in the key so a job released back to search notifies again.
             // Both waves share the key, so the second dispatch cannot double-notify.

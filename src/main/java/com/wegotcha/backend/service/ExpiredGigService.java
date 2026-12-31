@@ -47,6 +47,38 @@ public class ExpiredGigService {
         }
         if (!due.isEmpty()) log.info("Closed {} past-due gig(s)", due.size());
         checkQuietGigs(ManilaTime.now());
+        closeUnansweredBookings(ManilaTime.now());
+        closeNeverArrived(ManilaTime.now());
+    }
+
+    /** A booking is a question to one person. A new price or an accepted invitation is an answer, so the 24 hours start again. */
+    private void closeUnansweredBookings(LocalDateTime now) {
+        LocalDateTime before = now.minus(ANSWER_TIME);
+        for (Long id : jobRepo.findOldOpenBookingIds(before)) {
+            JobPost j = jobRepo.findByIdForUpdate(id).filter(b -> b.getStatus() == JobStatus.OPEN).orElse(null);
+            if (j == null || applicationRepo.findByJobId(id).stream().anyMatch(a -> lastMove(a).isAfter(before))) continue;
+            chatNotificationService.postBookingUnanswered(j, close(j));
+        }
+    }
+
+    private static LocalDateTime lastMove(Application a) {
+        LocalDateTime last = a.getStatusChangedAt() == null || a.getStatusChangedAt().isBefore(a.getCreatedAt()) ? a.getCreatedAt() : a.getStatusChangedAt();
+        List<OfferEntry> offers = a.getOfferHistory();
+        if (offers == null || offers.isEmpty()) return last;
+        LocalDateTime offer = LocalDateTime.parse(offers.get(offers.size() - 1).getCreatedAt());
+        return offer.isAfter(last) ? offer : last;
+    }
+
+    /** Nobody used the arrival code: the gig ends, so the fee kept for it is free again. Either side can still report the other. */
+    private void closeNeverArrived(LocalDateTime now) {
+        for (Long id : jobRepo.findNeverArrivedIds(now.minusDays(GigAutoCompleteService.DAYS), now.minusDays(FLEXIBLE_DAYS))) {
+            JobPost j = jobRepo.findByIdForUpdate(id).filter(g -> g.getStatus() == JobStatus.IN_PROGRESS && g.getArrivedAt() == null).orElse(null);
+            if (j == null) continue;
+            j.setStatus(JobStatus.CANCELLED);
+            j.setUpdatedAt(now);
+            jobRepo.save(j);
+            applicationRepo.findById(j.getAcceptedApplicationId()).ifPresent(chatNotificationService::postNeverArrivedNotice);
+        }
     }
 
     /** Asks, reminds and closes only in the daytime. Ids first, so each gig is read fresh under its lock and a "yes" is never missed. */

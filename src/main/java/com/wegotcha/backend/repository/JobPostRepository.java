@@ -57,6 +57,24 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
             "AND " + POSTER_IS_BUSY)
     void clearAnsweredAsks(@Param("now") LocalDateTime now);
 
+    /** Open direct bookings of a gigster or a service that were made and last edited before this. */
+    @Query("SELECT j.id FROM JobPost j WHERE j.status = com.wegotcha.backend.domain.JobStatus.OPEN " +
+            "AND (j.targetGigsterId IS NOT NULL OR j.targetProviderId IS NOT NULL) " +
+            "AND j.createdAt <= :before AND (j.updatedAt IS NULL OR j.updatedAt <= :before)")
+    List<Long> findOldOpenBookingIds(@Param("before") LocalDateTime before);
+
+    /**
+     * Hired work where the arrival code was never used: after its start time, or without one after the hiring (any-day work gets longer).
+     * A gig with an open report waits for the admin.
+     */
+    @Query("SELECT j.id FROM JobPost j, Application a WHERE a.id = j.acceptedApplicationId " +
+            "AND j.status = com.wegotcha.backend.domain.JobStatus.IN_PROGRESS AND j.arrivedAt IS NULL " +
+            "AND (j.scheduledAt <= :before OR (j.scheduledAt IS NULL AND (COALESCE(a.statusChangedAt, j.updatedAt, j.createdAt) <= :anyDayBefore " +
+            "  OR (j.timing = com.wegotcha.backend.domain.JobTiming.URGENT AND COALESCE(a.statusChangedAt, j.updatedAt, j.createdAt) <= :before)))) " +
+            "AND NOT EXISTS (SELECT r.id FROM Report r WHERE r.job = j AND r.status IN (" +
+            "  com.wegotcha.backend.domain.ReportStatus.PENDING, com.wegotcha.backend.domain.ReportStatus.APPEALED))")
+    List<Long> findNeverArrivedIds(@Param("before") LocalDateTime before, @Param("anyDayBefore") LocalDateTime anyDayBefore);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT j FROM JobPost j WHERE j.id = :jobId")
     Optional<JobPost> findByIdForUpdate(@Param("jobId") Long jobId);
@@ -71,11 +89,11 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
 
     long countByStatus(JobStatus status);
 
-    /** Amounts of a service provider's bookings that have not been completed, cancelled or charged yet. */
-    @Query("SELECT j.amount FROM JobPost j WHERE j.sourceType = com.wegotcha.backend.domain.GigSourceType.SERVICE " +
-           "AND j.targetProviderId = :providerId AND j.gigCoinCompletionProcessed = false " +
+    /** {saved fee, amount, provider percent} of the owner's service bookings that have not been completed, cancelled or charged yet. */
+    @Query("SELECT j.platformFee, j.amount, p.completionFeePercent FROM JobPost j, ServiceProvider p WHERE j.sourceType = com.wegotcha.backend.domain.GigSourceType.SERVICE " +
+           "AND p.id = j.targetProviderId AND p.owner.id = :ownerId AND j.gigCoinCompletionProcessed = false " +
            "AND j.status IN (com.wegotcha.backend.domain.JobStatus.OPEN, com.wegotcha.backend.domain.JobStatus.IN_PROGRESS)")
-    List<Double> findOpenServiceAmounts(@Param("providerId") Long providerId);
+    List<Object[]> findOpenServiceFees(@Param("ownerId") Long ownerId);
 
     /**
      * Open work that will charge this worker the gig fee: direct bookings, and gigs they were hired for.
@@ -90,10 +108,10 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
            "AND a.status = com.wegotcha.backend.domain.ApplicationStatus.ACCEPTED)))")
     List<JobPost> findOpenGigsWithFee(@Param("gigsterId") Long gigsterId, @Param("exceptJobId") Long exceptJobId);
 
-    /** Work that started and that nobody closed or called unfinished since then. */
+    /** Work that the worker called done before saidDone, or that started and that nobody closed or called unfinished since the cutoff. */
     @Query("SELECT j.id FROM JobPost j WHERE j.status = com.wegotcha.backend.domain.JobStatus.IN_PROGRESS " +
-           "AND j.arrivedAt <= :cutoff AND (j.notFinishedAt IS NULL OR j.notFinishedAt <= :cutoff)")
-    List<Long> findDueForAutoCompleteIds(@Param("cutoff") LocalDateTime cutoff);
+           "AND (j.workerDoneAt <= :saidDone OR (j.arrivedAt <= :cutoff AND (j.notFinishedAt IS NULL OR j.notFinishedAt <= :cutoff)))")
+    List<Long> findDueForAutoCompleteIds(@Param("cutoff") LocalDateTime cutoff, @Param("saidDone") LocalDateTime saidDone);
 
     boolean existsByPosterIdAndStatusIn(Long posterId, java.util.Collection<JobStatus> statuses);
     long countBySourceType(GigSourceType sourceType);
@@ -160,7 +178,7 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
 
     @EntityGraph(attributePaths = {"poster"})
     @Query("SELECT j FROM JobPost j WHERE j.status = com.wegotcha.backend.domain.JobStatus.OPEN " +
-            "AND j.poster.role <> com.wegotcha.backend.domain.Role.ADMIN " +
+            "AND j.poster.role <> com.wegotcha.backend.domain.Role.ADMIN AND COALESCE(j.poster.enabled, true) = true " +
             "AND (:q = '' OR LOCATE(LOWER(:q), LOWER(j.title)) > 0 " +
             "OR LOCATE(LOWER(:q), LOWER(j.description)) > 0 " +
             "OR LOCATE(LOWER(:q), LOWER(j.barangay)) > 0 OR LOCATE(LOWER(:q), LOWER(j.city)) > 0) " +

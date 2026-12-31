@@ -92,7 +92,7 @@ class OrderReturnQueryTest extends LocalDbTest {
         User client = user("client");
         LocalDateTime cutoff = noon;
         Long due = gig(client, cutoff.minusHours(1), null), said = gig(client, cutoff.minusHours(1), cutoff.plusHours(1)), fresh = gig(client, cutoff.plusHours(1), null);
-        List<Long> ids = jobs.findDueForAutoCompleteIds(cutoff);
+        List<Long> ids = jobs.findDueForAutoCompleteIds(cutoff, cutoff);
         assertTrue(ids.contains(due));
         assertFalse(ids.contains(said) || ids.contains(fresh));
         assertDoesNotThrow(() -> jobs.findOpenGigsWithFee(client.getId(), 0L));

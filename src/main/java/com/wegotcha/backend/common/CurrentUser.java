@@ -37,6 +37,11 @@ public class CurrentUser {
         }
     }
 
+    /** An admin switched the account off. They cannot log in, so nothing of theirs may be found, booked or hired. */
+    public static boolean suspended(User user) {
+        return Boolean.FALSE.equals(user.getEnabled());
+    }
+
     public static boolean paused(User user) {
         return user.getPausedUntil() != null && user.getPausedUntil().isAfter(ManilaTime.now());
     }

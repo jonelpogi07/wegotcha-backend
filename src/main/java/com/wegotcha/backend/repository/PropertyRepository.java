@@ -27,7 +27,7 @@ public interface PropertyRepository extends JpaRepository<Property, Long> {
                                Pageable pageable);
 
     @Query("SELECT p FROM Property p WHERE " +
-            "p.isVerified = true AND p.isActive = true AND p.owner.role <> com.wegotcha.backend.domain.Role.ADMIN AND " +
+            "p.isVerified = true AND p.isActive = true AND p.owner.role <> com.wegotcha.backend.domain.Role.ADMIN AND COALESCE(p.owner.enabled, true) = true AND " +
             "(:q = '' OR LOCATE(LOWER(:q), LOWER(p.name)) > 0 " +
             "OR LOCATE(LOWER(:q), LOWER(COALESCE(p.description, ''))) > 0 " +
             "OR LOCATE(LOWER(:q), LOWER(p.barangay)) > 0 OR LOCATE(LOWER(:q), LOWER(p.city)) > 0) " +

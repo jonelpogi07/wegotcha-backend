@@ -1,5 +1,6 @@
 package com.wegotcha.backend.service;
 
+import com.wegotcha.backend.common.GeoUtil;
 import com.wegotcha.backend.common.ManilaTime;
 import com.wegotcha.backend.common.UploadUrl;
 import com.wegotcha.backend.domain.*;
@@ -25,6 +26,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class StayLifecycleService {
     private static final Logger log = LoggerFactory.getLogger(StayLifecycleService.class);
+    /** Room for a big property and a phone that is a little off. */
+    private static final int AT_PROPERTY_METERS = 300;
     private static final int AUTO_COMPLETE_DAYS_AFTER_CHECKOUT = 3;
     private static final int NO_SHOW_HOURS = 6;
     private static final LocalTime USUAL_CHECK_IN = LocalTime.of(14, 0); // for a place that did not set its time
@@ -54,7 +57,7 @@ public class StayLifecycleService {
         if (booking.getStatus() != StayStatus.PENDING && !accepted(booking)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a pending or confirmed stay can be cancelled");
         }
-        if (!ManilaTime.today().isBefore(booking.getCheckIn())) {
+        if (booking.getStatus() != StayStatus.PENDING && !ManilaTime.today().isBefore(booking.getCheckIn())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A stay can only be cancelled before its check-in date");
         }
         cancelBooking(booking, guest, null, StayDownpayment.guestCancelsLate(booking));
@@ -370,9 +373,21 @@ public class StayLifecycleService {
         chatNotifications.postStayNotice(booking, "The guest says they were there. Admin was told and will contact you both.", booking.getProperty().getOwner());
     }
 
+    /** Only someone at the property can say that nobody is there. An app from before this sends no body: the admin sees that. */
+    private static String whereTheGuestIs(Property property, com.wegotcha.backend.dto.PinDTO at) {
+        if (property.getLat() == null || property.getLng() == null) return "The property has no pin.";
+        if (at == null) return "The guest's app sent no location.";
+        GeoUtil.requireValidPin(at.getLat(), at.getLng(), true);
+        long meters = Math.round(GeoUtil.haversineKm(property.getLat(), property.getLng(), at.getLat(), at.getLng()) * 1000);
+        if (meters > AT_PROPERTY_METERS) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "You are not at the property yet. Go to its pin, then report this.");
+        }
+        return "The guest was " + meters + " m from the pin.";
+    }
+
     /** The guest arrived and no host was there: the stay ends, the rooms free up and an admin gets the report. */
     @Transactional
-    public void hostNoShow(User guest, Long bookingId) {
+    public void hostNoShow(User guest, Long bookingId, com.wegotcha.backend.dto.PinDTO at) {
         StayBooking booking = locked(bookingId);
         if (!booking.getGuest().getId().equals(guest.getId())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         // A guest whose downpayment the host never answered is just as stuck, and has no code to show.
@@ -384,9 +399,10 @@ public class StayLifecycleService {
         if (ManilaTime.now().isBefore(opens)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You can report this from the check-in time, " + NO_SHOW_TIME.format(opens) + ".");
         }
-        cancelBooking(booking, guest, "The guest says the host was not there", false);
         Property property = booking.getProperty();
-        reportRepo.save(StayAutoCompleteStep.hostReport(booking, "Guest says the host was not there for stay #" + booking.getId()));
+        String place = whereTheGuestIs(property, at);
+        cancelBooking(booking, guest, "The guest says the host was not there", false);
+        reportRepo.save(StayAutoCompleteStep.hostReport(booking, "Guest says the host was not there for stay #" + booking.getId() + ". " + place));
         chatNotifications.postStayNotice(booking, "The guest reported that the host was not there. The stay is closed and admin was told." + refundNote(booking, true),
                 property.getOwner());
     }

@@ -48,7 +48,7 @@ public interface MerchantRepository extends JpaRepository<Merchant, Long> {
 
     @EntityGraph(attributePaths = "owner") // the card shows whether the owner can be paid
     @Query("SELECT m FROM Merchant m WHERE " +
-            "m.isVerified = true AND m.isActive = true AND m.owner.role <> com.wegotcha.backend.domain.Role.ADMIN AND " +
+            "m.isVerified = true AND m.isActive = true AND m.owner.role <> com.wegotcha.backend.domain.Role.ADMIN AND COALESCE(m.owner.enabled, true) = true AND " +
             "(:q = '' OR LOCATE(LOWER(:q), LOWER(m.name)) > 0 " +
             "OR LOCATE(LOWER(:q), LOWER(COALESCE(m.tagline, ''))) > 0) " +
             "AND (:filterByCategory = false OR " +

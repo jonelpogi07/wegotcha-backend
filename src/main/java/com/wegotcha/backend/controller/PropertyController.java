@@ -93,8 +93,8 @@ public class PropertyController {
         boolean canManage = viewer != null
                 && (viewer.getRole() == Role.ADMIN || viewer.getId().equals(property.getOwner().getId()));
         if ((!systemSettingsService.isPropertiesEnabled() || !Boolean.TRUE.equals(property.getIsVerified())
-                || !Boolean.TRUE.equals(property.getIsActive()) || property.getOwner().getRole() == Role.ADMIN)
-                && !canManage) {
+                || !Boolean.TRUE.equals(property.getIsActive()) || property.getOwner().getRole() == Role.ADMIN
+                || CurrentUser.suspended(property.getOwner())) && !canManage) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         blockService.hideIfBlocked(viewer, property.getOwner().getId());

@@ -34,16 +34,20 @@ public class JobCompletionService {
         this.gigCoinLedgerService = gigCoinLedgerService;
     }
 
-    /** Caller holds the gig row lock. Already COMPLETED is a no-op so double taps never pay twice. Actor is null for auto-complete. */
-    @Transactional
-    public void complete(JobPost job, User actor) {
-        if (job.getStatus() == JobStatus.COMPLETED) return;
+    public static void requireStarted(JobPost job) {
         if (job.getStatus() != JobStatus.IN_PROGRESS) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a gig in progress can be completed");
         }
         if (job.getArrivedAt() == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Use the client's arrival code first, then complete the gig");
         }
+    }
+
+    /** Caller holds the gig row lock. Already COMPLETED is a no-op so double taps never pay twice. Actor is null for auto-complete. */
+    @Transactional
+    public void complete(JobPost job, User actor) {
+        if (job.getStatus() == JobStatus.COMPLETED) return;
+        requireStarted(job);
         job.setStatus(JobStatus.COMPLETED);
         job.setUpdatedAt(ManilaTime.now());
         jobRepo.save(job);

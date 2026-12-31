@@ -153,8 +153,8 @@ public class StayController {
 
     /** The guest arrived and nobody from the property was there. */
     @PostMapping("/{id}/host-no-show")
-    public StayBookingDTO hostNoShow(@PathVariable Long id) {
-        lifecycleService.hostNoShow(currentUser.requireNonAdmin(), id);
+    public StayBookingDTO hostNoShow(@PathVariable Long id, @RequestBody(required = false) com.wegotcha.backend.dto.PinDTO at) {
+        lifecycleService.hostNoShow(currentUser.requireNonAdmin(), id, at);
         return reloaded(id);
     }
 

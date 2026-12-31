@@ -39,6 +39,7 @@ public class RiderJobFeedService {
     private final SystemSettingsService settings;
     private final MerchantProductRepository productRepo;
     private final RoadDistanceService roads;
+    private final BlockService blocks;
 
     /**
      * Open deliveries to pick up within the delivery limit of the rider, nearest first when the pin is sent (then stored as
@@ -60,6 +61,7 @@ public class RiderJobFeedService {
         Double fromLat = located ? lat : rider.getLastLat(), fromLng = located ? lng : rider.getLastLng();
         double maxKm = settings.getOrCreate().riderPickupKm();
         Set<Long> worksAt = staff.workplaces(user, com.wegotcha.backend.domain.BusinessKind.MERCHANT);
+        Set<Long> blocked = blocks.blockedEitherWay(user.getId());
         List<MerchantOrder> open = new ArrayList<>();
         List<MerchantOrder> searching = merchantRepo.findSearching();
         Map<Long, String> pictures = productRepo.pictures(searching);
@@ -68,6 +70,7 @@ public class RiderJobFeedService {
             if (m.getLat() == null || m.getLng() == null) continue;
             if (!GeoUtil.maybeWithin(maxKm, fromLat, fromLng, m.getLat(), m.getLng())) continue;
             if (isOwn(user, o.getClient()) || isOwn(user, m.getOwner()) || worksAt.contains(m.getId())) continue;
+            if (blocked.contains(o.getClient().getId()) || blocked.contains(m.getOwner().getId())) continue;
             open.add(o);
         }
         List<RiderJobDTO> out = jobs(open, located ? lat : null, lng, pictures);
@@ -78,7 +81,7 @@ public class RiderJobFeedService {
     /** The rider's own non-terminal orders, newest change first. */
     @Transactional(readOnly = true)
     public List<RiderJobDTO> active() {
-        PartnerRider rider = riders.requireActiveRider(currentUser.requireNonAdmin());
+        PartnerRider rider = riders.requireRider(currentUser.requireNonAdmin());
         List<MerchantOrder> mine = merchantRepo.findForRider(rider.getId(), MerchantOrderService.ACTIVE_WITH_RIDER);
         return jobs(mine, rider.getLastLat(), rider.getLastLng(), productRepo.pictures(mine));
     }
@@ -91,7 +94,7 @@ public class RiderJobFeedService {
     @Transactional(readOnly = true)
     public Page<RiderHistoryItemDTO> history(LocalDate from, LocalDate to, MerchantOrderStatus status, String payment,
                                              String q, String sort, int page, int size) {
-        PartnerRider rider = riders.requireActiveRider(currentUser.requireNonAdmin());
+        PartnerRider rider = riders.requireRider(currentUser.requireNonAdmin());
         if (status != null && !HISTORY_STATUSES.contains(status)) throw bad("Unsupported status");
         Sort order;
         if (sort == null || sort.equals("newest")) order = Sort.by(Sort.Order.desc("statusChangedAt"), Sort.Order.desc("id"));
@@ -107,7 +110,7 @@ public class RiderJobFeedService {
     /** Totals for the same window and payment filter; never affected by paging, search or status. */
     @Transactional(readOnly = true)
     public RiderSummaryDTO summary(LocalDate from, LocalDate to, String payment) {
-        PartnerRider rider = riders.requireActiveRider(currentUser.requireNonAdmin());
+        PartnerRider rider = riders.requireRider(currentUser.requireNonAdmin());
         RiderPaymentMethod pay = paymentOf(payment);
         var t = merchantRepo.riderTotals(rider.getId(), HISTORY_STATUSES, pay == null,
                 pay == null ? RiderPaymentMethod.COD : pay, start(from, to), end(to));

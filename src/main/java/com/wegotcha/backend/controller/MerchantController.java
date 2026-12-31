@@ -80,7 +80,7 @@ public class MerchantController {
     public MerchantDTO get(@PathVariable Long id) {
         Merchant merchant = merchantRepo.findWithProductsById(id).orElseThrow();
         if ((!Boolean.TRUE.equals(merchant.getIsVerified()) || !Boolean.TRUE.equals(merchant.getIsActive())
-                || merchant.getOwner().getRole() == Role.ADMIN)
+                || merchant.getOwner().getRole() == Role.ADMIN || CurrentUser.suspended(merchant.getOwner()))
                 && !canManageHiddenProfile(merchant.getOwner().getId())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }

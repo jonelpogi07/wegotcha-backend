@@ -4,7 +4,6 @@ import com.wegotcha.backend.common.ManilaTime;
 import com.wegotcha.backend.domain.*;
 import com.wegotcha.backend.dto.CreateChatReportRequest;
 import com.wegotcha.backend.dto.CreateTargetReportRequest;
-import com.wegotcha.backend.dto.CreateReportRequest;
 import com.wegotcha.backend.dto.NoShowReportRequest;
 import com.wegotcha.backend.dto.ReportDTO;
 import com.wegotcha.backend.repository.*;
@@ -69,58 +68,6 @@ public class ReportService {
 
     public static String noShowNote(NoShowReportRequest req) {
         return req == null || req.note() == null || req.note().isBlank() ? null : ChatSnapshotBuilder.cleanText(req.note().trim());
-    }
-
-    @Transactional
-    public ReportDTO createReport(User reporter, CreateReportRequest req) {
-        JobPost job = jobRepo.findById(req.getJobId()).orElseThrow();
-        Application application = null;
-        User targetUser = null;
-
-        boolean isPoster = job.getPoster() != null && job.getPoster().getId().equals(reporter.getId());
-        if (req.getApplicationId() != null) {
-            application = applicationRepo.findById(req.getApplicationId()).orElseThrow();
-            targetUser = application.getApplicant().getId().equals(reporter.getId()) ? job.getPoster() : application.getApplicant();
-        } else {
-            targetUser = job.getPoster();
-        }
-
-        if (!isPoster && (application == null || !application.getApplicant().getId().equals(reporter.getId()))) {
-            throw new ResponseStatusException(FORBIDDEN, "Only the poster or an applicant of this gig can report it");
-        }
-        if (job.getReportId() != null) {
-            throw new ResponseStatusException(CONFLICT, "A report already exists for this gig");
-        }
-        if (job.getArrivedAt() != null || job.getStatus() == JobStatus.IN_PROGRESS) requireNoShowReportable(job);
-
-        Report r = Report.builder()
-            .reporter(reporter)
-            .targetUser(targetUser)
-            .job(job)
-            .application(application)
-            .reason(req.getReason())
-            .note(req.getNote())
-            .status(ReportStatus.PENDING)
-            .reportedAt(ManilaTime.now())
-            .appealDeadline(ManilaTime.now().plusHours(24))
-            .build();
-        reportRepo.save(r);
-
-        // Update job/application with report info
-        job.setReportId(r.getId());
-        job.setReportedAt(ManilaTime.now());
-        job.setAppealDeadline(ManilaTime.now().plusHours(24));
-        jobRepo.save(job);
-
-        if (application != null) {
-            application.setReportId(r.getId());
-            applicationRepo.save(application);
-        }
-
-        boolean reporterIsClient = reporter.getId().equals(job.getPoster().getId());
-        chatNotificationService.postReportNotice(r, reporterIsClient ? "Client" : "Gigster");
-
-        return toDto(r);
     }
 
     /**

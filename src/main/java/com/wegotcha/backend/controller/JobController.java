@@ -70,6 +70,7 @@ public class JobController {
     private final org.springframework.context.ApplicationEventPublisher publisher;
     private final com.wegotcha.backend.service.BlockService blockService;
     private final com.wegotcha.backend.service.BusinessStaffService staff;
+    private final com.wegotcha.backend.service.OpenFees openFees;
 
     @GetMapping
     public Page<JobPostDTO> search(
@@ -220,7 +221,8 @@ public class JobController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Service bookings are currently disabled");
         }
         ServiceProvider provider = serviceProviderRepo.findWithPackagesById(req.getProviderId()).orElseThrow();
-        if (!Boolean.TRUE.equals(provider.getIsVerified()) || !Boolean.TRUE.equals(provider.getIsActive())) {
+        if (!Boolean.TRUE.equals(provider.getIsVerified()) || !Boolean.TRUE.equals(provider.getIsActive())
+                || CurrentUser.suspended(provider.getOwner())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This service provider is not currently approved for bookings");
         }
         if (!Boolean.TRUE.equals(provider.getIsAvailable())) {
@@ -253,10 +255,7 @@ public class JobController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selected service packages must have a positive rate");
         }
         int feePercent = ServiceFee.percent(provider.getCompletionFeePercent());
-        long required = ServiceFee.amount(serviceFee, feePercent);
-        for (Double open : jobRepo.findOpenServiceAmounts(provider.getId())) {
-            required += open == null ? 0 : ServiceFee.amount(open, feePercent);
-        }
+        long required = ServiceFee.amount(serviceFee, feePercent) + openFees.of(provider.getOwner().getId(), 0L);
         Integer providerBalance = provider.getOwner().getGigCoins();
         if (required > (providerBalance == null ? 0 : providerBalance)) {
             lowBalance.refused(provider.getOwner(), "bookings", "A customer tried to book " + provider.getName());
@@ -323,7 +322,7 @@ public class JobController {
         // Lock the gigster row so two fast taps cannot both pass the duplicate check below.
         User gigster = userRepo.findByIdForUpdate(req.getGigsterId()).orElseThrow();
         requireNotBlocked(poster.getId(), gigster.getId());
-        if (CurrentUser.paused(gigster)) throw new ResponseStatusException(HttpStatus.CONFLICT, "This gigster can't take bookings right now");
+        if (CurrentUser.paused(gigster) || CurrentUser.suspended(gigster)) throw new ResponseStatusException(HttpStatus.CONFLICT, "This gigster can't take bookings right now");
         if (gigster.getIdVerifiedAt() == null) {
             lowBalance.idNeeded(gigster, "A customer tried to book you");
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This gigster can't take bookings right now");
@@ -365,7 +364,7 @@ public class JobController {
         }
         com.wegotcha.backend.domain.SystemSettings s = systemSettingsService.getOrCreate();
         long gigsterRequired = ServiceFee.amount(serviceFee, s.getGigsterFeePercent())
-            + jobRepo.findOpenGigsWithFee(gigster.getId(), 0L).stream().mapToLong(open -> ServiceFee.gigster(open, s)).sum();
+            + openFees.of(gigster.getId(), 0L);
         if (gigsterRequired > (gigster.getGigCoins() == null ? 0 : gigster.getGigCoins())) {
             lowBalance.refused(gigster, "bookings", "A customer tried to book you");
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This gigster can't take bookings right now");
@@ -527,12 +526,14 @@ public class JobController {
         return mine;
     }
 
+    /** The client closes the gig. The worker only says it is done: the client then has 24 hours to object (GigAutoCompleteService). */
     @Transactional
     @PostMapping("/{id}/complete")
-    public JobPostDTO complete(@PathVariable Long id) {
+    public JobPostDTO complete(@PathVariable Long id, @RequestBody(required = false) com.wegotcha.backend.dto.CompleteGigRequest body) {
         JobPost j = jobRepo.findByIdForUpdate(id).orElseThrow();
         User viewer = currentUser.requireNonAdmin();
-        boolean authorized = j.getPoster().getId().equals(viewer.getId()) || viewer.getRole() == Role.ADMIN;
+        boolean client = j.getPoster().getId().equals(viewer.getId());
+        boolean authorized = client;
         if (!authorized && j.getSourceType() == GigSourceType.SERVICE && j.getTargetProviderId() != null) {
             authorized = serviceProviderRepo.existsByIdAndOwnerId(j.getTargetProviderId(), viewer.getId());
         }
@@ -547,15 +548,30 @@ public class JobController {
         if (!authorized) {
             User owner = staff.serviceOwner(viewer, j);
             if (owner != null) {
-                staff.log(viewer, BusinessKind.SERVICE, j.getTargetProviderId(), owner, "Completed \"" + j.getTitle() + "\"");
+                staff.log(viewer, BusinessKind.SERVICE, j.getTargetProviderId(), owner, "Said \"" + j.getTitle() + "\" is done");
                 authorized = true;
                 actor = owner; // the client sees the business, not who pressed the button
             }
         }
         if (!authorized) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the poster, assigned provider, or admin can complete this gig");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the poster or the assigned worker can complete this gig");
         }
         boolean first = j.getStatus() != JobStatus.COMPLETED;
+        if (first) {
+            com.wegotcha.backend.service.JobCompletionService.requireStarted(j);
+            saveHours(j, body);
+        }
+        if (first && !client) {
+            if (j.getWorkerDoneAt() == null) {
+                j.setWorkerDoneAt(ManilaTime.now());
+                if (j.getAcceptedApplicationId() != null) {
+                    User by = actor;
+                    applicationRepo.findById(j.getAcceptedApplicationId()).ifPresent(a -> chatNotificationService.postWorkerDoneNotice(a, by));
+                }
+            }
+            jobRepo.save(j);
+            return toDto(j);
+        }
         jobCompletionService.complete(j, viewer);
         if (first && j.getAcceptedApplicationId() != null) {
             User by = actor;
@@ -563,6 +579,16 @@ public class JobController {
                 .ifPresent(a -> chatNotificationService.postGigCompletedNotice(a, by));
         }
         return toDto(j);
+    }
+
+    /** An hourly gig needs its hours: the pay and the fee follow from them. An app from before this sends no body and counts one hour. */
+    private static void saveHours(JobPost j, com.wegotcha.backend.dto.CompleteGigRequest body) {
+        if (body == null || j.getCompensationType() != CompensationType.HOURLY) return;
+        Double hours = body.hours() == null ? j.getHoursWorked() : body.hours();
+        if (hours == null || !(hours >= 0.5 && hours <= 500)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Write how many hours the work took, from 0.5 to 500");
+        }
+        j.setHoursWorked(hours);
     }
 
     /** The client stops the gig from closing by itself; the worker is told. */
@@ -576,6 +602,7 @@ public class JobController {
         requireStatus(j, "This gig is already closed", JobStatus.IN_PROGRESS);
         if (j.getArrivedAt() == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "The work has not started yet");
         j.setNotFinishedAt(ManilaTime.now());
+        j.setWorkerDoneAt(null);
         jobRepo.save(j);
         if (j.getAcceptedApplicationId() != null) {
             applicationRepo.findById(j.getAcceptedApplicationId()).ifPresent(chatNotificationService::postNotFinishedNotice);
@@ -649,6 +676,7 @@ public class JobController {
     }
     if (j.getPoster() != null) requireNotBlocked(u.getId(), j.getPoster().getId());
     requireStatus(j, "This gig is no longer open", JobStatus.OPEN);
+    if (j.getPoster() != null && CurrentUser.suspended(j.getPoster())) throw new ResponseStatusException(HttpStatus.CONFLICT, "This gig is no longer open");
     requireNotPastDue(j);
     Application existing = applicationRepo.findFirstByJobIdAndApplicantIdAndStatusInOrderByCreatedAtDesc(
             id,
@@ -1030,7 +1058,7 @@ public class JobController {
             .visibility(j.getVisibility() != null ? j.getVisibility() : GigVisibility.PUBLIC)
             .targetProviderId(j.getTargetProviderId())
             .targetGigsterId(j.getTargetGigsterId())
-            .declinedAt(j.getDeclinedAt()).arrivedAt(j.getArrivedAt()).notFinishedAt(j.getNotFinishedAt())
+            .declinedAt(j.getDeclinedAt()).arrivedAt(j.getArrivedAt()).notFinishedAt(j.getNotFinishedAt()).workerDoneAt(j.getWorkerDoneAt()).hoursWorked(j.getHoursWorked())
             .orderItems(j.getOrderItems() != null ? j.getOrderItems() : List.of())
             .itemSubtotal(j.getItemSubtotal() != null ? j.getItemSubtotal() : 0.0)
             .serviceFee(j.getServiceFee() != null ? j.getServiceFee() : 0.0)

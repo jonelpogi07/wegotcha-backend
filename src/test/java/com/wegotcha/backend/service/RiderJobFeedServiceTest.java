@@ -29,7 +29,8 @@ class RiderJobFeedServiceTest {
     private final PartnerRiderService riders = mock(PartnerRiderService.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
     private final RoadDistanceService roads = mock(RoadDistanceService.class);
-    private final RiderJobFeedService service = new RiderJobFeedService(merchantRepo, riders, currentUser, com.wegotcha.backend.support.TestStaff.none(), TestSettings.defaults(), mock(com.wegotcha.backend.repository.MerchantProductRepository.class), roads);
+    private final BlockService blocks = mock(BlockService.class);
+    private final RiderJobFeedService service = new RiderJobFeedService(merchantRepo, riders, currentUser, com.wegotcha.backend.support.TestStaff.none(), TestSettings.defaults(), mock(com.wegotcha.backend.repository.MerchantProductRepository.class), roads, blocks);
 
     // Rider stands at 14.5000, 121.0000. One degree of latitude is about 111 km.
     private static final double LAT = 14.5, LNG = 121.0;
@@ -42,6 +43,7 @@ class RiderJobFeedServiceTest {
     void setUp() {
         when(currentUser.requireNonAdmin()).thenReturn(riderUser);
         when(riders.requireActiveRider(riderUser)).thenReturn(rider);
+        when(riders.requireRider(riderUser)).thenReturn(rider);
         // Roads are twice the straight line here, so a test can tell them apart.
         when(roads.kmToEach(anyDouble(), anyDouble(), any())).thenAnswer(i -> i.<List<double[]>>getArgument(2).stream()
             .map(p -> 2 * com.wegotcha.backend.common.GeoUtil.haversineKm(i.getArgument(0), i.getArgument(1), p[0], p[1])).toList());
@@ -220,7 +222,7 @@ class RiderJobFeedServiceTest {
 
     @Test
     void notAnApprovedRiderGets403OnHistoryAndSummary() {
-        when(riders.requireActiveRider(riderUser)).thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "no"));
+        when(riders.requireRider(riderUser)).thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "no"));
         assertEquals(403, assertThrows(ResponseStatusException.class, () -> service.history(null, null, null, null, null, "newest", 0, 20)).getStatusCode().value());
         assertEquals(403, assertThrows(ResponseStatusException.class, () -> service.summary(null, null, null)).getStatusCode().value());
         verifyNoInteractions(merchantRepo);

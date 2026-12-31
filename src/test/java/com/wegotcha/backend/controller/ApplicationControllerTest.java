@@ -31,9 +31,12 @@ class ApplicationControllerTest {
         final com.wegotcha.backend.service.SystemSettingsService settings = mock(com.wegotcha.backend.service.SystemSettingsService.class);
         final com.wegotcha.backend.service.LowBalanceNotifier lowBalance = mock(com.wegotcha.backend.service.LowBalanceNotifier.class);
         final com.wegotcha.backend.service.BlockService blocks = mock(com.wegotcha.backend.service.BlockService.class);
+        final org.springframework.context.ApplicationEventPublisher publisher = mock(org.springframework.context.ApplicationEventPublisher.class);
         final ApplicationController controller = new ApplicationController(
             applications, jobs, mock(UserRepository.class), mock(ReportRepository.class),
-            mock(ReviewRepository.class), access, notifications, gigsterServices, ledger, settings, lowBalance, com.wegotcha.backend.support.TestStaff.none(), org.mockito.Mockito.mock(com.wegotcha.backend.repository.ServiceProviderRepository.class), blocks);
+            mock(ReviewRepository.class), access, notifications, gigsterServices, ledger, settings, lowBalance, com.wegotcha.backend.support.TestStaff.none(), org.mockito.Mockito.mock(com.wegotcha.backend.repository.ServiceProviderRepository.class), blocks,
+            new com.wegotcha.backend.service.OpenFees(mock(com.wegotcha.backend.repository.MerchantOrderRepository.class),
+                mock(com.wegotcha.backend.repository.StayBookingRepository.class), jobs, settings), publisher);
         final JobPost job = JobPost.builder()
             .id(8L).title("Garden cleanup").poster(poster)
             .status(JobStatus.OPEN).isScreened(true).amount(1500.0).build();
@@ -198,7 +201,7 @@ class ApplicationControllerTest {
     void backingOutOfAnUnansweredServiceBookingAlsoRefundsTheClient() {
         Fixture f = serviceBooking(ApplicationStatus.INVITED);
 
-        f.controller.cancel(45L);
+        f.controller.cancel(45L, null);
 
         assertEquals(JobStatus.CANCELLED, f.job.getStatus());
         verify(f.ledger).creditUser(eq(poster), eq(25), eq(TransactionType.GIG_CANCEL_REFUND), any(), eq(f.job), any());
@@ -253,7 +256,7 @@ class ApplicationControllerTest {
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
             () -> f.controller.respondInvitation(45L, Map.of("response", "accept")));
 
-        assertEquals("This gig's system fee is 180 GigCoins. With your other open gigs you need 265, and you have 264.", e.getReason());
+        assertEquals("This gig's system fee is 180 GigCoins. With your other open work you need 265, and you have 264.", e.getReason());
         gigster.setGigCoins(265);
         f.controller.respondInvitation(45L, Map.of("response", "accept"));
         assertEquals(JobStatus.IN_PROGRESS, f.job.getStatus());
@@ -410,7 +413,7 @@ class ApplicationControllerTest {
     void gigsterWithdrawingQuotationOfferLeavesThePostedBudget() {
         Fixture f = new Fixture(ApplicationStatus.OFFERED).quotedOffer();
 
-        f.controller.cancel(45L);
+        f.controller.cancel(45L, null);
 
         assertEquals(ApplicationStatus.CANCELLED, f.application.getStatus());
         assertEquals(1500.0, f.job.getAmount());
@@ -442,7 +445,7 @@ class ApplicationControllerTest {
         verify(f.notifications).postOfferAcceptedNotice(f.application);
 
         // A withdrawal after acceptance must not revert the agreed price.
-        f.controller.cancel(45L);
+        f.controller.cancel(45L, null);
 
         assertEquals(ApplicationStatus.CANCELLED, f.application.getStatus());
         assertEquals(JobStatus.CANCELLED, f.job.getStatus());
@@ -609,7 +612,7 @@ class ApplicationControllerTest {
         Fixture f = new Fixture(ApplicationStatus.ACCEPTED);
         when(f.access.getApplicationForApplicantForUpdate(45L)).thenReturn(f.application);
         f.job.setStatus(JobStatus.COMPLETED);
-        assertThrows(ResponseStatusException.class, () -> f.controller.cancel(45L));
+        assertThrows(ResponseStatusException.class, () -> f.controller.cancel(45L, null));
         assertEquals(JobStatus.COMPLETED, f.job.getStatus());
         assertEquals(ApplicationStatus.ACCEPTED, f.application.getStatus());
     }

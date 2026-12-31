@@ -237,13 +237,13 @@ class StaffWorkTest {
         assertNull(accepted.getApplicantContact());
         assertNull(applications.byProvider(cleaner.getId()).get(0).getApplicantContact());
         assertEquals("Clean", jobs.get(request.getJob().getId()).getTitle());
-        refused(() -> applications.cancel(request.getId()));
+        refused(() -> applications.cancel(request.getId(), null));
         as(customer);
         String pin = codes.show(ArrivalCode.Kind.GIG, request.getJob().getId());
         as(ana);
         codes.check(ArrivalCode.Kind.GIG, request.getJob().getId(), pin);
         codes.arrive(request.getJob().getId());
-        assertEquals(JobStatus.COMPLETED, jobs.complete(request.getJob().getId()).getStatus());
+        assertNotNull(jobs.complete(request.getJob().getId(), null).getWorkerDoneAt()); // the client has 24 hours to object
         assertEquals(3, actions.findTop50ByKindAndBusinessIdOrderByIdDesc(BusinessKind.SERVICE, cleaner.getId()).size());
     }
 

@@ -243,11 +243,55 @@ public class ChatNotificationService {
             fullName(actor) + " marked \"" + jobTitle(job) + "\" as completed.", "gig-completed:" + application.getId());
     }
 
-    /** Three days after the arrival nobody closed it and the client did not object. */
+    /** The worker says the work is done: the client can complete it now, object, or wait 24 hours. */
     @Transactional
-    public void postGigAutoCompletedNotice(Application application) {
+    public void postWorkerDoneNotice(Application application, User actor) {
         JobPost job = application.getJob();
-        String body = "\"" + jobTitle(job) + "\" was closed as completed because nobody closed it for 3 days. Open it to leave a rating.";
+        Double hours = job.getHoursWorked();
+        notifications.notify(poster(job), actor, NotificationType.GIG, "Work is done?",
+            fullName(actor) + " says \"" + jobTitle(job) + "\" is done. If it is not, open it and tap Not finished yet within 24 hours."
+                + (hours == null ? "" : " Hours worked: " + (hours % 1 == 0 ? String.valueOf(hours.longValue()) : hours.toString()) + "."),
+            "/jobs/" + jobId(job), "gig-worker-done:" + application.getId() + ":" + job.getWorkerDoneAt());
+    }
+
+    /** Someone else was hired for the gig this person applied to. */
+    @Transactional
+    public void postNotChosenNotice(Application application) {
+        JobPost job = application.getJob();
+        notifications.notify(application.getApplicant(), null, NotificationType.APPLICATION, "Not chosen this time",
+            "The client chose someone else for \"" + jobTitle(job) + "\".", "/my-gigs?tab=applied", "not-chosen:" + application.getId());
+    }
+
+    /** A direct booking stayed without an answer; either side may have been the one to answer. */
+    @Transactional
+    public void postBookingUnanswered(JobPost job, java.util.List<Application> applications) {
+        String body = "\"" + jobTitle(job) + "\" was closed because it was not answered for 24 hours.";
+        String key = "booking-unanswered:" + jobId(job);
+        notifications.notify(poster(job), null, NotificationType.GIG, "Booking closed", body + " You can book someone else.", "/jobs/" + jobId(job), key);
+        for (Application a : applications) {
+            if (a.getStatus() == ApplicationStatus.REJECTED || a.getStatus() == ApplicationStatus.CANCELLED) continue;
+            notifications.notify(a.getApplicant(), null, NotificationType.GIG, "Booking closed", body, "/jobs/" + jobId(job), key);
+            alertProviderStaff(a, null, NotificationType.GIG, "Booking closed", body, key);
+        }
+    }
+
+    /** Someone was hired but the arrival code was never used. */
+    @Transactional
+    public void postNeverArrivedNotice(Application application) {
+        JobPost job = application.getJob();
+        String body = "\"" + jobTitle(job) + "\" was closed because the arrival code was never used. If the other person did not come, open it to report them.";
+        String key = "never-arrived:" + application.getId();
+        notifications.notify(poster(job), null, NotificationType.GIG, "Gig closed", body, "/jobs/" + jobId(job), key);
+        notifications.notify(application.getApplicant(), null, NotificationType.GIG, "Gig closed", body, "/jobs/" + jobId(job), key);
+        alertProviderStaff(application, null, NotificationType.GIG, "Booking closed", body, key);
+    }
+
+    /** Nobody closed it for 3 days after the arrival, or the client did not object for 24 hours after the worker said it is done. */
+    @Transactional
+    public void postGigAutoCompletedNotice(Application application, boolean workerDone) {
+        JobPost job = application.getJob();
+        String body = "\"" + jobTitle(job) + "\" was closed as completed because "
+            + (workerDone ? "the client did not object for 24 hours." : "nobody closed it for 3 days.") + " Open it to leave a rating.";
         String key = "gig-completed:" + application.getId();
         notifications.notify(poster(job), null, NotificationType.GIG, "Gig completed", body, "/jobs/" + jobId(job), key);
         notifications.notify(application.getApplicant(), null, NotificationType.GIG, "Gig completed", body, "/jobs/" + jobId(job), key);
@@ -386,7 +430,7 @@ public class ChatNotificationService {
     }
 
     @Transactional
-    public void postWithdrawalNotice(Long threadId, User gigster, User poster, String jobTitle) {
+    public void postWithdrawalNotice(Long threadId, User gigster, User poster, String jobTitle, String reason) {
         String eventKey = "withdrawal:" + threadId;
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("eventKey", eventKey);
@@ -395,7 +439,7 @@ public class ChatNotificationService {
         data.put("jobTitle", jobTitle);
         saveMarker(threadId, "Withdrew", data);
         notifications.notify(poster, gigster, NotificationType.APPLICATION, "Gigster withdrew",
-            fullName(gigster) + " withdrew from \"" + jobTitle + "\".", "/messages/" + threadId, eventKey);
+            fullName(gigster) + " withdrew from \"" + jobTitle + "\"." + (reason.isEmpty() ? "" : " Reason: " + reason), "/messages/" + threadId, eventKey);
     }
 
     /** Tells the poster a gig was closed because its scheduled time passed (works with no applicants). */

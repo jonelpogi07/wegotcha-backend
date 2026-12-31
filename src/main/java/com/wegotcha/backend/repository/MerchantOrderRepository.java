@@ -47,12 +47,12 @@ public interface MerchantOrderRepository extends JpaRepository<MerchantOrder, Lo
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<MerchantOrder> findByRiderIdAndStatusAndPaymentSubmittedAtIsNull(Long riderId, MerchantOrderStatus status);
 
-    @Query("SELECT COALESCE(SUM(o.feeGigCoins), 0) FROM MerchantOrder o WHERE o.merchant.id = :merchantId "
+    @Query("SELECT COALESCE(SUM(o.feeGigCoins), 0) FROM MerchantOrder o WHERE o.merchant.owner.id = :ownerId "
             + "AND o.status NOT IN (com.wegotcha.backend.domain.MerchantOrderStatus.DELIVERED, "
             + "com.wegotcha.backend.domain.MerchantOrderStatus.REJECTED_BY_MERCHANT, "
             + "com.wegotcha.backend.domain.MerchantOrderStatus.CANCELLED, "
             + "com.wegotcha.backend.domain.MerchantOrderStatus.EXPIRED)")
-    long sumOpenFees(@Param("merchantId") Long merchantId);
+    long sumOpenFeesByOwner(@Param("ownerId") Long ownerId);
 
     @Query("SELECT COUNT(o) FROM MerchantOrder o WHERE o.rider.id = :riderId AND o.status IN ("
             + "com.wegotcha.backend.domain.MerchantOrderStatus.PENDING_PAYMENT, "

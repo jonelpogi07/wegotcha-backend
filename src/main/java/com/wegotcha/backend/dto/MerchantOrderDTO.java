@@ -88,6 +88,8 @@ public class MerchantOrderDTO {
     /** The rider is at the client's pin: the client has until waitEndsAt. */
     private LocalDateTime waitStartedAt;
     private LocalDateTime waitEndsAt;
+    /** The rider's phone went quiet during the wait, so the client can report the order again. */
+    private Boolean waitSilent;
     /** Nobody came: the order is on its way back to the store. */
     private LocalDateTime returnStartedAt;
     private LocalDateTime returnedAt;
