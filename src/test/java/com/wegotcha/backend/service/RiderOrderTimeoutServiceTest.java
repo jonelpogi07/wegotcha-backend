@@ -158,7 +158,7 @@ class RiderOrderTimeoutServiceTest {
         assertEquals(0, service.cancelUnpaid());
 
         assertEquals(MerchantOrderStatus.CANCELLED, m.getStatus());
-        assertEquals("The client did not pay in time.", m.getDeclineReason());
+        assertEquals("The order was not paid in time.", m.getDeclineReason());
         assertNull(m.getPaymentDeadline());
         assertNull(m.getFlagReason());
         verifyNoInteractions(dispatch);
@@ -172,9 +172,17 @@ class RiderOrderTimeoutServiceTest {
         MerchantOrder m = unpaid(ManilaTime.now().minusSeconds(1));
         m.setNotReceivedCount(1);
         when(merchantRepo.findUnpaidPastDeadlineForUpdate(any())).thenReturn(List.of(m));
+        User admin = User.builder().id(99L).build();
+        when(userRepo.findByRole(Role.ADMIN)).thenReturn(List.of(admin));
         service.cancelUnpaid();
         assertEquals("PAYMENT_DISPUTE", m.getFlagReason());
         assertNotNull(m.getFlaggedAt());
+        assertEquals("The payment couldn't be verified.", m.getDeclineReason());
+        // Nobody may be told "did not pay": the client says they did.
+        verify(notifications).notify(eq(admin), any(), any(), eq("Payment problem"), contains("did not receive it"), any(), eq("order-payment-dispute:50"));
+        verify(notifications).notify(eq(client), any(), any(), eq("Order cancelled"), contains("Admin was notified"), any(), any());
+        verify(notifications, never()).notify(any(), any(), any(), any(), contains("not pay in time"), any(), any());
+        verify(notifications, never()).notify(any(), any(), any(), any(), contains("not paid in time"), any(), any());
     }
 
     @Test
@@ -188,6 +196,16 @@ class RiderOrderTimeoutServiceTest {
         // One alert per payment window: the key holds the deadline, and a repeated key is dropped.
         verify(notifications).notify(eq(client), any(), eq(NotificationType.ORDER), eq("Pay now to keep your order"),
             contains("5 min left"), eq("/orders/50"), eq("order-pay-soon:50:" + m.getPaymentDeadline()));
+        verifyNoMoreInteractions(notifications);
+    }
+
+    @Test
+    void aClientWhoseProofWasRefusedIsNotToldToPayAgain() {
+        MerchantOrder m = unpaid(ManilaTime.now().plusMinutes(4));
+        m.setNotReceivedCount(1);
+        when(merchantRepo.findUnpaidDueBetween(any(), any())).thenReturn(List.of(m));
+        service.remindUnpaid();
+        verify(notifications).notify(eq(client), any(), any(), eq("Send your proof again"), contains("Check the reference"), any(), any());
         verifyNoMoreInteractions(notifications);
     }
 

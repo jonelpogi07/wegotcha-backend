@@ -88,8 +88,11 @@ public class RiderOrderTimeoutService {
         int n = 0;
         for (MerchantOrder o : merchantRepo.findUnpaidDueBetween(now, now.plusMinutes(PAY_REMINDER_MINUTES))) {
             long left = java.time.Duration.between(now, o.getPaymentDeadline()).toMinutes() + 1;
-            notifications.notify(o.getClient(), null, NotificationType.ORDER, "Pay now to keep your order",
-                    "Pay for order #" + o.getId() + " and send the proof, or it will be cancelled. " + Math.min(left, PAY_REMINDER_MINUTES) + " min left.",
+            boolean refused = proofRefused(o); // this client may have paid already: never tell them to pay again
+            notifications.notify(o.getClient(), null, NotificationType.ORDER, refused ? "Send your proof again" : "Pay now to keep your order",
+                    (refused ? "Check the reference and send the proof for order #" + o.getId() + " again, or it will be cancelled. "
+                            : "Pay for order #" + o.getId() + " and send the proof, or it will be cancelled. ")
+                            + Math.min(left, PAY_REMINDER_MINUTES) + " min left.",
                     "/orders/" + o.getId(), "order-pay-soon:" + o.getId() + ":" + o.getPaymentDeadline());
             n++;
         }
@@ -106,23 +109,35 @@ public class RiderOrderTimeoutService {
             o.setStatus(MerchantOrderStatus.CANCELLED);
             o.setStatusChangedAt(now);
             o.setPaymentDeadline(null);
-            o.setDeclineReason("The client did not pay in time.");
-            if (o.getNotReceivedCount() != null && o.getNotReceivedCount() > 0) { // the client did send proof once, so an admin has to look
+            boolean refused = proofRefused(o);
+            o.setDeclineReason(refused ? "The payment couldn't be verified." : "The order was not paid in time.");
+            if (refused) { // the client did send proof once, so an admin has to look
                 o.setFlaggedAt(now);
                 o.setFlagReason("PAYMENT_DISPUTE");
             }
             merchantRepo.save(o);
             String key = "order-cancelled:" + o.getId();
-            String body = "Order #" + o.getId() + " was cancelled. The client did not pay in time.";
+            String body = refused ? "Order #" + o.getId() + " was cancelled: the payment couldn't be verified."
+                    : "Order #" + o.getId() + " was cancelled. The client did not pay in time.";
             notifications.notify(o.getClient(), null, NotificationType.ORDER, "Order cancelled",
-                    "Order #" + o.getId() + " was cancelled because it was not paid in time. You can order again. If you already sent the money, message the store.",
+                    refused ? "Payment couldn't be verified, so the order was cancelled. Admin was notified."
+                    : "Order #" + o.getId() + " was cancelled because it was not paid in time. You can order again. If you already sent the money, message the store.",
                     "/orders/" + o.getId(), key);
             tellStore(o, "Order cancelled", body, key);
             if (o.getRider() != null) notifications.notify(o.getRider().getUser(), null, NotificationType.ORDER, "Order cancelled", body, "/rider", key);
+            if (refused) {
+                for (User admin : userRepo.findByRole(Role.ADMIN)) {
+                    notifications.notify(admin, null, NotificationType.ORDER, "Payment problem",
+                            "Order #" + o.getId() + " was cancelled. The client says they paid, but " + o.getMerchant().getName() + " did not receive it.",
+                            "/admin?tab=orders&show=check", "order-payment-dispute:" + o.getId());
+                }
+            }
             n++;
         }
         return n;
     }
+
+    private static boolean proofRefused(MerchantOrder o) { return o.getNotReceivedCount() != null && o.getNotReceivedCount() > 0; }
 
     /** No rider after the exclusive head start: push the wider ring once. */
     @Transactional
