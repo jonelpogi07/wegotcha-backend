@@ -32,6 +32,7 @@ class SuspendedAndBlockedTest {
     @Autowired ApplicationController applications;
     @Autowired MerchantOrderService orders;
     @Autowired StayBookingService stays;
+    @Autowired StayLifecycleService stayLife;
     @Autowired RiderJobFeedService feed;
     @Autowired PartnerRiderService riders;
     @Autowired RiderDispatchNotifier dispatch;
@@ -119,6 +120,46 @@ class SuspendedAndBlockedTest {
             assertThrows(ResponseStatusException.class, () -> jobs.createFromGigster(booking)).getReason());
         assertEquals("This gig is no longer open",
             assertThrows(ResponseStatusException.class, () -> jobs.apply(gig.getId(), null)).getReason());
+    }
+
+    @Test
+    void aPausedOwnerTakesNoNewBookingsUntilThePauseEnds() {
+        Property inn = save(Property.builder().owner(owner).name("Inn").type(PropertyType.values()[0]).city("C").barangay("B").isVerified(true).isActive(true).build());
+        RoomType room = save(RoomType.builder().property(inn).name("Room").pricePerNight(500.0).maxGuests(2).unitCount(5).isActive(true).build());
+        ServiceProvider cleaner = save(ServiceProvider.builder().owner(owner).name("Cleaners").category(ServiceCategory.CLEANING).barangay("B").city("C")
+            .isAvailable(true).isVerified(true).isActive(true).build());
+        ServicePackage basic = save(ServicePackage.builder().provider(cleaner).name("Basic").rate(300.0).isActive(true).build());
+        em.flush();
+        em.refresh(cleaner);
+        CreateStayRequest stay = new CreateStayRequest();
+        stay.setRoomTypeId(room.getId()); stay.setCheckIn(ManilaTime.today().plusDays(3)); stay.setCheckOut(ManilaTime.today().plusDays(4));
+        stay.setQuantity(1); stay.setGuests(1); stay.setPaymentMethod(PaymentMethod.CASH);
+        CreateServiceGigRequest service = new CreateServiceGigRequest();
+        service.setProviderId(cleaner.getId()); service.setPackageIds(List.of(basic.getId())); service.setPaymentMethods(new java.util.ArrayList<>(List.of(PaymentMethod.CASH)));
+        service.setTiming(JobTiming.FLEXIBLE);
+        User helper = user("Helper");
+        save(BusinessStaff.builder().kind(BusinessKind.PROPERTY).businessId(inn.getId()).user(helper).active(true).build());
+        as(client);
+        stays.book(client, stay);
+        Long gigId = jobs.createFromService(service).getId(); // both were asked before the pause
+        em.flush();
+        Long stayId = em.createQuery("SELECT b.id FROM StayBooking b WHERE b.guest = :g", Long.class).setParameter("g", client).getSingleResult();
+        Long applicationId = em.createQuery("SELECT a.id FROM Application a WHERE a.job.id = :j", Long.class).setParameter("j", gigId).getSingleResult();
+        java.util.Map<String, String> yes = java.util.Map.of("response", "accept");
+
+        owner.setPausedUntil(ManilaTime.now().plusDays(7));
+        em.flush();
+        assertEquals("409 409", refused(() -> stays.book(client, stay)) + " " + refused(() -> jobs.createFromService(service)));
+        as(owner);
+        assertEquals(403, refused(() -> stayLife.confirm(owner, stayId)));
+        assertEquals(409, refused(() -> stayLife.confirm(helper, stayId)));
+        assertEquals(403, refused(() -> applications.respondInvitation(applicationId, yes)));
+
+        owner.setPausedUntil(ManilaTime.now().minusMinutes(1));
+        em.flush();
+        stayLife.confirm(helper, stayId);
+        applications.respondInvitation(applicationId, yes);
+        assertEquals(JobStatus.IN_PROGRESS, em.find(JobPost.class, gigId).getStatus());
     }
 
     private boolean shown(Property inn, ServiceProvider cleaner, JobPost gig) {

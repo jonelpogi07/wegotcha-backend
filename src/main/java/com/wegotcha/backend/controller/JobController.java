@@ -228,6 +228,7 @@ public class JobController {
         if (!Boolean.TRUE.equals(provider.getIsAvailable())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This service provider is currently unavailable");
         }
+        if (CurrentUser.paused(provider.getOwner())) throw new ResponseStatusException(HttpStatus.CONFLICT, "This service provider can't take bookings right now");
         if (provider.getOwner().getId().equals(currentUser.requireNonAdmin().getId())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You cannot book your own service profile");
         }

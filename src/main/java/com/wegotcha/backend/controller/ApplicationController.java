@@ -296,7 +296,7 @@ public class ApplicationController {
     private void hire(Application a, JobPost job, Double agreedPrice) {
         if (com.wegotcha.backend.common.CurrentUser.paused(job.getPoster())) throw conflict("This client can't hire right now");
         if (com.wegotcha.backend.common.CurrentUser.suspended(a.getApplicant())) throw conflict("This person can't take gigs right now");
-        requireWorkerIdVerified(a, job);
+        requireWorkerMayStart(a, job);
         requireWorkerCanPayFee(a, job, agreedPrice != null ? agreedPrice : job.getAmount());
         a.setStatus(ApplicationStatus.ACCEPTED);
         if (agreedPrice != null) {
@@ -315,12 +315,12 @@ public class ApplicationController {
             .forEach(chatNotificationService::postNotChosenNotice);
     }
 
-    /** Stores and service providers are checked when they create their profile, so ones from before the ID check keep working. */
-    private void requireWorkerIdVerified(Application a, JobPost job) {
-        if (job.getSourceType() == GigSourceType.SERVICE || job.getSourceType() == GigSourceType.MERCHANT) return;
+    /** Nobody paused starts new work. Stores and service providers have their ID checked when they create their profile, so ones from before the ID check keep working. */
+    private void requireWorkerMayStart(Application a, JobPost job) {
         User worker = a.getApplicant();
         if (com.wegotcha.backend.common.CurrentUser.paused(worker) && accessService.isPoster(a)) throw conflict("This gigster can't take gigs right now");
         com.wegotcha.backend.common.CurrentUser.requireNotPaused(worker);
+        if (job.getSourceType() == GigSourceType.SERVICE || job.getSourceType() == GigSourceType.MERCHANT) return;
         if (worker.getIdVerifiedAt() == null && accessService.isPoster(a)) {
             lowBalance.idNeeded(worker, "A client tried to hire you");
             throw conflict("This gigster can't take gigs right now");
@@ -505,7 +505,7 @@ public class ApplicationController {
             hire(a, gig, null);
             chatNotificationService.postBookingAcceptedNotice(a);
         } else if ("accept".equalsIgnoreCase(response) && !isOffer) {
-            requireWorkerIdVerified(a, gig);
+            requireWorkerMayStart(a, gig);
             a.setStatus(ApplicationStatus.PENDING);
             appRepo.save(a);
             chatNotificationService.postInvitationAcceptedNotice(a);

@@ -55,6 +55,9 @@ public class StayBookingService {
                 || com.wegotcha.backend.common.CurrentUser.suspended(property.getOwner())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
+        if (com.wegotcha.backend.common.CurrentUser.paused(property.getOwner())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This property can't take bookings right now");
+        }
         if (property.getOwner().getId().equals(guest.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot book your own property");
         }

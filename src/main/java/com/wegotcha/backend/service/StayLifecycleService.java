@@ -1,6 +1,7 @@
 package com.wegotcha.backend.service;
 
 import com.wegotcha.backend.common.GeoUtil;
+import com.wegotcha.backend.common.CurrentUser;
 import com.wegotcha.backend.common.ManilaTime;
 import com.wegotcha.backend.common.UploadUrl;
 import com.wegotcha.backend.domain.*;
@@ -91,7 +92,7 @@ public class StayLifecycleService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Waiting for the guest to reply to your price");
         }
         applyPendingCounter(booking);
-        accept(booking);
+        accept(owner, booking);
         if (booking.getStatus() == StayStatus.AWAITING_PAYMENT) {
             chatNotifications.postStayNotice(booking, "The property accepted your request. " + payNow(booking), booking.getGuest());
             return;
@@ -116,7 +117,7 @@ public class StayLifecycleService {
         }
         requireCurrent(booking, seenRound);
         applyPendingCounter(booking);
-        accept(booking);
+        accept(user, booking);
         StayBooking b = booking;
         if (b.getStatus() == StayStatus.AWAITING_PAYMENT) {
             String agreed = "The price of " + b.getTotalPrice() + " was agreed. ";
@@ -129,7 +130,10 @@ public class StayLifecycleService {
     }
 
     /** Both sides agreed: confirmed at once, or first the downpayment when the property asks for one. */
-    private void accept(StayBooking booking) {
+    private void accept(User by, StayBooking booking) {
+        User host = booking.getProperty().getOwner();
+        if (CurrentUser.paused(host) && !isOwner(booking, by)) throw new ResponseStatusException(HttpStatus.CONFLICT, "This property can't take bookings right now");
+        CurrentUser.requireNotPaused(host);
         booking.setDownpaymentAmount(StayDownpayment.amount(booking)); // a counter may have changed the total
         if (booking.getDownpaymentAmount() > 0) {
             booking.setStatus(StayStatus.AWAITING_PAYMENT);
