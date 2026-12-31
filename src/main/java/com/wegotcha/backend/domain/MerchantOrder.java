@@ -99,8 +99,6 @@ public class MerchantOrder {
     private String notTherePhotoUrl;
     @Builder.Default
     private Integer notReceivedCount = 0;
-    /** Times a rider was found but the client did not pay in time; null means never. */
-    private Integer missedPayments;
     /** The rider is at the client's pin and nobody answers. Cleared when the rider leaves the pin. */
     private LocalDateTime waitStartedAt;
     /** The last time the rider's phone showed them at the pin. */

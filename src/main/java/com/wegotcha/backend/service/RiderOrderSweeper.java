@@ -39,7 +39,8 @@ public class RiderOrderSweeper {
     @Scheduled(fixedRate = 1_800_000, initialDelay = 1_800_000)
     public void sweep() {
         run("expireMerchantSilent", rules::expireMerchantSilent);
-        run("releaseUnpaid", rules::releaseUnpaid);
+        run("remindUnpaid", rules::remindUnpaid);
+        run("cancelUnpaid", rules::cancelUnpaid);
         run("expireNoRider", rules::expireNoRider);
         run("widenRing", rules::widenRing);
         run("flagUnconfirmed", rules::flagUnconfirmed);

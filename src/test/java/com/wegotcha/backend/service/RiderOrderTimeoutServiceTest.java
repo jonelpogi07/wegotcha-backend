@@ -99,7 +99,8 @@ class RiderOrderTimeoutServiceTest {
         RiderOrderTimeoutService rules = mock(RiderOrderTimeoutService.class);
         when(rules.expireMerchantSilent()).thenThrow(new IllegalStateException("boom"));
         new RiderOrderSweeper(rules, mock(com.wegotcha.backend.repository.MerchantOrderRepository.class)).sweep();
-        verify(rules).releaseUnpaid();
+        verify(rules).cancelUnpaid();
+        verify(rules).remindUnpaid();
         verify(rules).expireNoRider();
         verify(rules).widenRing();
         verify(rules).flagUnconfirmed();
@@ -147,42 +148,59 @@ class RiderOrderTimeoutServiceTest {
     }
 
     @Test
-    void releaseUnpaidResetsOrderRepushesRidersAndIsIdempotent() {
-        MerchantOrder m = MerchantOrder.builder().id(50L).merchant(merchant).client(client).rider(rider)
-            .status(MerchantOrderStatus.PENDING_PAYMENT).paymentDeadline(ManilaTime.now().minusSeconds(1)).build();
-        // Stand-in for the locked query: once released an order no longer matches.
+    void anUnpaidOrderIsCancelledTheFirstTimeAndNoNewRiderIsCalled() {
+        MerchantOrder m = unpaid(ManilaTime.now().minusSeconds(1));
+        // Stand-in for the locked query: once cancelled an order no longer matches.
         when(merchantRepo.findUnpaidPastDeadlineForUpdate(any()))
             .thenAnswer(i -> m.getStatus() == MerchantOrderStatus.PENDING_PAYMENT ? List.of(m) : List.of());
 
-        assertEquals(1, service.releaseUnpaid());
-        assertEquals(0, service.releaseUnpaid());
+        assertEquals(1, service.cancelUnpaid());
+        assertEquals(0, service.cancelUnpaid());
 
-        assertEquals(MerchantOrderStatus.SEARCHING_RIDER, m.getStatus());
-        assertNull(m.getRider());
-        assertNull(m.getPaymentDeadline());
-        assertNotNull(m.getSearchStartedAt());
-        assertNull(m.getRingWidenedAt());
-        verify(dispatch, times(1)).dispatch(m);
-        verify(notifications, times(3)).notify(any(), any(), eq(NotificationType.ORDER), any(), any(), any(), any());
-        assertEquals("/orders/50", linkOf(client));
-    }
-
-    @Test
-    void theSecondMissedPaymentCancelsTheOrder() {
-        MerchantOrder m = MerchantOrder.builder().id(50L).merchant(merchant).client(client).rider(rider).missedPayments(1)
-            .status(MerchantOrderStatus.PENDING_PAYMENT).paymentDeadline(ManilaTime.now().minusSeconds(1)).build();
-        when(merchantRepo.findUnpaidPastDeadlineForUpdate(any())).thenReturn(List.of(m));
-        assertEquals(1, service.releaseUnpaid());
         assertEquals(MerchantOrderStatus.CANCELLED, m.getStatus());
+        assertEquals("The client did not pay in time.", m.getDeclineReason());
+        assertNull(m.getPaymentDeadline());
         assertNull(m.getFlagReason());
         verifyNoInteractions(dispatch);
         verify(notifications, times(3)).notify(any(), any(), eq(NotificationType.ORDER), eq("Order cancelled"), any(), any(), any());
+        assertEquals("/orders/50", linkOf(client));
+        assertEquals("/rider", linkOf(rider.getUser()));
+    }
 
-        m.setStatus(MerchantOrderStatus.PENDING_PAYMENT);
-        m.setNotReceivedCount(1); // the client did send something the store did not find
-        service.releaseUnpaid();
+    @Test
+    void adminChecksAnUnpaidOrderWhenTheStoreRefusedAnEarlierProof() {
+        MerchantOrder m = unpaid(ManilaTime.now().minusSeconds(1));
+        m.setNotReceivedCount(1);
+        when(merchantRepo.findUnpaidPastDeadlineForUpdate(any())).thenReturn(List.of(m));
+        service.cancelUnpaid();
         assertEquals("PAYMENT_DISPUTE", m.getFlagReason());
         assertNotNull(m.getFlaggedAt());
+    }
+
+    @Test
+    void theClientIsRemindedFiveMinutesBeforeTheOrderIsCancelled() {
+        MerchantOrder m = unpaid(ManilaTime.now().plusMinutes(5).minusSeconds(20));
+        when(merchantRepo.findUnpaidDueBetween(any(), any())).thenReturn(List.of(m));
+        assertEquals(1, service.remindUnpaid());
+        ArgumentCaptor<LocalDateTime> until = ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(merchantRepo).findUnpaidDueBetween(any(), until.capture());
+        assertNear(ManilaTime.now().plusMinutes(5), until.getValue());
+        // One alert per payment window: the key holds the deadline, and a repeated key is dropped.
+        verify(notifications).notify(eq(client), any(), eq(NotificationType.ORDER), eq("Pay now to keep your order"),
+            contains("5 min left"), eq("/orders/50"), eq("order-pay-soon:50:" + m.getPaymentDeadline()));
+        verifyNoMoreInteractions(notifications);
+    }
+
+    @Test
+    void noReminderWhenTheWholeWindowIsFiveMinutesOrLess() {
+        when(settings.getOrCreate()).thenReturn(SystemSettings.builder().paymentWindowMinutes(5).build());
+        assertEquals(0, service.remindUnpaid());
+        verifyNoInteractions(merchantRepo, notifications);
+    }
+
+    private MerchantOrder unpaid(LocalDateTime deadline) {
+        return MerchantOrder.builder().id(50L).merchant(merchant).client(client).rider(rider)
+            .status(MerchantOrderStatus.PENDING_PAYMENT).paymentDeadline(deadline).build();
     }
 
     @Test

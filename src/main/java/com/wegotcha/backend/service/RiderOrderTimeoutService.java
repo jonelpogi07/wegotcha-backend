@@ -22,8 +22,7 @@ public class RiderOrderTimeoutService {
     public static final String RIDER_FEE_UNPAID = "RIDER_FEE_UNPAID";
     /** Hours a READY_FOR_PICKUP online order may wait for the store to hand over the fee before admin hears of it. */
     static final int RIDER_FEE_GRACE_HOURS = 2;
-    /** Riders drove for nothing this many times; the client can order again. */
-    static final int MAX_MISSED_PAYMENTS = 2;
+    static final int PAY_REMINDER_MINUTES = 5;
 
     private final MerchantOrderRepository merchantRepo;
     private final SystemSettingsService settings;
@@ -81,41 +80,48 @@ public class RiderOrderTimeoutService {
                 "We couldn't find a rider in time, so your order expired.", link, key);
     }
 
-    /** Rider accepted but the client never paid in the window: back to search, rider cleared, riders pushed again. */
+    /** One nudge before the order is cancelled. The deadline in the key makes it once per payment window. */
     @Transactional
-    public int releaseUnpaid() {
+    public int remindUnpaid() {
+        if (settings.getOrCreate().getPaymentWindowMinutes() <= PAY_REMINDER_MINUTES) return 0; // "rider found" just said it
         var now = ManilaTime.now();
         int n = 0;
-        for (MerchantOrder o : merchantRepo.findUnpaidPastDeadlineForUpdate(now)) {
-            PartnerRider rider = o.getRider();
-            o.setMissedPayments((o.getMissedPayments() == null ? 0 : o.getMissedPayments()) + 1);
-            if (o.getMissedPayments() >= MAX_MISSED_PAYMENTS) {
-                cancelUnpaid(o, now);
-                n++;
-                continue;
-            }
-            RiderOrderReleaserImpl.returnToSearch(o);
-            dispatch.dispatch(merchantRepo.save(o));
-            released(o, rider, "order-released:merchant:" + o.getId() + ":" + o.getStatusChangedAt());
+        for (MerchantOrder o : merchantRepo.findUnpaidDueBetween(now, now.plusMinutes(PAY_REMINDER_MINUTES))) {
+            long left = java.time.Duration.between(now, o.getPaymentDeadline()).toMinutes() + 1;
+            notifications.notify(o.getClient(), null, NotificationType.ORDER, "Pay now to keep your order",
+                    "Pay for order #" + o.getId() + " and send the proof, or it will be cancelled. " + Math.min(left, PAY_REMINDER_MINUTES) + " min left.",
+                    "/orders/" + o.getId(), "order-pay-soon:" + o.getId() + ":" + o.getPaymentDeadline());
             n++;
         }
         return n;
     }
 
-    private void cancelUnpaid(MerchantOrder o, java.time.LocalDateTime now) {
-        OrderTransitions.require(OrderTransitions.MERCHANT, o.getStatus(), MerchantOrderStatus.CANCELLED);
-        o.setStatus(MerchantOrderStatus.CANCELLED);
-        o.setStatusChangedAt(now);
-        if (o.getNotReceivedCount() != null && o.getNotReceivedCount() > 0) { // the client did send proof once, so an admin has to look
-            o.setFlaggedAt(now);
-            o.setFlagReason("PAYMENT_DISPUTE");
+    /** Rider accepted but the client never paid in the window: a new rider would not fix that, so the order ends. */
+    @Transactional
+    public int cancelUnpaid() {
+        var now = ManilaTime.now();
+        int n = 0;
+        for (MerchantOrder o : merchantRepo.findUnpaidPastDeadlineForUpdate(now)) {
+            OrderTransitions.require(OrderTransitions.MERCHANT, o.getStatus(), MerchantOrderStatus.CANCELLED);
+            o.setStatus(MerchantOrderStatus.CANCELLED);
+            o.setStatusChangedAt(now);
+            o.setPaymentDeadline(null);
+            o.setDeclineReason("The client did not pay in time.");
+            if (o.getNotReceivedCount() != null && o.getNotReceivedCount() > 0) { // the client did send proof once, so an admin has to look
+                o.setFlaggedAt(now);
+                o.setFlagReason("PAYMENT_DISPUTE");
+            }
+            merchantRepo.save(o);
+            String key = "order-cancelled:" + o.getId();
+            String body = "Order #" + o.getId() + " was cancelled. The client did not pay in time.";
+            notifications.notify(o.getClient(), null, NotificationType.ORDER, "Order cancelled",
+                    "Order #" + o.getId() + " was cancelled because it was not paid in time. You can order again. If you already sent the money, message the store.",
+                    "/orders/" + o.getId(), key);
+            tellStore(o, "Order cancelled", body, key);
+            if (o.getRider() != null) notifications.notify(o.getRider().getUser(), null, NotificationType.ORDER, "Order cancelled", body, "/rider", key);
+            n++;
         }
-        merchantRepo.save(o);
-        String key = "order-cancelled:" + o.getId();
-        String body = "Order #" + o.getId() + " was cancelled because it was not paid in time twice.";
-        notifications.notify(o.getClient(), null, NotificationType.ORDER, "Order cancelled", body, "/orders/" + o.getId(), key);
-        tellStore(o, "Order cancelled", body, key);
-        if (o.getRider() != null) notifications.notify(o.getRider().getUser(), null, NotificationType.ORDER, "Order cancelled", body, "/rider", key);
+        return n;
     }
 
     /** No rider after the exclusive head start: push the wider ring once. */
@@ -203,17 +209,6 @@ public class RiderOrderTimeoutService {
         User admin = currentUser.get();
         return new FlaggedRiderOrdersDTO(
                 merchantRepo.findTop100ByFlaggedAtIsNotNullOrderByFlaggedAtDesc().stream().map(o -> merchantOrders.toDto(o, admin)).toList());
-    }
-
-    private void released(MerchantOrder o, PartnerRider rider, String key) {
-        notifications.notify(o.getClient(), null, NotificationType.ORDER, "Finding a new rider",
-                "Your payment window passed, so we're finding another rider.", "/orders/" + o.getId(), key + ":client");
-        tellStore(o, "Finding a new rider",
-                "The customer didn't pay in time for order #" + o.getId() + ", so we're finding another rider.", key + ":store");
-        if (rider != null) {
-            notifications.notify(rider.getUser(), null, NotificationType.ORDER, "Order released",
-                    "The customer didn't pay in time, so the order went back to the pool.", "/rider", key + ":rider");
-        }
     }
 
     private void tellStore(MerchantOrder o, String title, String body, String key) {

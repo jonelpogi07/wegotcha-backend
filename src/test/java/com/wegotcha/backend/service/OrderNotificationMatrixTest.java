@@ -193,11 +193,11 @@ class OrderNotificationMatrixTest {
         assertEquals("CS", recipients(User.builder().id(0L).build()));
     }
 
-    @Test void unpaidReleaseNotifiesClientStoreAndRider() {
+    @Test void unpaidCancelNotifiesClientStoreAndRider() {
         order.setStatus(MerchantOrderStatus.PENDING_PAYMENT);
         order.setRider(rider);
         when(orderRepo.findUnpaidPastDeadlineForUpdate(any())).thenReturn(List.of(order));
-        timeouts.releaseUnpaid();
+        timeouts.cancelUnpaid();
         assertEquals("CRS", recipients(User.builder().id(0L).build()));
     }
 

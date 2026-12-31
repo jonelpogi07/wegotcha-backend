@@ -196,13 +196,11 @@ Payment confirmed for order #{0}. Start preparing it. = Kumpirmado na ang bayad 
 Finding a new rider = Naghahanap ng bagong rider
 Your rider dropped the order. We're finding another one. = Binitawan ng rider ang order mo. Naghahanap kami ng iba.
 Your rider is no longer available, so we're finding another one. = Hindi na available ang rider mo, kaya naghahanap kami ng iba.
-Your payment window passed, so we're finding another rider. = Lumipas ang oras ng pagbabayad, kaya naghahanap kami ng ibang rider.
+Pay now to keep your order = Magbayad na para hindi makansela ang order mo
+Pay for order #{0} and send the proof, or it will be cancelled. {1} min left. = Bayaran ang order #{0} at ipadala ang proof, kung hindi ay makakansela ito. {1} min na lang.
 The rider left order #{0}, so we're finding another one. = Iniwan ng rider ang order #{0}, kaya naghahanap kami ng iba.
-The customer didn't pay in time for order #{0}, so we're finding another rider. = Hindi nakabayad sa oras ang customer para sa order #{0}, kaya naghahanap kami ng ibang rider.
 Rider dropped = Umatras ang rider
 The rider dropped order #{0}. We're finding another one. = Binitawan ng rider ang order #{0}. Naghahanap kami ng iba.
-Order released = Pinakawalan ang order
-The customer didn't pay in time, so the order went back to the pool. = Hindi nakabayad sa oras ang customer, kaya bumalik ang order sa listahan.
 Payment confirmed = Kumpirmado ang bayad
 {0} is preparing your order. = Inihahanda na ng {0} ang order mo.
 Payment not received = Hindi natanggap ang bayad
@@ -339,7 +337,8 @@ No new rider took order #{0}, so it was cancelled. = Walang bagong rider na kumu
 + Admin will contact you about any payment. = Kokontakin ka ng admin tungkol sa bayad.
 A new rider took your order. You don't need to pay again. = May bagong rider na kumuha ng order mo. Hindi mo na kailangang magbayad ulit.
 A new rider took order #{0}. = May bagong rider na kumuha ng order #{0}.
-Order #{0} was cancelled because it was not paid in time twice. = Kinansela ang order #{0} dahil dalawang beses itong hindi nabayaran sa oras.
+Order #{0} was cancelled because it was not paid in time. You can order again. If you already sent the money, message the store. = Kinansela ang order #{0} dahil hindi ito nabayaran sa oras. Puwede kang umorder ulit. Kung naipadala mo na ang pera, i-message ang store.
+Order #{0} was cancelled. The client did not pay in time. = Kinansela ang order #{0}. Hindi nakabayad sa oras ang client.
 
 # Finished gigs, changed gigs and confirmed no-shows
 If "{0}" is finished, open it and mark it as completed. If not, tap Not finished yet. It closes by itself after 3 days. = Kung tapos na ang "{0}", buksan ito at markahang tapos. Kung hindi pa, i-tap ang Hindi pa tapos. Kusa itong magsasara pagkatapos ng 3 araw.

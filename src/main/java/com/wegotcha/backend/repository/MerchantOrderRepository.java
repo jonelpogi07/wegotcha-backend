@@ -112,6 +112,10 @@ public interface MerchantOrderRepository extends JpaRepository<MerchantOrder, Lo
             + "AND o.paymentDeadline <= :now")
     List<MerchantOrder> findUnpaidPastDeadlineForUpdate(@Param("now") LocalDateTime now);
 
+    @Query("SELECT o FROM MerchantOrder o WHERE o.status = com.wegotcha.backend.domain.MerchantOrderStatus.PENDING_PAYMENT AND o.paymentSubmittedAt IS NULL "
+            + "AND o.paymentDeadline > :now AND o.paymentDeadline <= :until")
+    List<MerchantOrder> findUnpaidDueBetween(@Param("now") LocalDateTime now, @Param("until") LocalDateTime until);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT o FROM MerchantOrder o WHERE o.status = com.wegotcha.backend.domain.MerchantOrderStatus.SEARCHING_RIDER AND o.rider IS NULL "
             + "AND o.ringWidenedAt IS NULL AND o.searchStartedAt <= :cutoff")
