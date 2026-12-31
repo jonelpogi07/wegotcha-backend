@@ -37,13 +37,14 @@ class RiderOrderReleaserImpl implements RiderOrderReleaser {
 
     @Override
     @Transactional
-    public void trackWait(Long riderId, double lat, double lng) {
+    public boolean trackWait(Long riderId, double lat, double lng) {
         var now = ManilaTime.now();
         for (MerchantOrder o : orderRepo.findWaiting(riderId)) {
             double meters = DoorWait.metersFromPin(o, lat, lng);
             if (meters > DoorWait.LEFT_METERS) orderRepo.updateWait(o.getId(), null, null);
             else if (meters <= DoorWait.AT_PIN_METERS) orderRepo.updateWait(o.getId(), DoorWait.silent(o, now) ? now : o.getWaitStartedAt(), now);
         }
+        return orderRepo.countActiveForRider(riderId) > 0;
     }
 
     /** Back to the dispatch pool: no rider, no payment clock, fresh search window. Cooking that started goes on with the next rider. */
@@ -57,6 +58,7 @@ class RiderOrderReleaserImpl implements RiderOrderReleaser {
         o.setPaymentDeadline(null);
         o.setSearchStartedAt(now);
         o.setRingWidenedAt(null);
+        o.setPickupPhotoUrl(null);
         o.setStatusChangedAt(now);
     }
 }

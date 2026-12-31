@@ -128,13 +128,13 @@ class AuthControllerTest {
         AuthController controller = controller(users, encoder);
         when(encoder.encode(anyString())).thenReturn("hash");
         RegisterRequest req = registerRequest();
-        req.setAcceptedTermsVersion("2026-12-30.3");
+        req.setAcceptedTermsVersion("2026-12-31");
 
         controller.register(req);
 
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
         verify(users).save(saved.capture());
-        assertEquals("2026-12-30.3", saved.getValue().getAcceptedTermsVersion());
+        assertEquals("2026-12-31", saved.getValue().getAcceptedTermsVersion());
     }
 
     @Test

@@ -83,7 +83,7 @@ public class ChatController {
             }
         }
 
-        // Order threads: the client with their rider, and the client with the store
+        // Order threads: the client with their rider, the client with the store, and the rider with the store
         for (com.wegotcha.backend.service.OrderChatService.OrderThread ot : orderChat.forUser(u.getId())) {
             addIfPresent(threads, orderThread(ot, u, true));
         }
@@ -527,7 +527,8 @@ public class ChatController {
 
     private static boolean isOrderThread(Long threadId) {
         return com.wegotcha.backend.service.ChatNotificationService.isDeliveryThread(threadId)
-            || com.wegotcha.backend.service.ChatNotificationService.isStoreThread(threadId);
+            || com.wegotcha.backend.service.ChatNotificationService.isStoreThread(threadId)
+            || com.wegotcha.backend.service.ChatNotificationService.isPickupThread(threadId);
     }
 
     private boolean isScreeningLockedForPoster(JobPost job, User user) {

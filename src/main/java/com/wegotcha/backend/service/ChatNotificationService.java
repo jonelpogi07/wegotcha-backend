@@ -47,7 +47,16 @@ public class ChatNotificationService {
     public static long storeThreadId(Long orderId) { return -(STORE_THREAD_BASE + orderId); }
 
     public static boolean isStoreThread(Long threadId) {
-        return threadId != null && threadId <= -STORE_THREAD_BASE;
+        return threadId != null && threadId <= -STORE_THREAD_BASE && threadId > -PICKUP_THREAD_BASE;
+    }
+
+    /** Order threads between the rider and the store sit below the client's store range. */
+    public static final long PICKUP_THREAD_BASE = 5_000_000_000L;
+
+    public static long pickupThreadId(Long orderId) { return -(PICKUP_THREAD_BASE + orderId); }
+
+    public static boolean isPickupThread(Long threadId) {
+        return threadId != null && threadId <= -PICKUP_THREAD_BASE;
     }
 
     public static boolean isStayThread(Long threadId) {

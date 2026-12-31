@@ -12,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/** Resolves order chat threads. An order has two: its client with the rider, and its client with the store. */
+/** Resolves order chat threads. An order has three: its client with the rider, its client with the store, and its rider with the store. */
 @Service
 @RequiredArgsConstructor
 public class OrderChatService {
@@ -20,7 +20,8 @@ public class OrderChatService {
     // shortcut: a user's thread list shows the latest 50 orders; page it if someone legitimately has more.
     private static final PageRequest RECENT = PageRequest.of(0, 50);
 
-    /** {@code partner} is the rider (null once they dropped) or the store's owner; {@code storeId} is set only for the store's thread;
+    /** {@code client} is the rider in the thread between the rider and the store;
+     *  {@code partner} is the rider (null once they dropped) or the store's owner; {@code storeId} is set only for the store's threads;
      *  {@code open} = partner attached and not ended more than 24 h ago;
      *  {@code endedAt} starts the 6 h inbox auto-close (null while active). */
     public record OrderThread(long threadId, String title, User client, User partner, Long storeId, boolean open,
@@ -40,21 +41,39 @@ public class OrderChatService {
         if (ChatNotificationService.isStoreThread(threadId)) {
             return merchantRepo.findById(-threadId - ChatNotificationService.STORE_THREAD_BASE).map(this::ofStore);
         }
+        if (ChatNotificationService.isPickupThread(threadId)) {
+            return merchantRepo.findById(-threadId - ChatNotificationService.PICKUP_THREAD_BASE).filter(o -> o.getRider() != null).map(this::ofPickup);
+        }
         return Optional.empty();
     }
 
     public List<OrderThread> forUser(Long userId) {
         List<OrderThread> out = new ArrayList<>();
         merchantRepo.findByClientIdAndRiderIsNotNullOrderByCreatedAtDesc(userId, RECENT).forEach(o -> out.add(of(o)));
-        merchantRepo.findByRiderUserIdOrderByCreatedAtDesc(userId, RECENT).forEach(o -> out.add(of(o)));
+        merchantRepo.findByRiderUserIdOrderByCreatedAtDesc(userId, RECENT).forEach(o -> {
+            out.add(of(o));
+            out.add(ofPickup(o));
+        });
         merchantRepo.findByClientIdOrderByCreatedAtDesc(userId, RECENT).forEach(o -> out.add(ofStore(o)));
-        merchantRepo.findByMerchantOwnerIdOrderByCreatedAtDesc(userId, RECENT).forEach(o -> out.add(ofStore(o)));
+        merchantRepo.findByMerchantOwnerIdOrderByCreatedAtDesc(userId, RECENT).forEach(o -> out.addAll(storeSide(o)));
         return out;
     }
 
-    /** The customers of one store, for its staff. */
+    /** The customers and riders of one store, for its staff. */
     public List<OrderThread> forStore(Long merchantId) {
-        return merchantRepo.findByMerchantIdOrderByCreatedAtDesc(merchantId, RECENT).stream().map(this::ofStore).toList();
+        return merchantRepo.findByMerchantIdOrderByCreatedAtDesc(merchantId, RECENT).stream().flatMap(o -> storeSide(o).stream()).toList();
+    }
+
+    private List<OrderThread> storeSide(MerchantOrder o) {
+        return o.getRider() == null ? List.of(ofStore(o)) : List.of(ofStore(o), ofPickup(o));
+    }
+
+    // shortcut: the thread belongs to the order, so a new rider sees what the last one wrote; the client's thread does the same.
+    private OrderThread ofPickup(MerchantOrder o) {
+        LocalDateTime endedAt = ChatClosure.endedAt(o);
+        return new OrderThread(ChatNotificationService.pickupThreadId(o.getId()), "Delivery · " + o.getMerchant().getName(),
+                o.getRider().getUser(), o.getMerchant().getOwner(), o.getMerchant().getId(),
+                ChatClosure.closedAt(endedAt, ManilaTime.now()) == null, o.getCreatedAt(), endedAt);
     }
 
     private OrderThread ofStore(MerchantOrder o) {

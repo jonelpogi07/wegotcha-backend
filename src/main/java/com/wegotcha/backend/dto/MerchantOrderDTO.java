@@ -59,6 +59,8 @@ public class MerchantOrderDTO {
     private String flagReason;
     /** The rider's photo of the closed store; only an admin gets it. */
     private String notTherePhotoUrl;
+    /** The rider's photo of the items at the store. */
+    private String pickupPhotoUrl;
     private Integer notReceivedCount;
     /** The client has paid (or it is COD), so they can report a rider who goes quiet. */
     private Boolean canReportRider;
@@ -71,6 +73,8 @@ public class MerchantOrderDTO {
     private Long chatThreadId;
     /** Chat thread between the client and the store, for those two and the store's staff; null once it closed. */
     private Long storeChatThreadId;
+    /** Chat thread between the rider and the store, for those two and the store's staff; null without a rider or once it closed. */
+    private Long riderStoreChatThreadId;
     /** Only for the order's client and the merchant owner while a rider is attached and the order is active. */
     private RiderLocationDTO riderLocation;
     /** The store's GCash, filled only for the order's client while the order waits for payment. */

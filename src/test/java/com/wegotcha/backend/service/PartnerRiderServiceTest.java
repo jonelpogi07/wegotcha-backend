@@ -175,7 +175,9 @@ class PartnerRiderServiceTest {
         assertEquals(HttpStatus.FORBIDDEN, status(() -> svc.updateLocation(14.6, 121.0)));
         p.setStatus(PartnerRiderStatus.APPROVED);
         assertTrue(svc.setAvailable(true).isAvailable());
-        svc.updateLocation(14.6, 121.0);
+        assertFalse(svc.updateLocation(14.6, 121.0), "no delivery left, so the phone stops sending");
+        when(releaser.trackWait(any(), anyDouble(), anyDouble())).thenReturn(true);
+        assertTrue(svc.updateLocation(14.6, 121.0));
         assertEquals(14.6, p.getLastLat());
         assertNotNull(p.getLocationUpdatedAt());
     }

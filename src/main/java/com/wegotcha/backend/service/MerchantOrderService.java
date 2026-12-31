@@ -308,6 +308,18 @@ public class MerchantOrderService {
         return toDto(orderRepo.save(o), owner(o));
     }
 
+    /** Only while the order is still at the store, so nobody can swap the photo after a complaint. */
+    @Transactional
+    public MerchantOrderDTO pickupPhoto(Long id, String photoUrl) {
+        User user = currentUser.requireNonAdmin();
+        MerchantOrder o = lockRiderOrder(id, user);
+        if (o.getStatus() != READY_FOR_PICKUP) throw conflict("You can only add this photo at the store");
+        UploadUrl.requireUploadUrl(photoUrl, true);
+        o.setPickupPhotoUrl(photoUrl);
+        return toDto(orderRepo.save(o), user);
+    }
+
+    // shortcut: a pickup without a photo is allowed, or an app that is not updated yet could not collect; require it once all are.
     @Transactional
     public MerchantOrderDTO pickedUp(Long id) {
         User user = currentUser.requireNonAdmin();
@@ -788,6 +800,7 @@ public class MerchantOrderService {
                 .statusChangedAt(o.getStatusChangedAt()).deliveredAt(o.getDeliveredAt())
                 .flaggedAt(o.getFlaggedAt()).flagReason(o.getFlagReason())
                 .notTherePhotoUrl(viewer != null && viewer.getRole() == Role.ADMIN ? o.getNotTherePhotoUrl() : null)
+                .pickupPhotoUrl(o.getPickupPhotoUrl())
                 .notReceivedCount(o.getNotReceivedCount())
                 .merchantGcashAccountName(paysStore(o, viewer) ? m.getOwner().getGcashAccountName() : null)
                 .merchantGcashNumber(paysStore(o, viewer) ? m.getOwner().getGcashNumber() : null)
@@ -801,6 +814,7 @@ public class MerchantOrderService {
                         && reviewRepo.existsByReviewerIdAndWorkTypeAndWorkId(viewer.getId(), Review.WorkType.MERCHANT_STORE, o.getId()))
                 .riderLocation(riderLocation(o, viewer))
                 .storeChatThreadId(storeChat(o, viewer))
+                .riderStoreChatThreadId(riderStoreChat(o, viewer))
                 .chatThreadId(o.getRider() == null ? null : ChatNotificationService.deliveryThreadId(o.getId()))
                 .waitStartedAt(o.getWaitStartedAt()).waitEndsAt(DoorWait.endsAt(o))
                 .returnStartedAt(o.getReturnStartedAt()).returnedAt(o.getReturnedAt()).resumeStatus(o.getResumeStatus())
@@ -812,6 +826,14 @@ public class MerchantOrderService {
         boolean rider = viewer != null && o.getRider() != null && o.getRider().getUser().getId().equals(viewer.getId());
         if (viewer == null || viewer.getRole() == Role.ADMIN || rider) return null;
         return ChatClosure.closedAt(ChatClosure.endedAt(o), ManilaTime.now()) == null ? ChatNotificationService.storeThreadId(o.getId()) : null;
+    }
+
+    private static Long riderStoreChat(MerchantOrder o, User viewer) {
+        if (viewer == null || o.getRider() == null) return null;
+        boolean rider = o.getRider().getUser().getId().equals(viewer.getId());
+        boolean store = owner(o).getId().equals(viewer.getId());
+        if (rider == store) return null;
+        return ChatClosure.closedAt(ChatClosure.endedAt(o), ManilaTime.now()) == null ? ChatNotificationService.pickupThreadId(o.getId()) : null;
     }
 
     private static boolean carries(MerchantOrder o, User viewer) {

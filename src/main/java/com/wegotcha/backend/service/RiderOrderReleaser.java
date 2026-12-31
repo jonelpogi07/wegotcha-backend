@@ -5,5 +5,6 @@ public interface RiderOrderReleaser {
     void releasePrePayment(Long riderId);
 
     /** The rider's phone sent a new position: keeps, stops or restarts the wait at a client's door. */
-    void trackWait(Long riderId, double lat, double lng);
+    /** @return whether the rider still has an order to deliver, so the phone knows when to stop sending. */
+    boolean trackWait(Long riderId, double lat, double lng);
 }

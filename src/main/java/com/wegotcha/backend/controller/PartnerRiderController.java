@@ -35,5 +35,7 @@ public class PartnerRiderController {
     }
 
     @PostMapping("/rider/location")
-    public void location(@Valid @RequestBody LocationRequest req) { riders.updateLocation(req.getLat(), req.getLng()); }
+    public Map<String, Boolean> location(@Valid @RequestBody LocationRequest req) {
+        return Map.of("delivering", riders.updateLocation(req.getLat(), req.getLng()));
+    }
 }

@@ -97,6 +97,9 @@ public class MerchantOrder {
     /** The rider's photo of the closed store, for the admin who settles the report. */
     @Column(length = 1000)
     private String notTherePhotoUrl;
+    /** The rider's photo of the items at the store, for a complaint about missing or damaged items. */
+    @Column(length = 1000)
+    private String pickupPhotoUrl;
     @Builder.Default
     private Integer notReceivedCount = 0;
     /** The rider is at the client's pin and nobody answers. Cleared when the rider leaves the pin. */

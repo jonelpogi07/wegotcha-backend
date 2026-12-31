@@ -103,6 +103,32 @@ class OrderReturnTest {
     }
 
     @Test
+    void theRiderAddsAPhotoOfTheItemsOnlyBeforeLeavingTheStore() {
+        paid(MerchantOrderStatus.READY_FOR_PICKUP);
+        as(riderUser);
+        assertEquals(400, refused(() -> service.pickupPhoto(50L, "https://example.com/items.jpg")));
+        assertEquals(400, refused(() -> service.pickupPhoto(50L, null)));
+        assertEquals(PHOTO, service.pickupPhoto(50L, PHOTO).getPickupPhotoUrl());
+        for (User u : List.of(client, owner, admin)) assertEquals(PHOTO, service.toDto(order, u).getPickupPhotoUrl());
+        RiderOrderReleaserImpl.returnToSearch(order);
+        assertNull(order.getPickupPhotoUrl(), "the next rider takes their own");
+
+        order.setRider(rider);
+        order.setStatus(MerchantOrderStatus.PICKED_UP);
+        assertEquals(409, refused(() -> service.pickupPhoto(50L, PHOTO)));
+    }
+
+    @Test
+    void theRiderAndTheStoreCanMessageEachOther() {
+        paid(MerchantOrderStatus.PREPARING);
+        long chat = ChatNotificationService.pickupThreadId(50L);
+        for (User u : List.of(riderUser, owner)) assertEquals(chat, service.toDto(order, u).getRiderStoreChatThreadId());
+        assertNull(service.toDto(order, client).getRiderStoreChatThreadId());
+        order.setRider(null);
+        assertNull(service.toDto(order, owner).getRiderStoreChatThreadId());
+    }
+
+    @Test
     void anEarlierReportAboutTheClientDoesNotHideAClosedStore() {
         for (String earlier : List.of("CLIENT_NOT_THERE", "CLIENT_NOT_RECEIVED")) {
             clearInvocations(notifications);

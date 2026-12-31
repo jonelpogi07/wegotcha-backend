@@ -18,6 +18,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class ChatControllerOrderThreadTest {
@@ -80,6 +81,41 @@ class ChatControllerOrderThreadTest {
         order.setStatus(MerchantOrderStatus.DELIVERED);
         order.setDeliveredAt(ManilaTime.now().minusHours(7));
         assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class, () -> controller.send(store, body)).getStatusCode());
+    }
+
+    @Test
+    void theRiderAndTheStoreHaveTheirOwnThread() {
+        long pickup = ChatNotificationService.pickupThreadId(5L);
+        assertFalse(ChatNotificationService.isStoreThread(pickup));
+        for (User u : new User[]{stranger, client}) {
+            when(currentUser.requireNonAdmin()).thenReturn(u);
+            assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class, () -> controller.messages(pickup, null)).getStatusCode());
+        }
+        SendMessageRequest body = new SendMessageRequest();
+        body.setBody("I am outside");
+        for (User u : new User[]{riderUser, owner}) {
+            when(currentUser.requireNonAdmin()).thenReturn(u);
+            assertEquals(u.getId(), controller.send(pickup, body).getSenderId());
+        }
+        when(currentUser.requireNonAdmin()).thenReturn(owner);
+        assertEquals(riderUser.getId(), controller.thread(pickup).getOtherUser().getId());
+        order.setRider(null); // the rider dropped it
+        for (User u : new User[]{riderUser, owner}) {
+            when(currentUser.requireNonAdmin()).thenReturn(u);
+            assertThrows(java.util.NoSuchElementException.class, () -> controller.messages(pickup, null)); // answered as 404
+        }
+    }
+
+    @Test
+    void theInboxHasTheRiderChatForTheStoreAndTheRider() {
+        long pickup = ChatNotificationService.pickupThreadId(5L);
+        when(merchantRepo.findByRiderUserIdOrderByCreatedAtDesc(eq(2L), any())).thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(order)));
+        when(merchantRepo.findByMerchantOwnerIdOrderByCreatedAtDesc(eq(4L), any())).thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(order)));
+        OrderChatService chats = new OrderChatService(merchantRepo);
+        when(merchantRepo.findByClientIdAndRiderIsNotNullOrderByCreatedAtDesc(any(), any())).thenReturn(Page.empty());
+        for (long id : new long[]{2L, 4L}) assertTrue(chats.forUser(id).stream().anyMatch(t -> t.threadId() == pickup));
+        order.setRider(null);
+        assertTrue(chats.forUser(4L).stream().noneMatch(t -> t.threadId() == pickup));
     }
 
     @Test

@@ -98,6 +98,12 @@ public class MerchantOrderController {
         return orderService.reportNotThere(id, request == null ? null : request.photoUrl());
     }
 
+    /** Rider: what the items looked like when the store handed them over. */
+    @PostMapping("/{id}/pickup-photo")
+    public MerchantOrderDTO pickupPhoto(@PathVariable Long id, @Valid @RequestBody com.wegotcha.backend.dto.PickupPhotoRequest request) {
+        return orderService.pickupPhoto(id, request.photoUrl());
+    }
+
     /** Rider: at the client's pin and nobody answers. */
     @PostMapping("/{id}/wait")
     public MerchantOrderDTO startWait(@PathVariable Long id) { return orderService.startWait(id); }

@@ -103,7 +103,7 @@ public class PartnerRiderService {
     }
 
     @Transactional
-    public void updateLocation(double lat, double lng) {
+    public boolean updateLocation(double lat, double lng) {
         GeoUtil.requireValidPin(lat, lng, true);
         PartnerRider p = requireActiveRider(currentUser.requireNonAdmin());
         var now = ManilaTime.now();
@@ -112,7 +112,7 @@ public class PartnerRiderService {
         p.setLocationUpdatedAt(now);
         p.setUpdatedAt(now);
         riders.save(p);
-        releaser.trackWait(p.getId(), lat, lng);
+        return releaser.trackWait(p.getId(), lat, lng);
     }
 
     @Transactional
