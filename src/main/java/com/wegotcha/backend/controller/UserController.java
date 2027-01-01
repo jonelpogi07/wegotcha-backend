@@ -43,6 +43,8 @@ public class UserController {
     private final AccountExportService accountExportService;
     private final AccountDeletionService accountDeletionService;
     private final com.wegotcha.backend.service.BlockService blockService;
+    private final com.wegotcha.backend.service.NotificationService notifications;
+    private final com.wegotcha.backend.service.EmailSender emails;
 
     @GetMapping("/me")
     public UserDTO me() { return toMeDto(currentUser.get()); }
@@ -63,6 +65,10 @@ public class UserController {
         if (u.getIdVerifiedAt() != null && (nameChanged(req.getFirstName(), u.getFirstName()) || nameChanged(req.getLastName(), u.getLastName()))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Your name was checked against your ID. Contact support to change it.");
         }
+        for (String s : new String[]{req.getFirstName(), req.getLastName(), req.getBarangay(), req.getCity()}) {
+            if (s != null && s.length() > 100) throw badRequest("Names and places must be 100 characters or fewer");
+        }
+        if (req.getBio() != null && req.getBio().length() > 2000) throw badRequest("About me must be 2,000 characters or fewer");
         if (req.getFirstName() != null) {
             String trimmed = req.getFirstName().trim();
             if (trimmed.isEmpty()) {
@@ -107,9 +113,17 @@ public class UserController {
         if (req.getQrUrl() == null || req.getQrUrl().isBlank()) throw badRequest("Add your GCash QR code");
         UploadUrl.requireUploadUrl(req.getQrUrl(), true);
         u.setGcashAccountName(name);
+        boolean changed = u.getGcashNumber() != null && !u.getGcashNumber().equals(number);
         u.setGcashNumber(number);
         u.setGcashQrUrl(req.getQrUrl());
         userRepository.save(u);
+        if (changed) { // someone else holding this login could send the payments to themselves
+            String end = number.substring(7);
+            notifications.notify(u, null, com.wegotcha.backend.domain.NotificationType.ACCOUNT, "Your GCash number was changed",
+                "Payments to you now go to the number ending in " + end + ". If this was not you, change your password now.", "/profile/gcash", null);
+            emails.sendNotice(u.getEmail(), "Your wegotcha GCash number was changed",
+                "Payments to you now go to the GCash number ending in " + end + ".\n\nIf this was not you, open wegotcha, change your password and put your own number back.");
+        }
         return toMeDto(u);
     }
 

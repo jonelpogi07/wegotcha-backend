@@ -50,7 +50,6 @@ public class SettingsController {
             .gcashAccountName(s.getGcashAccountName())
             .gcashMobileNumber(s.getGcashMobileNumber())
             .updatedAt(s.getUpdatedAt())
-            .updatedBy(s.getUpdatedBy())
             .build();
     }
 }

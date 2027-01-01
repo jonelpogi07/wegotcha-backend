@@ -144,7 +144,18 @@ public class ReportService {
         return toDto(reportRepo.save(report));
     }
 
-    public ReportDTO toDto(Report r) {
+    /** What one of the two people sees. Someone reported for their profile, chat or listing does not learn who did it or read the words. */
+    public ReportDTO toDto(Report r, Long viewerId) {
+        ReportDTO d = toDto(r);
+        if (r.getType() != ReportType.GIG_REPORT && (r.getReporter() == null || !r.getReporter().getId().equals(viewerId))) {
+            d.setReporterId(null);
+            d.setNote(null);
+            d.setAppealReason(null);
+        }
+        return d;
+    }
+
+    private ReportDTO toDto(Report r) {
         ReportDTO d = new ReportDTO();
         d.setId(r.getId());
         d.setReporterId(r.getReporter() != null ? r.getReporter().getId() : null);

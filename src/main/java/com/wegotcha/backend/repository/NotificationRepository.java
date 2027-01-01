@@ -13,6 +13,10 @@ import java.util.Optional;
 
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
     boolean existsByUserIdAndEventKey(Long userId, String eventKey);
+
+    /** Makes a second action sending the same message wait for the first to finish, so its check sees the row. */
+    @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(hashtext(:key), CAST(:userId AS integer))", nativeQuery = true)
+    Integer waitForSameMessage(@Param("userId") Long userId, @Param("key") String key);
     boolean existsByUserIdAndEventKeyStartingWithAndCreatedAtAfter(Long userId, String prefix, LocalDateTime after);
     @EntityGraph(attributePaths = "actor")
     Page<Notification> findByUserIdOrderByCreatedAtDescIdDesc(Long userId, Pageable pageable);

@@ -30,20 +30,23 @@ class GigCoinLedgerServiceTest {
     @Mock NotificationService notifications;
     @InjectMocks GigCoinLedgerService ledger;
 
+    private User withCoins(int coins) {
+        return WalletStub.withCoins(userRepo, User.builder().id(5L).gigCoins(coins).build());
+    }
+
     @Test
     void debitBeyondBalanceThrowsAndWritesNothing() {
-        User u = User.builder().id(5L).gigCoins(2).build();
+        User u = withCoins(2);
 
         assertThrows(InsufficientGigCoinsException.class,
             () -> ledger.debitUser(u, 3, TransactionType.STANDARD_GIG_POST, "post", null, "test"));
 
-        verify(userRepo, never()).save(any());
         verify(txRepo, never()).save(any(GigCoinTransaction.class));
     }
 
     @Test
     void debitRecordsBalanceAfter() {
-        User u = User.builder().id(5L).gigCoins(10).build();
+        User u = withCoins(10);
 
         int after = ledger.debitUser(u, 4, TransactionType.SCREENING_FEE, "screen", null, "test");
 
@@ -54,7 +57,7 @@ class GigCoinLedgerServiceTest {
 
     @Test
     void debitNotifiesTheUserWithAmountReasonAndBalance() {
-        User u = User.builder().id(5L).gigCoins(10).build();
+        User u = withCoins(10);
 
         ledger.debitUser(u, 4, TransactionType.SCREENING_FEE, "Screening fee", null, "test");
 
@@ -64,7 +67,7 @@ class GigCoinLedgerServiceTest {
 
     @Test
     void failedDebitSendsNoNotification() {
-        User u = User.builder().id(5L).gigCoins(2).build();
+        User u = withCoins(2);
         assertThrows(InsufficientGigCoinsException.class,
             () -> ledger.debitUser(u, 3, TransactionType.SCREENING_FEE, "x", null, "test"));
         verifyNoInteractions(notifications);
@@ -72,7 +75,7 @@ class GigCoinLedgerServiceTest {
 
     @Test
     void creditSendsNoDeductionNotification() {
-        ledger.creditUser(User.builder().id(5L).gigCoins(1).build(), 4, TransactionType.GCASH_TOPUP, "top-up", null, "test");
+        ledger.creditUser(withCoins(1), 4, TransactionType.GCASH_TOPUP, "top-up", null, "test");
         verifyNoInteractions(notifications);
     }
 }

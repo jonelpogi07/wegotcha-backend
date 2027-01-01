@@ -56,6 +56,11 @@ class AdminTargetReportTest {
             .reporter(User.builder().id(10L).build()).targetUser(target).reason("SCAM").build();
     }
 
+    @org.junit.jupiter.api.BeforeEach
+    void lockedReadsSeeTheSameReport() {
+        when(reports.findByIdForUpdate(anyLong())).thenAnswer(i -> reports.findById(i.getArgument(0)));
+    }
+
     @Test
     void adminDismissSetsStatusAndNote() {
         Report report = userReport();

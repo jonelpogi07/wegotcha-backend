@@ -35,7 +35,9 @@ public class GigcoinTopupService {
     @Transactional
     public TopupRequestDTO create(CreateTopupRequest request) {
         User user = currentUser.requireNonAdmin();
-        String referenceNumber = request.getReferenceNumber() != null ? request.getReferenceNumber().trim() : "";
+        // Numbers only, so the same payment typed with spaces or dashes is still the same payment.
+        String referenceNumber = request.getReferenceNumber() != null ? request.getReferenceNumber().replaceAll("\\D", "") : "";
+        if (referenceNumber.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter the GCash reference number");
 
         // One GCash reference is one real payment; it must not fund a second account.
         boolean duplicate = topupRepo.existsByReferenceNumberAndStatusIn(

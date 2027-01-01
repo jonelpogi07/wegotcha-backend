@@ -36,7 +36,7 @@ class AccountDeletionServiceTest {
     private final SavedPinRepository savedPins = mock(SavedPinRepository.class);
     private final AccountDeletionService service = new AccountDeletionService(users, jobs, applications, orders,
         stays, reports, appeals, pushes, deviceTokens, mutes, encoder, audit, ledger, merchants, providers,
-        properties, gigsterServices, idChecks, com.wegotcha.backend.support.TestStaff.none(), mock(FavoriteRepository.class), savedPins, google);
+        properties, gigsterServices, idChecks, com.wegotcha.backend.support.TestStaff.none(), mock(FavoriteRepository.class), savedPins, google, new com.wegotcha.backend.common.LoginThrottle());
 
     private User user(Long id) {
         return User.builder().id(id).email("u" + id + "@example.com").password("hash")
@@ -53,6 +53,13 @@ class AccountDeletionServiceTest {
             () -> service.delete(user(1L), "bad", false));
         assertEquals(HttpStatus.FORBIDDEN, e.getStatusCode());
         verify(users, never()).save(any());
+    }
+
+    @Test
+    void guessingThePasswordHereStopsToo() {
+        for (int i = 0; i < 10; i++) assertThrows(ResponseStatusException.class, () -> service.delete(user(1L), "bad", false));
+        when(encoder.matches("pw", "hash")).thenReturn(true);
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, assertThrows(ResponseStatusException.class, () -> service.delete(user(1L), "pw", false)).getStatusCode());
     }
 
     private static GoogleTokens.Account googleAccount(String sub) { return new GoogleTokens.Account(sub, "u1@example.com", "", "", true); }

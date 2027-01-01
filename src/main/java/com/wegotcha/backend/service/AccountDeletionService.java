@@ -55,11 +55,14 @@ public class AccountDeletionService {
     private final FavoriteRepository favoriteRepo;
     private final SavedPinRepository savedPinRepo;
     private final GoogleTokens googleTokens;
+    private final com.wegotcha.backend.common.LoginThrottle throttle;
 
     @Transactional
     public void delete(User u, String password, boolean forfeitGigCoins) {
         // 403, not 401: the app treats any 401 as an expired session and would log the user out.
+        throttle.checkAllowed(u.getEmail());
         if (password == null || !passwordEncoder.matches(password, u.getPassword())) {
+            throttle.recordFailure(u.getEmail());
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Password is incorrect");
         }
         erase(u, forfeitGigCoins);

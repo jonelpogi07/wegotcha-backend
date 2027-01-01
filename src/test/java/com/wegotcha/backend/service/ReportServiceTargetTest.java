@@ -26,6 +26,20 @@ class ReportServiceTargetTest {
 
     private final User reporter = User.builder().id(10L).build();
 
+    @Test
+    void theReportedPersonDoesNotLearnWhoReportedThem() {
+        Report r = Report.builder().id(1L).reporter(reporter).targetUser(User.builder().id(11L).build()).type(ReportType.USER_REPORT).reason("SPAM").note("He did it to me, Ana").build();
+        ReportDTO theirs = service.toDto(r, 11L);
+        assertNull(theirs.getReporterId());
+        assertNull(theirs.getNote());
+        assertNull(theirs.getAppealReason());
+        assertEquals("SPAM", theirs.getReason());
+        assertEquals(10L, service.toDto(r, 10L).getReporterId());
+        // Both people know each other in a gig, and the note is what they answer.
+        r.setType(ReportType.GIG_REPORT);
+        assertEquals("He did it to me, Ana", service.toDto(r, 11L).getNote());
+    }
+
     private void stubSave() {
         when(reports.save(any(Report.class))).thenAnswer(inv -> {
             Report r = inv.getArgument(0);

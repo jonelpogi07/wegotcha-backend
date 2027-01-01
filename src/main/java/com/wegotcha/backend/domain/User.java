@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate // a profile save must not write an old GigCoin balance back
 @Table(name = "users", indexes = {
         @Index(name = "idx_user_location", columnList = "barangay,city")
 })

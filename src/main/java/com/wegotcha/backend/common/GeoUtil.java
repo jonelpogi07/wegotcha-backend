@@ -33,6 +33,11 @@ public final class GeoUtil {
         return (double) Math.round(haversineKm(viewerLat, viewerLng, gridMiddle(privateLat), gridMiddle(privateLng)));
     }
 
+    /** About 250 m off at most: enough for a distance, not enough to find the door. */
+    public static Double blur(Double degrees) {
+        return degrees == null ? null : gridMiddle(degrees);
+    }
+
     private static double gridMiddle(double degrees) {
         return (Math.floor(degrees * 200) + 0.5) / 200;
     }

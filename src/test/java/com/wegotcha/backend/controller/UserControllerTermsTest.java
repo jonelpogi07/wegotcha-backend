@@ -24,7 +24,7 @@ class UserControllerTermsTest {
     private final GigsterServiceRepository services = mock(GigsterServiceRepository.class);
     private final UserController controller = new UserController(currentUser, users,
         mock(com.wegotcha.backend.repository.ReviewRepository.class), services,
-        mock(AccountExportService.class), mock(AccountDeletionService.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class));
+        mock(AccountExportService.class), mock(AccountDeletionService.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), mock(com.wegotcha.backend.service.NotificationService.class), mock(com.wegotcha.backend.service.EmailSender.class));
 
     @Test
     void acceptTermsCurrentVersionUpdatesUser() {

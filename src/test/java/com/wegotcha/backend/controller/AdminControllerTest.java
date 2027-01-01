@@ -32,6 +32,7 @@ class AdminControllerTest {
     private final ApplicationRepository applications = mock(ApplicationRepository.class);
     private final ChatNotificationService chat = mock(ChatNotificationService.class);
     private final GigcoinTopupRequestRepository topups = mock(GigcoinTopupRequestRepository.class);
+    private final com.wegotcha.backend.service.GigCoinLedgerService ledger = mock(com.wegotcha.backend.service.GigCoinLedgerService.class);
     private final PartnerRiderRepository riders = mock(PartnerRiderRepository.class);
     private final ReportRepository reports = mock(ReportRepository.class);
     private final com.wegotcha.backend.repository.MerchantOrderRepository orders = mock(com.wegotcha.backend.repository.MerchantOrderRepository.class);
@@ -100,6 +101,36 @@ class AdminControllerTest {
     void adminCancellingALiveGigTellsTheHiredGigster() {
         Application hired = cancelGigFrom(JobStatus.IN_PROGRESS);
         verify(chat).postGigCancelledNotice(hired, "");
+    }
+
+    @Test
+    void adminCancellingAGigNobodyAppliedToGivesThePostingCostBack() {
+        User poster = User.builder().id(21L).build();
+        JobPost job = JobPost.builder().id(9L).title("Fix the tap").status(JobStatus.OPEN).poster(poster).gigPostCost(5).build();
+        when(jobs.findByIdForUpdate(9L)).thenReturn(Optional.of(job));
+        when(applications.existsByJobId(9L)).thenReturn(false);
+        controller(mock(MerchantRepository.class), mock(MerchantProductRepository.class),
+            mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class)).cancelGig(9L);
+        verify(ledger).creditUser(eq(poster), eq(5), eq(com.wegotcha.backend.domain.TransactionType.GIG_CANCEL_REFUND), anyString(), eq(job), anyString());
+    }
+
+    @Test
+    void adminCancellingAGigWithApplicantsKeepsThePostingCost() {
+        when(applications.existsByJobId(9L)).thenReturn(true);
+        cancelGigFrom(JobStatus.OPEN);
+        verifyNoInteractions(ledger);
+    }
+
+    @Test
+    void aGigCoinAdjustmentHasALimit() {
+        AdminController c = controller(mock(MerchantRepository.class), mock(MerchantProductRepository.class),
+            mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class));
+        for (int amount : new int[]{100_001, -100_001, Integer.MIN_VALUE}) {
+            var e = org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> c.adjustGigCoins(5L, new com.wegotcha.backend.dto.AdjustGigCoinsRequest(amount, "x")));
+            assertEquals(400, e.getStatusCode().value());
+        }
+        verifyNoInteractions(ledger);
     }
 
     @Test
@@ -299,7 +330,7 @@ class AdminControllerTest {
             providers,
             packages,
             settings,
-            mock(com.wegotcha.backend.service.GigCoinLedgerService.class),
+            ledger,
             mock(com.wegotcha.backend.service.StrikeService.class),
             audit,
             currentUser,

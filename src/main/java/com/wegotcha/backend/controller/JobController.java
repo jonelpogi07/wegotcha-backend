@@ -560,7 +560,7 @@ public class JobController {
         boolean first = j.getStatus() != JobStatus.COMPLETED;
         if (first) {
             com.wegotcha.backend.service.JobCompletionService.requireStarted(j);
-            saveHours(j, body);
+            saveHours(j, body, client);
         }
         if (first && !client) {
             if (j.getWorkerDoneAt() == null) {
@@ -583,11 +583,19 @@ public class JobController {
     }
 
     /** An hourly gig needs its hours: the pay and the fee follow from them. An app from before this sends no body and counts one hour. */
-    private static void saveHours(JobPost j, com.wegotcha.backend.dto.CompleteGigRequest body) {
+    private static void saveHours(JobPost j, com.wegotcha.backend.dto.CompleteGigRequest body, boolean client) {
         if (body == null || j.getCompensationType() != CompensationType.HOURLY) return;
         Double hours = body.hours() == null ? j.getHoursWorked() : body.hours();
         if (hours == null || !(hours >= 0.5 && hours <= 500)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Write how many hours the work took, from 0.5 to 500");
+        }
+        // The worker pays the fee for these hours, so the client may lower them but not raise them.
+        if (client && j.getHoursWorked() != null && hours > j.getHoursWorked()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The worker wrote fewer hours than that. If the work took longer, tap Not finished yet so they can write the hours again.");
+        }
+        long sinceArrival = java.time.Duration.between(j.getArrivedAt(), ManilaTime.now()).toMinutes() / 60 + 1;
+        if (client && j.getHoursWorked() == null && hours > sinceArrival) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The worker arrived less than " + sinceArrival + (sinceArrival == 1 ? " hour" : " hours") + " ago. If the work took longer, ask them to tap The work is done and write the hours first.");
         }
         j.setHoursWorked(hours);
     }
@@ -604,6 +612,7 @@ public class JobController {
         if (j.getArrivedAt() == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "The work has not started yet");
         j.setNotFinishedAt(ManilaTime.now());
         j.setWorkerDoneAt(null);
+        j.setHoursWorked(null);
         jobRepo.save(j);
         if (j.getAcceptedApplicationId() != null) {
             applicationRepo.findById(j.getAcceptedApplicationId()).ifPresent(chatNotificationService::postNotFinishedNotice);
@@ -646,14 +655,10 @@ public class JobController {
 
         // Refund the posting cost if no applicants have applied. A direct service booking always holds
         // the provider's request, so it is refunded until the provider accepts (which makes it IN_PROGRESS).
-        boolean directService = j.getSourceType() == GigSourceType.SERVICE && j.getTargetProviderId() != null;
-        boolean noApplicants = directService || !applicationRepo.existsByJobId(id);
-        if (noApplicants && j.getStatus() == JobStatus.OPEN) {
-            int refund = com.wegotcha.backend.service.ServiceFee.postCost(j, systemSettingsService);
-            if (refund > 0) {
-                gigCoinLedgerService.creditUser(poster, refund, TransactionType.GIG_CANCEL_REFUND,
-                    "Gig cancellation refund for gig #" + j.getId(), j, poster.getEmail());
-            }
+        int refund = com.wegotcha.backend.service.ServiceFee.postRefund(j, () -> applicationRepo.existsByJobId(id), systemSettingsService);
+        if (refund > 0) {
+            gigCoinLedgerService.creditUser(poster, refund, TransactionType.GIG_CANCEL_REFUND,
+                "Gig cancellation refund for gig #" + j.getId(), j, poster.getEmail());
         }
         
         j.setStatus(JobStatus.CANCELLED); 

@@ -25,6 +25,12 @@ public final class ServiceFee {
         return j.getSourceType() == GigSourceType.SERVICE ? settings.getStandardGigPostCost() : 0;
     }
 
+    /** What goes back to the client when an open gig is closed: the posting cost, unless someone applied. A service booking counts as unanswered until accepted. */
+    public static int postRefund(JobPost j, java.util.function.BooleanSupplier hasApplicants, SystemSettingsService settings) {
+        boolean directService = j.getSourceType() == GigSourceType.SERVICE && j.getTargetProviderId() != null;
+        return j.getStatus() == JobStatus.OPEN && (directService || !hasApplicants.getAsBoolean()) ? postCost(j, settings) : 0;
+    }
+
     public static int amount(double base, Integer percent) {
         if (base <= 0) return 0;
         return (int) Math.ceil(base * percent(percent) / 100.0);

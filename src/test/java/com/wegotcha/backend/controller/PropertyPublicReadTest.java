@@ -78,6 +78,23 @@ class PropertyPublicReadTest {
     }
 
     @Test
+    void onlyTheOwnerAndAdminsReadTheExactPlace() {
+        full.setLat(15.12345);
+        full.setLng(120.67891);
+        assertEquals(15.1225, controller.get(1L, null, null).getLat(), 1e-9);
+        assertEquals(120.6775, controller.get(1L, null, null).getLng(), 1e-9);
+        assertEquals(15.1225, controller.search(null, null, null, null, null, null, null, 0, 20, false).getContent().get(0).getLat(), 1e-9);
+
+        when(currentUser.getOrNull()).thenReturn(owner);
+        assertEquals(15.12345, controller.get(1L, null, null).getLat());
+        when(currentUser.requireNonAdmin()).thenReturn(owner);
+        when(propertyRepo.findByOwnerIdOrderByIdDesc(7L)).thenReturn(List.of(full));
+        assertEquals(15.12345, controller.mine().get(0).getLat());
+        when(currentUser.getOrNull()).thenReturn(User.builder().id(1L).role(Role.ADMIN).build());
+        assertEquals(15.12345, controller.get(1L, null, null).getLat());
+    }
+
+    @Test
     void detailListsBookedNightsButSearchDoesNot() {
         when(availability.bookedNights(eq(fullRoom), eq(ManilaTime.today()), any())).thenReturn(List.of(in));
         assertEquals(List.of(in), controller.get(1L, null, null).getRooms().get(0).getBookedNights());

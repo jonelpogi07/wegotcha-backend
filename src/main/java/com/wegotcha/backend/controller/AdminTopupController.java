@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class AdminTopupController {
     private final GigcoinTopupService topupService;
+    private final com.wegotcha.backend.service.AdminAuditService audit;
 
     @GetMapping
     @PreAuthorize("hasRole('ADMIN')")
@@ -27,15 +28,19 @@ public class AdminTopupController {
         return topupService.adminList(status, page, size);
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PostMapping("/{id}/approve")
     @PreAuthorize("hasRole('ADMIN')")
     public TopupRequestDTO approve(@PathVariable Long id) {
+        audit.record("APPROVE_TOPUP", "TOPUP", id, null);
         return topupService.approve(id);
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PostMapping("/{id}/reject")
     @PreAuthorize("hasRole('ADMIN')")
     public TopupRequestDTO reject(@PathVariable Long id, @Valid @RequestBody ReviewTopupRequest request) {
+        audit.record("REJECT_TOPUP", "TOPUP", id, request.getNote());
         return topupService.reject(id, request.getNote());
     }
 }

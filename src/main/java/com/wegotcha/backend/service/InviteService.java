@@ -95,7 +95,7 @@ public class InviteService {
     @Transactional
     public void payEarned() {
         for (Invite i : invites.findEarned()) {
-            i.setPaidAt(ManilaTime.now());
+            if (invites.claim(i.getId(), ManilaTime.now()) == 0) continue;
             pay(i, i.getInviterId(), i.getInviterCoins(), "Your friend finished their first job or order");
             pay(i, i.getFriendId(), i.getFriendCoins(), "You joined with a friend's code");
         }

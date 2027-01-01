@@ -124,14 +124,10 @@ public class ExpiredGigService {
 
     private List<Application> close(JobPost j) {
         List<Application> applications = applicationRepo.findByJobId(j.getId());
-        // Same rule as a poster cancelling: no applicants, or a service booking nobody accepted, means the cost comes back.
-        boolean directService = j.getSourceType() == GigSourceType.SERVICE && j.getTargetProviderId() != null;
-        if (applications.isEmpty() || directService) {
-            int refund = ServiceFee.postCost(j, systemSettingsService);
-            if (refund > 0) {
-                gigCoinLedgerService.creditUser(j.getPoster(), refund, TransactionType.GIG_CANCEL_REFUND,
-                    "Gig expired refund for gig #" + j.getId(), j, "system");
-            }
+        int refund = ServiceFee.postRefund(j, () -> !applications.isEmpty(), systemSettingsService);
+        if (refund > 0) {
+            gigCoinLedgerService.creditUser(j.getPoster(), refund, TransactionType.GIG_CANCEL_REFUND,
+                "Gig expired refund for gig #" + j.getId(), j, "system");
         }
         j.setStatus(JobStatus.CANCELLED);
         j.setUpdatedAt(ManilaTime.now());

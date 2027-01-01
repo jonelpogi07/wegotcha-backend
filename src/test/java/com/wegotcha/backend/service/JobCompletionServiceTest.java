@@ -66,6 +66,7 @@ class JobCompletionServiceTest {
         JobCompletionService real = new JobCompletionService(jobs, users, merchants, providers,
             new GigCoinLedgerService(users, mock(GigCoinTransactionRepository.class), notifications), settings, mock(ApplicationRepository.class));
         JobPost j = booking(10); // fee is 80, balance 10
+        WalletStub.withCoins(users, users.findByIdForUpdate(11L).orElseThrow());
 
         real.complete(j, null);
 

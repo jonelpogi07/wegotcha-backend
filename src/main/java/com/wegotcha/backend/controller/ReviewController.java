@@ -344,7 +344,7 @@ public class ReviewController {
             .rating(rating)
             .comment(comment)
             .photos(photos)
-            .createdAt(java.time.LocalDateTime.now())
+            .createdAt(com.wegotcha.backend.common.ManilaTime.now())
             .build();
         return dto;
     }

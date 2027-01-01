@@ -138,12 +138,40 @@ class GigRulesTest {
         jobs.complete(job.getId(), new CompleteGigRequest(3.0));
         assertTrue(sentTo(client).stream().anyMatch(n -> n.getBody().contains("Hours worked: 3.")));
         as(client);
-        jobs.complete(job.getId(), new CompleteGigRequest(4.5)); // the client's word counts
-        assertEquals(4.5, job.getHoursWorked());
-        assertEquals(955, coins(gigster));
+        assertEquals(409, refused(() -> jobs.complete(job.getId(), new CompleteGigRequest(500.0)))); // the fee would empty the gigster's wallet
+        assertEquals(1000, coins(gigster));
+        jobs.complete(job.getId(), new CompleteGigRequest(2.5)); // the client may lower the hours
+        assertEquals(2.5, job.getHoursWorked());
+        assertEquals(975, coins(gigster));
         var entry = earnings.ledger(gigster.getId(), null, null, "GIG", 0, 10).getContent().get(0);
-        assertEquals(450, entry.paid());
+        assertEquals(250, entry.paid());
         assertFalse(entry.hourly()); // the total is known, so it is not shown as one hour
+    }
+
+    @Test
+    void withoutTheGigstersHoursTheClientCanOnlyCountSinceTheArrival() {
+        job.setArrivedAt(ManilaTime.now().minusMinutes(130));
+        job.setCompensationType(CompensationType.HOURLY);
+        job.setAmount(100.0);
+        job.setGigsterFeePercent(10);
+        as(client);
+        assertEquals(409, refused(() -> jobs.complete(job.getId(), new CompleteGigRequest(3.5))));
+        jobs.complete(job.getId(), new CompleteGigRequest(3.0)); // 2 hours and 10 minutes, rounded up
+        assertEquals(970, coins(gigster));
+    }
+
+    @Test
+    void notFinishedLetsTheGigsterWriteTheHoursAgain() {
+        job.setArrivedAt(ManilaTime.now().minusHours(10));
+        job.setCompensationType(CompensationType.HOURLY);
+        as(gigster);
+        jobs.complete(job.getId(), new CompleteGigRequest(3.0));
+        as(client);
+        jobs.notFinished(job.getId());
+        assertNull(job.getHoursWorked());
+        as(gigster);
+        jobs.complete(job.getId(), new CompleteGigRequest(5.0));
+        assertEquals(5.0, job.getHoursWorked());
     }
 
     @Test

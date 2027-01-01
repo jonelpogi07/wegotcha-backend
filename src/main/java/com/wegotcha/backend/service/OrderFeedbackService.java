@@ -121,7 +121,7 @@ public class OrderFeedbackService {
                 .type(ReportType.USER_REPORT).targetKind(kind).targetId(id)
                 .chatThreadId(t.threadId()).chatSnapshot(ChatSnapshotBuilder.build(recent))
                 .reason(req.getReason().trim()).note(note).status(ReportStatus.PENDING).reportedAt(ManilaTime.now()).build());
-        return reports.toDto(report);
+        return reports.toDto(report, caller.getId());
     }
 
     private static ResponseStatusException notFound() { return new ResponseStatusException(NOT_FOUND, "Order not found"); }

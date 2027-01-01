@@ -107,19 +107,29 @@ class GigcoinTopupServiceTest {
         CreateTopupRequest req = new CreateTopupRequest();
         req.setAmountPhp(10);
         req.setGigcoinsAmount(999_999); // ignored: the client must not choose the credit
-        req.setReferenceNumber("REF-3");
+        req.setReferenceNumber(" 1234 5678-90 "); // the same payment as 1234567890
         service.create(req);
 
         ArgumentCaptor<GigcoinTopupRequest> saved = ArgumentCaptor.forClass(GigcoinTopupRequest.class);
         verify(topupRepo).save(saved.capture());
         assertEquals(30, saved.getValue().getGigcoinsAmount());
+        assertEquals("1234567890", saved.getValue().getReferenceNumber());
         assertEquals(List.of(TopupStatus.PENDING, TopupStatus.APPROVED), topupRepoStatuses());
+    }
+
+    @Test
+    void aReferenceWithoutNumbersIsRefused() {
+        CreateTopupRequest req = new CreateTopupRequest();
+        req.setAmountPhp(10);
+        req.setReferenceNumber("none");
+        assertEquals(400, assertThrows(ResponseStatusException.class, () -> service.create(req)).getStatusCode().value());
+        verify(topupRepo, never()).save(any());
     }
 
     /** The duplicate check must be global, not per user. */
     private List<TopupStatus> topupRepoStatuses() {
         ArgumentCaptor<List<TopupStatus>> captor = ArgumentCaptor.forClass(List.class);
-        verify(topupRepo).existsByReferenceNumberAndStatusIn(eq("REF-3"), captor.capture());
+        verify(topupRepo).existsByReferenceNumberAndStatusIn(eq("1234567890"), captor.capture());
         return captor.getValue();
     }
 }

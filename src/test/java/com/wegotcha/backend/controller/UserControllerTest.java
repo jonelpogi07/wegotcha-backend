@@ -21,8 +21,10 @@ class UserControllerTest {
     private final CurrentUser currentUser = mock(CurrentUser.class);
     private final UserRepository users = mock(UserRepository.class);
     private final GigsterServiceRepository services = mock(GigsterServiceRepository.class);
+    private final com.wegotcha.backend.service.NotificationService notifications = mock(com.wegotcha.backend.service.NotificationService.class);
+    private final com.wegotcha.backend.service.EmailSender emails = mock(com.wegotcha.backend.service.EmailSender.class);
     private final UserController controller =
-        new UserController(currentUser, users, mock(ReviewRepository.class), services, org.mockito.Mockito.mock(com.wegotcha.backend.service.AccountExportService.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.AccountDeletionService.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class));
+        new UserController(currentUser, users, mock(ReviewRepository.class), services, org.mockito.Mockito.mock(com.wegotcha.backend.service.AccountExportService.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.AccountDeletionService.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), notifications, emails);
 
     private UpdateLocationRequest pin(Double lat, Double lng) {
         UpdateLocationRequest r = new UpdateLocationRequest();
@@ -59,6 +61,32 @@ class UserControllerTest {
         r.setNumber(number);
         r.setQrUrl(qr);
         return r;
+    }
+
+    @Test
+    void changingTheGcashNumberTellsTheOwner() {
+        User u = User.builder().id(1L).email("ana@example.com").build();
+        when(currentUser.requireNonAdmin()).thenReturn(u);
+        String cloud = com.wegotcha.backend.common.UploadUrl.configuredCloudName();
+        String qr = "https://res.cloudinary.com/" + (cloud.isBlank() ? "c" : cloud) + "/qr.jpg";
+        controller.updateGcash(gcash("Ana", "09171234567", qr));
+        controller.updateGcash(gcash("Ana C", "09171234567", qr));
+        verifyNoInteractions(emails, notifications); // the first number, then the same number
+        controller.updateGcash(gcash("Ana", "09179999999", qr));
+        verify(emails).sendNotice(org.mockito.ArgumentMatchers.eq("ana@example.com"), any(), org.mockito.ArgumentMatchers.contains("9999"));
+        verify(notifications).notify(org.mockito.ArgumentMatchers.eq(u), org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.eq(com.wegotcha.backend.domain.NotificationType.ACCOUNT),
+            any(), org.mockito.ArgumentMatchers.contains("9999"), any(), org.mockito.ArgumentMatchers.isNull());
+    }
+
+    @Test
+    void tooLongProfileTextIsRefused() {
+        when(currentUser.get()).thenReturn(User.builder().id(1L).build());
+        UpdateUserRequest name = new UpdateUserRequest();
+        name.setFirstName("a".repeat(101));
+        assertEquals(400, assertThrows(ResponseStatusException.class, () -> controller.update(name)).getStatusCode().value());
+        UpdateUserRequest bio = new UpdateUserRequest();
+        bio.setBio("a".repeat(2001));
+        assertEquals(400, assertThrows(ResponseStatusException.class, () -> controller.update(bio)).getStatusCode().value());
     }
 
     @Test

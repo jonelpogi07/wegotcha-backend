@@ -27,6 +27,16 @@ class EmailSenderTest {
     }
 
     @Test
+    void sendsANotice() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo(URL)).andExpect(jsonPath("$.subject").value("Hello")).andExpect(jsonPath("$.textContent").value("Text"))
+            .andRespond(withStatus(HttpStatus.CREATED));
+        new EmailSender(builder.build(), URL, "k", "app@example.test").sendNotice("ana@example.com", "Hello", "Text");
+        server.verify();
+    }
+
+    @Test
     void aRefusalOrMissingSetupGivesAClearError() {
         assertEquals(502, statusWhenProviderSays(HttpStatus.BAD_REQUEST)); // the address
         assertEquals(503, statusWhenProviderSays(HttpStatus.UNAUTHORIZED)); // our key

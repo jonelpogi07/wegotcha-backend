@@ -16,25 +16,20 @@ public class GigCoinLedgerService {
 
     @Transactional
     public int creditUser(User user, int amount, TransactionType type, String description, JobPost job, String actor) {
-        int updated = (user.getGigCoins() == null ? 0 : user.getGigCoins()) + amount;
-        user.setGigCoins(updated);
-        userRepo.save(user);
+        int updated = change(user, amount);
         record(user, null, null, type, amount, updated, description, job, actor);
         return updated;
     }
 
-    @Transactional
+    /** Callers may take what is left after a refusal, so the refusal must not undo their work. */
+    @Transactional(noRollbackFor = InsufficientGigCoinsException.class)
     public int debitUser(User user, int amount, TransactionType type, String description, JobPost job, String actor) {
         return debitUser(user, amount, type, description, job, actor, "/top-up");
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = InsufficientGigCoinsException.class)
     public int debitUser(User user, int amount, TransactionType type, String description, JobPost job, String actor, String link) {
-        int current = user.getGigCoins() == null ? 0 : user.getGigCoins();
-        if (current < amount) throw new InsufficientGigCoinsException(current, amount);
-        int updated = current - amount;
-        user.setGigCoins(updated);
-        userRepo.save(user);
+        int updated = change(user, -amount);
         record(user, null, null, type, -amount, updated, description, job, actor);
         // Same transaction as the debit; the push goes out after commit. The user is leaving on account deletion.
         if (!"account-deletion".equals(actor)) {
@@ -43,6 +38,14 @@ public class GigCoinLedgerService {
                 link, null);
         }
         return updated;
+    }
+
+    private int change(User user, int amount) {
+        boolean done = userRepo.changeGigCoins(user.getId(), amount) == 1;
+        int balance = userRepo.gigCoinsOf(user.getId());
+        user.setGigCoins(balance);
+        if (!done) throw new InsufficientGigCoinsException(balance, -amount);
+        return balance;
     }
 
     private void record(User user, Merchant merchant, ServiceProvider provider, TransactionType type,

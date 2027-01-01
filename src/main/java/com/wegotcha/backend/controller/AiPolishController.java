@@ -25,7 +25,7 @@ public class AiPolishController {
     @PostMapping("/polish-gig")
     public PolishGigResponse polishGig(@Valid @RequestBody PolishGigRequest request) {
         Long userId = currentUser.requireNonAdmin().getId();
-        long today = java.time.LocalDate.now().toEpochDay();
+        long today = com.wegotcha.backend.common.ManilaTime.today().toEpochDay();
         long[] bucket = DAILY.computeIfAbsent(userId, k -> new long[]{today, 0});
         synchronized (bucket) {
             if (bucket[0] != today) { bucket[0] = today; bucket[1] = 0; }

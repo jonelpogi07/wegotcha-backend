@@ -12,6 +12,11 @@ public interface InviteRepository extends JpaRepository<Invite, Long> {
 
     Optional<Invite> findByFriendId(Long friendId);
 
+    /** Marks an invite as paid. 0 when another run already did, so its coins are never given twice. */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE Invite i SET i.paidAt = :now WHERE i.id = :id AND i.paidAt IS NULL")
+    int claim(@Param("id") Long id, @Param("now") java.time.LocalDateTime now);
+
     /**
      * Unpaid invites that earned their coins: both people have an approved ID, the friend is not someone who had an account before,
      * and the friend finished an order, gig, service or stay with somebody other than the inviter.

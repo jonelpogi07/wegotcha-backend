@@ -18,6 +18,15 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("SELECT u FROM User u WHERE u.id = :userId")
     Optional<User> findByIdForUpdate(@Param("userId") Long userId);
 
+    /** Adds to the balance in one step, so two changes at once are both kept. 0 when the balance would go below zero. */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query("UPDATE User u SET u.gigCoins = COALESCE(u.gigCoins, 0) + :change WHERE u.id = :userId AND COALESCE(u.gigCoins, 0) + :change >= 0")
+    int changeGigCoins(@Param("userId") Long userId, @Param("change") int change);
+
+    /** The balance in the database; an already loaded User may hold an older one. */
+    @Query("SELECT COALESCE(u.gigCoins, 0) FROM User u WHERE u.id = :userId")
+    int gigCoinsOf(@Param("userId") Long userId);
+
     Optional<User> findByEmail(String email);
     Optional<User> findFirstByEmailIgnoreCase(String email);
     Optional<User> findByGoogleSub(String googleSub);

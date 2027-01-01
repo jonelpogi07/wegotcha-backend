@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class InviteServiceTest {
     @Autowired EntityManager em;
     @Autowired InviteService invites;
+    @Autowired com.wegotcha.backend.repository.InviteRepository repo;
     @Autowired SystemSettingsService settings;
     private User inviter, friend, seller;
 
@@ -79,6 +80,15 @@ class InviteServiceTest {
         InviteDTO mine = invites.mine(inviter);
         assertEquals(1, mine.joined());
         assertEquals(30, mine.earned());
+    }
+
+    @Test
+    void onlyOneOfTwoRunsCanPayAnInvite() {
+        invites.enter(friend, InviteService.codeOf(inviter.getId()));
+        em.flush();
+        Long id = repo.findByFriendId(friend.getId()).orElseThrow().getId();
+        assertEquals(1, repo.claim(id, ManilaTime.now()));
+        assertEquals(0, repo.claim(id, ManilaTime.now()));
     }
 
     @Test

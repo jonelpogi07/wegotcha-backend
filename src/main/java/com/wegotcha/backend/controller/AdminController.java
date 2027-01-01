@@ -85,7 +85,9 @@ public class AdminController {
     public SystemSettingsDTO updateSettings(@Valid @RequestBody UpdateSystemSettingsRequest request) {
         com.wegotcha.backend.common.UploadUrl.requireUploadUrl(request.getGcashQrUrl(), false);
         com.wegotcha.backend.common.UploadUrl.requireUploadUrl(request.getDisplayQrUrl(), false);
+        String[] gcash = new String[2];
         com.wegotcha.backend.domain.SystemSettings updated = systemSettingsService.update(settings -> {
+            gcash[0] = settings.getGcashMobileNumber();
             if (request.getNewAccountFreeGigCoins() != null) settings.setNewAccountFreeGigCoins(request.getNewAccountFreeGigCoins());
             if (request.getGcashGigCoinsPerPhp() != null) settings.setGcashGigCoinsPerPhp(request.getGcashGigCoinsPerPhp());
             if (request.getStandardGigPostCost() != null) settings.setStandardGigPostCost(request.getStandardGigPostCost());
@@ -120,6 +122,8 @@ public class AdminController {
             if (request.getCountFrom() != null) settings.setCountFrom(parseDay(request.getCountFrom()));
             return settings;
         });
+        gcash[1] = updated.getGcashMobileNumber();
+        adminAuditService.record("CHANGE_SETTINGS", "SETTINGS", null, java.util.Objects.equals(gcash[0], gcash[1]) ? null : "GCash number " + gcash[0] + " to " + gcash[1]);
         updated.setUpdatedBy(currentUser.get().getEmail());
         return toSystemSettingsDTO(updated);
     }
@@ -617,9 +621,15 @@ public class AdminController {
         if (j.getStatus() != JobStatus.OPEN && j.getStatus() != JobStatus.IN_PROGRESS) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This gig is already " + (j.getStatus() == JobStatus.COMPLETED ? "completed" : "cancelled"));
         }
+        int refund = com.wegotcha.backend.service.ServiceFee.postRefund(j, () -> applicationRepo.existsByJobId(id), systemSettingsService);
+        if (refund > 0) {
+            gigCoinLedgerService.creditUser(j.getPoster(), refund, TransactionType.GIG_CANCEL_REFUND,
+                "Gig cancellation refund for gig #" + id, j, currentUser.get().getEmail());
+        }
         j.setStatus(JobStatus.CANCELLED);
         j.setUpdatedAt(ManilaTime.now());
         jobRepo.save(j);
+        adminAuditService.record("CANCEL_GIG", "GIG", id, j.getTitle());
         applicationRepo.findByJobId(id).forEach(a -> chatNotificationService.postGigCancelledNotice(a, ""));
         return toAdminGigDetailDto(j);
     }
@@ -690,6 +700,7 @@ public class AdminController {
             u.setTokenVersion((u.getTokenVersion() == null ? 0 : u.getTokenVersion()) + 1);
         }
         u.setEnabled(enabled);
+        adminAuditService.record(enabled ? "ACTIVATE_USER" : "SUSPEND_USER", "USER", id, null);
         u.setUpdatedAt(ManilaTime.now());
         userRepo.save(u);
         return toAdminUserDto(u);
@@ -699,8 +710,9 @@ public class AdminController {
     @PreAuthorize("hasRole('ADMIN')")
     @Transactional
     public AdminUserDTO adjustGigCoins(@PathVariable Long id, @RequestBody AdjustGigCoinsRequest req) {
-        User u = userRepo.findByIdForUpdate(id).orElseThrow();
         int amount = req.getAmount() != null ? req.getAmount() : 0;
+        if (amount > 100_000 || amount < -100_000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Change at most 100,000 GigCoins at a time");
+        User u = userRepo.findByIdForUpdate(id).orElseThrow();
         if (amount == 0) return toAdminUserDto(u);
         String note = "Admin adjustment"
             + (req.getReason() != null && !req.getReason().isBlank() ? ": " + req.getReason().trim() : "");
@@ -919,7 +931,7 @@ public class AdminController {
     @PreAuthorize("hasRole('ADMIN')")
     @Transactional
     public AdminReportDTO resolveReport(@PathVariable Long reportId, @RequestBody ResolveReportRequest req) {
-        Report r = reportRepo.findById(reportId).orElseThrow();
+        Report r = reportRepo.findByIdForUpdate(reportId).orElseThrow(); // two admins at once: the second one sees the first answer
         String action = req.getAction() != null ? req.getAction().trim().toUpperCase() : "";
 
         // Idempotency: a report that already reached a terminal state is returned as-is so

@@ -35,6 +35,7 @@ public class SecurityConfig {
             .cors(c -> c.configurationSource(corsSource()))
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a
+.requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
 .requestMatchers("/api/v1/auth/**").permitAll()
 .requestMatchers(HttpMethod.GET, "/api/v1/settings").permitAll()
 .requestMatchers(HttpMethod.GET, "/api/v1/jobs/**").permitAll()

@@ -398,3 +398,7 @@ Wait for the client at the pin = Hintayin ang client sa pin
 Going back to the store = Ibinabalik sa store
 Bring the order back to the store = Ibalik ang order sa store
 Delivered = Naihatid na
+
+# Safety of the account
+Your GCash number was changed = Pinalitan ang GCash number mo
+Payments to you now go to the number ending in {0}. If this was not you, change your password now. = Papunta na ang bayad sa iyo sa numerong nagtatapos sa {0}. Kung hindi ikaw ito, palitan agad ang password mo.

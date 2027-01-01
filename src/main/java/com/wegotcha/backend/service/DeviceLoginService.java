@@ -57,7 +57,7 @@ public class DeviceLoginService {
         logins.deleteOwn(id, u.getId());
     }
 
-    @Scheduled(cron = "0 20 4 * * *")
+    @Scheduled(cron = "0 20 4 * * *", zone = "Asia/Manila")
     public void sweep() {
         logins.deleteUnused(oldestAllowed());
     }

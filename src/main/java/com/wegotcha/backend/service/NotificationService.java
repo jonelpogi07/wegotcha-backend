@@ -21,6 +21,7 @@ public class NotificationService {
     @Transactional
     public void notify(User to, User actor, NotificationType type, String title, String body, String link, String eventKey) {
         if (to == null || (actor != null && to.getId() != null && to.getId().equals(actor.getId()))) return;
+        if (eventKey != null) repository.waitForSameMessage(to.getId(), eventKey);
         if (eventKey != null && repository.existsByUserIdAndEventKey(to.getId(), eventKey)) return;
         Notification saved = repository.save(Notification.builder()
                 .user(to).actor(shown(actor, type)).type(type.name()).title(cap(title, 200)).body(cap(body, 1000)).link(cap(link, 500))

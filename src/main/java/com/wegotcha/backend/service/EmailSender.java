@@ -50,6 +50,17 @@ public class EmailSender {
     }
 
     public void sendCode(String to, String code) {
+        send(to, "Your wegotcha code", "Your wegotcha code is " + code + ".\n\nIt works for " + EmailCodeService.VALID_MINUTES
+            + " minutes. Never share it with anyone. If you did not ask for it, ignore this email.");
+    }
+
+    /** In the background: a slow or failed email must not stop what the person was doing. */
+    @org.springframework.scheduling.annotation.Async
+    public void sendNotice(String to, String subject, String text) {
+        send(to, subject, text);
+    }
+
+    private void send(String to, String subject, String text) {
         if (apiKey.isBlank() || from.isBlank()) {
             log.error("Email is not set up: BREVO_API_KEY or EMAIL_SENDER is missing");
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "We cannot send emails right now. Please try again later.");
@@ -58,9 +69,8 @@ public class EmailSender {
             restClient.post().uri(url).header("api-key", apiKey).body(Map.of(
                 "sender", Map.of("name", "wegotcha", "email", from),
                 "to", List.of(Map.of("email", to)),
-                "subject", "Your wegotcha code",
-                "textContent", "Your wegotcha code is " + code + ".\n\nIt works for " + EmailCodeService.VALID_MINUTES
-                    + " minutes. Never share it with anyone. If you did not ask for it, ignore this email."
+                "subject", subject,
+                "textContent", text
             )).retrieve().toBodilessEntity();
         } catch (RestClientException e) {
             // The provider's own reason; it never holds the code we sent.
