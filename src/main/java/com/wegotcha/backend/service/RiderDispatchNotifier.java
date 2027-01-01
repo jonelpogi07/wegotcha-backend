@@ -50,7 +50,7 @@ public class RiderDispatchNotifier {
             if (!GeoUtil.maybeWithin(maxKm, r.getLastLat(), r.getLastLng(), m.getLat(), m.getLng())) continue;
             // The search start is in the key so a job released back to search notifies again.
             // Both waves share the key, so the second dispatch cannot double-notify.
-            notifications.notify(r.getUser(), null, NotificationType.RIDER_JOB, title, body, "/rider",
+            notifications.notify(r.getUser(), null, NotificationType.RIDER_JOB, title, body, "/rider?order=" + o.getId(),
                     "rider-job:DELIVERY:" + o.getId() + ":" + o.getSearchStartedAt());
         }
     }

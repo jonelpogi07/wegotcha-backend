@@ -30,14 +30,14 @@ class RiderDispatchNotifierTest {
             .deliveryFee(39).searchStartedAt(ManilaTime.now()).build();
         notifier.dispatch(o);
         verify(notifications).notify(eq(near.getUser()), isNull(), eq(NotificationType.RIDER_JOB), anyString(), anyString(),
-            eq("/rider"), startsWith("rider-job:DELIVERY:60:"));
+            eq("/rider?order=60"), startsWith("rider-job:DELIVERY:60:"));
         // Never seen anywhere yet: told, so a new rider is not left out.
         verify(notifications).notify(eq(unknown.getUser()), isNull(), eq(NotificationType.RIDER_JOB), anyString(), anyString(),
-            eq("/rider"), startsWith("rider-job:DELIVERY:60:"));
+            eq("/rider?order=60"), startsWith("rider-job:DELIVERY:60:"));
         verify(notifications, never()).notify(eq(far.getUser()), any(), any(), any(), any(), any(), any());
         verify(notifications, never()).notify(eq(client.getUser()), any(), any(), any(), any(), any(), any());
         verify(notifications, never()).notify(eq(owner.getUser()), any(), any(), any(), any(), any(), any());
         verify(notifications, times(2)).notify(any(), isNull(), eq(NotificationType.RIDER_JOB), anyString(), anyString(),
-            eq("/rider"), startsWith("rider-job:DELIVERY:60:"));
+            eq("/rider?order=60"), startsWith("rider-job:DELIVERY:60:"));
     }
 }
