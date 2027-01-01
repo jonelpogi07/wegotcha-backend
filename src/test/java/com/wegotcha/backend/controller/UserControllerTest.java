@@ -72,6 +72,8 @@ class UserControllerTest {
         controller.updateGcash(gcash("Ana", "09171234567", qr));
         controller.updateGcash(gcash("Ana C", "09171234567", qr));
         verifyNoInteractions(emails, notifications); // the first number, then the same number
+        controller.updateGcash(gcash("Ana", "09171234567", qr.replace("qr.jpg", "other.jpg"))); // payers scan the picture
+        verify(emails).sendNotice(any(), any(), org.mockito.ArgumentMatchers.contains("4567"));
         controller.updateGcash(gcash("Ana", "09179999999", qr));
         verify(emails).sendNotice(org.mockito.ArgumentMatchers.eq("ana@example.com"), any(), org.mockito.ArgumentMatchers.contains("9999"));
         verify(notifications).notify(org.mockito.ArgumentMatchers.eq(u), org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.eq(com.wegotcha.backend.domain.NotificationType.ACCOUNT),

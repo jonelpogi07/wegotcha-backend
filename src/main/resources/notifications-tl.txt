@@ -400,5 +400,5 @@ Bring the order back to the store = Ibalik ang order sa store
 Delivered = Naihatid na
 
 # Safety of the account
-Your GCash number was changed = Pinalitan ang GCash number mo
-Payments to you now go to the number ending in {0}. If this was not you, change your password now. = Papunta na ang bayad sa iyo sa numerong nagtatapos sa {0}. Kung hindi ikaw ito, palitan agad ang password mo.
+Your GCash details were changed = Pinalitan ang GCash details mo
+Payments to you now use the number ending in {0} and the QR code you saved. If this was not you, change your password now. = Ang bayad sa iyo ay gagamit na ng numerong nagtatapos sa {0} at ng QR code na na-save mo. Kung hindi ikaw ito, palitan agad ang password mo.

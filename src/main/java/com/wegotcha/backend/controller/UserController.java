@@ -113,16 +113,16 @@ public class UserController {
         if (req.getQrUrl() == null || req.getQrUrl().isBlank()) throw badRequest("Add your GCash QR code");
         UploadUrl.requireUploadUrl(req.getQrUrl(), true);
         u.setGcashAccountName(name);
-        boolean changed = u.getGcashNumber() != null && !u.getGcashNumber().equals(number);
+        boolean changed = u.getGcashNumber() != null && !(u.getGcashNumber().equals(number) && req.getQrUrl().equals(u.getGcashQrUrl()));
         u.setGcashNumber(number);
         u.setGcashQrUrl(req.getQrUrl());
         userRepository.save(u);
         if (changed) { // someone else holding this login could send the payments to themselves
             String end = number.substring(7);
-            notifications.notify(u, null, com.wegotcha.backend.domain.NotificationType.ACCOUNT, "Your GCash number was changed",
-                "Payments to you now go to the number ending in " + end + ". If this was not you, change your password now.", "/profile/gcash", null);
-            emails.sendNotice(u.getEmail(), "Your wegotcha GCash number was changed",
-                "Payments to you now go to the GCash number ending in " + end + ".\n\nIf this was not you, open wegotcha, change your password and put your own number back.");
+            notifications.notify(u, null, com.wegotcha.backend.domain.NotificationType.ACCOUNT, "Your GCash details were changed",
+                "Payments to you now use the number ending in " + end + " and the QR code you saved. If this was not you, change your password now.", "/profile/gcash", null);
+            emails.sendNotice(u.getEmail(), "Your wegotcha GCash details were changed",
+                "Payments to you now use the GCash number ending in " + end + " and the QR code saved with it.\n\nIf this was not you, open wegotcha, change your password and put your own number and QR code back.");
         }
         return toMeDto(u);
     }

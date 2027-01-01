@@ -85,9 +85,10 @@ public class AdminController {
     public SystemSettingsDTO updateSettings(@Valid @RequestBody UpdateSystemSettingsRequest request) {
         com.wegotcha.backend.common.UploadUrl.requireUploadUrl(request.getGcashQrUrl(), false);
         com.wegotcha.backend.common.UploadUrl.requireUploadUrl(request.getDisplayQrUrl(), false);
-        String[] gcash = new String[2];
+        String[] gcash = new String[2]; // where top-ups are paid, before
         com.wegotcha.backend.domain.SystemSettings updated = systemSettingsService.update(settings -> {
             gcash[0] = settings.getGcashMobileNumber();
+            gcash[1] = settings.getGcashQrUrl();
             if (request.getNewAccountFreeGigCoins() != null) settings.setNewAccountFreeGigCoins(request.getNewAccountFreeGigCoins());
             if (request.getGcashGigCoinsPerPhp() != null) settings.setGcashGigCoinsPerPhp(request.getGcashGigCoinsPerPhp());
             if (request.getStandardGigPostCost() != null) settings.setStandardGigPostCost(request.getStandardGigPostCost());
@@ -122,8 +123,9 @@ public class AdminController {
             if (request.getCountFrom() != null) settings.setCountFrom(parseDay(request.getCountFrom()));
             return settings;
         });
-        gcash[1] = updated.getGcashMobileNumber();
-        adminAuditService.record("CHANGE_SETTINGS", "SETTINGS", null, java.util.Objects.equals(gcash[0], gcash[1]) ? null : "GCash number " + gcash[0] + " to " + gcash[1]);
+        String change = (java.util.Objects.equals(gcash[0], updated.getGcashMobileNumber()) ? "" : "GCash number " + gcash[0] + " to " + updated.getGcashMobileNumber() + ". ")
+            + (java.util.Objects.equals(gcash[1], updated.getGcashQrUrl()) ? "" : "GCash QR code changed.");
+        adminAuditService.record("CHANGE_SETTINGS", "SETTINGS", null, change.isEmpty() ? null : change.trim());
         updated.setUpdatedBy(currentUser.get().getEmail());
         return toSystemSettingsDTO(updated);
     }
