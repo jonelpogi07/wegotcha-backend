@@ -75,6 +75,9 @@ public class RiderOrderTimeoutService {
         return n;
     }
 
+    /** Renames "New delivery job nearby" once the order is taken or ended, whatever ended it. */
+    public int closeRiderJobs() { return notifications.closeRiderJobs(); }
+
     private void noRider(User client, String link, String key) {
         notifications.notify(client, null, NotificationType.ORDER, "Order expired",
                 "We couldn't find a rider in time, so your order expired.", link, key);

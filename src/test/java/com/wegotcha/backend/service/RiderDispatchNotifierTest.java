@@ -40,4 +40,17 @@ class RiderDispatchNotifierTest {
         verify(notifications, times(2)).notify(any(), isNull(), eq(NotificationType.RIDER_JOB), anyString(), anyString(),
             eq("/rider?order=60"), startsWith("rider-job:DELIVERY:60:"));
     }
+
+    /** The database keeps fewer digits of the time, so the second wave once sent the same alert again. */
+    @Test
+    void bothWavesShareOneKeyAfterTheOrderIsReadBack() {
+        when(riders.findByStatusAndIsAvailableTrue(PartnerRiderStatus.APPROVED)).thenReturn(List.of(riderAt(1, 14.5)));
+        Merchant m = Merchant.builder().id(1L).name("Store").lat(14.5).lng(121.0).owner(User.builder().id(8L).build()).build();
+        MerchantOrder o = MerchantOrder.builder().id(60L).merchant(m).client(User.builder().id(9L).build()).deliveryFee(39)
+            .searchStartedAt(java.time.LocalDateTime.parse("2026-12-31T14:22:27.158534205")).build();
+        notifier.dispatch(o);
+        o.setSearchStartedAt(java.time.LocalDateTime.parse("2026-12-31T14:22:27.158534"));
+        notifier.dispatchRing(o, 15);
+        verify(notifications, times(2)).notify(any(), isNull(), any(), any(), any(), any(), eq("rider-job:DELIVERY:60:2026-12-31T14:22:27"));
+    }
 }

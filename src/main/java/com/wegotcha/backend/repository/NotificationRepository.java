@@ -53,4 +53,15 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Modifying
     @Query("UPDATE Notification n SET n.readAt = :at WHERE n.user.id = :userId AND n.readAt IS NULL")
     int markAllRead(@Param("userId") Long userId, @Param("at") LocalDateTime at);
+
+    /** Delivery jobs nobody can take any more. The rider who has the job keeps the title until the order ends. */
+    @Modifying
+    @Query(value = """
+        UPDATE notifications n SET title = 'Delivery job closed'
+        WHERE n.type = 'RIDER_JOB' AND n.title = 'New delivery job nearby' AND n.event_key LIKE 'rider-job:DELIVERY:%'
+          AND NOT EXISTS (SELECT 1 FROM merchant_orders o LEFT JOIN partner_riders r ON r.id = o.rider_id
+            WHERE CAST(o.id AS text) = split_part(n.event_key, ':', 3)
+              AND (o.status = 'SEARCHING_RIDER' AND o.rider_id IS NULL
+                OR r.user_id = n.user_id AND o.status IN ('PENDING_PAYMENT', 'PREPARING', 'READY_FOR_PICKUP', 'PICKED_UP')))""", nativeQuery = true)
+    int closeRiderJobs();
 }

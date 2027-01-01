@@ -42,6 +42,7 @@ public class RiderOrderSweeper {
         run("remindUnpaid", rules::remindUnpaid);
         run("cancelUnpaid", rules::cancelUnpaid);
         run("expireNoRider", rules::expireNoRider);
+        run("closeRiderJobs", rules::closeRiderJobs);
         run("widenRing", rules::widenRing);
         run("flagUnconfirmed", rules::flagUnconfirmed);
         run("flagStale", rules::flagStale);

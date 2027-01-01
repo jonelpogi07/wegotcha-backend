@@ -29,6 +29,9 @@ public class NotificationService {
         publisher.publishEvent(new NotificationCreatedEvent(saved.getId()));
     }
 
+    @Transactional
+    public int closeRiderJobs() { return repository.closeRiderJobs(); }
+
     /** Whose photo the list shows. Admins act for wegotcha, and nobody learns here who reported them. */
     private static User shown(User actor, NotificationType type) {
         return actor == null || actor.getRole() == Role.ADMIN || type == NotificationType.REPORT ? null : actor;

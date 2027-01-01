@@ -47,6 +47,11 @@ class NotificationTlTest {
     }
 
     @Test
+    void aClosedDeliveryJobIsTranslated() {
+        assertEquals("Sarado na ang delivery job", tl("Delivery job closed"));
+    }
+
+    @Test
     void unknownTextStaysEnglish() {
         assertEquals("Please bring your plate number.", tl("Please bring your plate number."));
         assertEquals("Something new. You don't need to pay.", tl("Something new. You don't need to pay."));

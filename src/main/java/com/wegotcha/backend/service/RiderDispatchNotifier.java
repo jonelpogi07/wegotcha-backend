@@ -51,7 +51,7 @@ public class RiderDispatchNotifier {
             // The search start is in the key so a job released back to search notifies again.
             // Both waves share the key, so the second dispatch cannot double-notify.
             notifications.notify(r.getUser(), null, NotificationType.RIDER_JOB, title, body, "/rider?order=" + o.getId(),
-                    "rider-job:DELIVERY:" + o.getId() + ":" + o.getSearchStartedAt());
+                    "rider-job:DELIVERY:" + o.getId() + ":" + o.getSearchStartedAt().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
         }
     }
 }

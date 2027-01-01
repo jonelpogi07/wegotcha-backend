@@ -73,7 +73,7 @@ class SuspendedAndBlockedTest {
     @BeforeEach
     void people() {
         owner = user("Owner"); client = user("Client"); riderUser = user("Rider");
-        store = save(Merchant.builder().owner(owner).name("Store").barangay("B").city("C").lat(15.2).lng(120.5).isOpen(true).isVerified(true).isActive(true).build());
+        store = save(Merchant.builder().owner(owner).name("Store").barangay("B").city("C").lat(15.2).lng(120.5).isOpen(true).open24Hours(true).isVerified(true).isActive(true).build());
         rider = save(PartnerRider.builder().user(riderUser).status(PartnerRiderStatus.APPROVED).vehicleType(RiderVehicleType.BICYCLE)
             .validIdUrl("https://x.test/l").isAvailable(true).lastLat(15.2).lastLng(120.5).build());
     }

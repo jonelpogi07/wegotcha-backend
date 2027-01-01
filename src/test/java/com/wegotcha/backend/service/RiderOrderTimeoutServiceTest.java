@@ -102,6 +102,7 @@ class RiderOrderTimeoutServiceTest {
         verify(rules).cancelUnpaid();
         verify(rules).remindUnpaid();
         verify(rules).expireNoRider();
+        verify(rules).closeRiderJobs();
         verify(rules).widenRing();
         verify(rules).flagUnconfirmed();
         verify(rules).flagStale();
@@ -253,7 +254,8 @@ class RiderOrderTimeoutServiceTest {
         sweeper.sweep();
         sweeper.sweep();
         verify(merchantRepo, never()).save(any());
-        verifyNoInteractions(dispatch, notifications);
+        verifyNoInteractions(dispatch);
+        verify(notifications, never()).notify(any(), any(), any(), any(), any(), any(), any());
         verify(merchantRepo, times(2)).flagStale(any(), any(), eq("RIDER_STALE"));
     }
 }

@@ -254,6 +254,7 @@ We couldn't find a rider in time, so your order expired. = Wala kaming nahanap n
 
 # Riders
 New delivery job nearby = Bagong delivery malapit sa iyo
+Delivery job closed = Sarado na ang delivery job
 {0} · {1} fee = {0} · {1} fee
 You're now an approved Partner Rider = Aprubado ka na bilang Partner Rider
 Your Partner Rider application was rejected = Hindi naaprubahan ang Partner Rider application mo
