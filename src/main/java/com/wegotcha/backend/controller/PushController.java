@@ -10,6 +10,7 @@ import com.wegotcha.backend.domain.User;
 import com.wegotcha.backend.repository.DevicePushTokenRepository;
 import com.wegotcha.backend.repository.NotificationMuteRepository;
 import com.wegotcha.backend.repository.PushSubscriptionRepository;
+import com.wegotcha.backend.service.DeliveryProgressNotifier;
 import com.wegotcha.backend.service.PushEndpointValidator;
 import com.wegotcha.backend.service.PushService;
 import jakarta.validation.Valid;
@@ -36,11 +37,12 @@ public class PushController {
     private final DevicePushTokenRepository deviceTokens;
     private final NotificationMuteRepository mutes;
     private final CurrentUser currentUser;
+    private final DeliveryProgressNotifier progress;
 
     public record Keys(@NotBlank String p256dh, @NotBlank String auth) {}
     public record SubscribeRequest(@NotBlank @jakarta.validation.constraints.Size(max = 1000) String endpoint, @Valid @jakarta.validation.constraints.NotNull Keys keys, String lang) {}
     public record UnsubscribeRequest(@NotBlank String endpoint) {}
-    public record RegisterDeviceRequest(@NotBlank String token, @NotBlank String platform, String lang) {}
+    public record RegisterDeviceRequest(@NotBlank String token, @NotBlank String platform, String lang, Boolean progress) {}
     public record UnregisterDeviceRequest(@NotBlank String token) {}
     public record MuteRequest(@NotNull Boolean muted) {}
 
@@ -96,6 +98,9 @@ public class PushController {
 
     private void saveDevice(User user, RegisterDeviceRequest req) {
         DevicePushToken t = deviceTokens.findByToken(req.token()).orElseGet(DevicePushToken::new);
+        boolean bar = Boolean.TRUE.equals(req.progress());
+        boolean showNow = bar && (!t.isProgress() || t.getUser() == null || !t.getUser().getId().equals(user.getId()));
+        t.setProgress(bar);
         t.setUser(user);
         t.setToken(req.token());
         t.setPlatform(req.platform());
@@ -103,6 +108,7 @@ public class PushController {
         if (t.getCreatedAt() == null) t.setCreatedAt(ManilaTime.now());
         t.setLastSeenAt(ManilaTime.now());
         deviceTokens.save(t);
+        if (showNow) progress.resend(user.getId());
     }
 
     @DeleteMapping("/devices")

@@ -225,8 +225,9 @@ public class MerchantOrderService {
         int won = orderRepo.claim(id, rider, next, cod || resumed ? null : now.plusMinutes(s.getPaymentWindowMinutes()), now);
         if (won == 0) throw conflict("Another rider took this");
         MerchantOrder claimed = orderRepo.findById(id).orElseThrow(this::notFound);
+        claimed.setUpdatedAt(now); // claim() skips OrderSaved; this makes a normal save, so the progress bar moves
         if (resumed) {
-            String key = "order-rider:" + id + ":" + now;
+            String key = "order-rider-ok:" + id + ":" + now;
             notifyClient(claimed, user, "Rider found", "A new rider took your order. You don't need to pay again.", key);
             notifyMerchant(claimed, user, "Rider found", "A new rider took order #" + id + ".", key);
             return toDto(claimed, user);
@@ -234,7 +235,7 @@ public class MerchantOrderService {
         notifyClient(claimed, user, "Rider found", cod
                 ? "A rider accepted your order. Pay in cash on delivery."
                 : "A rider accepted your order. Send your payment within " + s.getPaymentWindowMinutes() + " minutes.",
-                "order-rider:" + id + ":" + now);
+                (cod ? "order-rider-ok:" : "order-rider:") + id + ":" + now);
         if (cod) {
             notifyMerchant(claimed, user, "Start preparing", "A rider accepted order #" + id + ". Start preparing it.",
                     "order-prepare:" + id);

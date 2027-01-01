@@ -29,7 +29,7 @@ class RiderOrderSweeperTest {
     @Test
     void anOrderChangeWakesItAgain() {
         sweeper.everyMinute();
-        sweeper.onOrderChanged(new OrderSaved.OrderChanged());
+        sweeper.onOrderChanged(new OrderSaved.OrderChanged(1L, null));
         sweeper.everyMinute();
         verify(rules, times(2)).expireMerchantSilent();
     }
@@ -37,7 +37,7 @@ class RiderOrderSweeperTest {
     /** An order committed while the check runs must not be forgotten. */
     @Test
     void keepsAnOrderThatArrivesDuringTheCheck() {
-        when(orders.hasOrderWithDeadline()).thenAnswer(i -> { sweeper.onOrderChanged(new OrderSaved.OrderChanged()); return false; });
+        when(orders.hasOrderWithDeadline()).thenAnswer(i -> { sweeper.onOrderChanged(new OrderSaved.OrderChanged(1L, null)); return false; });
         sweeper.everyMinute();
         sweeper.everyMinute();
         verify(rules, times(2)).expireMerchantSilent();

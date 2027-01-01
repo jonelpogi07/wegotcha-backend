@@ -96,7 +96,8 @@ public class PushService {
         boolean lowBalance = n.getEventKey() != null && n.getEventKey().startsWith("low-balance:");
         String title = lowBalance ? "Low GigCoin balance" : nz(n.getTitle());
         String body = lowBalance ? neutralBody(n.getBody()) : nz(n.getBody());
-        sendNative(user, category, lang -> in(lang, title), lang -> in(lang, body), Map.of("link", nz(n.getLink())), "notification " + n.getId());
+        sendNative(user, category, lang -> in(lang, title), lang -> in(lang, body), Map.of("link", nz(n.getLink())), "notification " + n.getId(),
+                DeliveryProgress.quiet(n.getEventKey(), n.getLink()));
     }
 
     /** Pushes a chat message to every subscription and device of the recipient; no notifications row. Never throws. */
@@ -111,7 +112,7 @@ public class PushService {
                 "tag", nz(tag),
                 "kind", "chat"), "chat " + tag);
         sendNative(recipient, PushCategory.CHAT, heading, lang -> nz(body),
-                Map.of("link", nz(link), "tag", nz(tag)), "chat " + tag);
+                Map.of("link", nz(link), "tag", nz(tag)), "chat " + tag, false);
     }
 
     private static String in(String lang, String text) {
@@ -146,7 +147,7 @@ public class PushService {
     }
 
     private void sendNative(User user, PushCategory category, UnaryOperator<String> title, UnaryOperator<String> body,
-                            Map<String, String> data, String what) {
+                            Map<String, String> data, String what, boolean onTheBar) {
         try {
             if (user == null || user.getId() == null) return;
             List<DevicePushToken> tokens = deviceTokens.findByUserId(user.getId());
@@ -156,20 +157,43 @@ public class PushService {
                     ? "default" : "high";
             List<ExpoPushClient.ExpoMessage> messages = new ArrayList<>();
             for (DevicePushToken t : tokens) {
+                if (onTheBar && t.isProgress()) continue; // that phone already shows it
                 messages.add(new ExpoPushClient.ExpoMessage(
                         t.getToken(), title.apply(t.getLang()), body.apply(t.getLang()), category.id(), data, badge, priority,
                         category == PushCategory.CHAT ? "chat" : null));
             }
-            // shortcut: Expo push tickets only, no receipt polling; add receipts if delivery errors need tracking.
-            List<String> results = expo.send(messages);
-            if (results == null) return;
-            for (int i = 0; i < messages.size() && i < results.size(); i++) {
-                if ("DeviceNotRegistered".equals(results.get(i))) {
-                    deviceTokens.deleteByToken(messages.get(i).to());
-                }
-            }
+            deliver(messages);
         } catch (Exception e) {
             log.warn("Native push for {} failed: {}", what, e.toString());
+        }
+    }
+
+    /** Moves the delivery progress bar. No title or body: Android hands such a message to the app, which draws the bar. Never throws. */
+    public void sendProgress(Long userId, Function<String, Map<String, String>> fields) {
+        try {
+            List<DevicePushToken> phones = deviceTokens.findByUserId(userId).stream().filter(DevicePushToken::isProgress).toList();
+            if (phones.isEmpty()) return;
+            boolean muted = mutes.existsByUserIdAndCategory(userId, PushCategory.ORDERS.id());
+            List<ExpoPushClient.ExpoMessage> messages = new ArrayList<>();
+            for (DevicePushToken t : phones) {
+                Map<String, String> data = fields.apply(t.getLang());
+                if (muted && !"end".equals(data.get("state"))) continue;
+                messages.add(new ExpoPushClient.ExpoMessage(t.getToken(), null, null, null, data, null, "high", null));
+            }
+            if (!messages.isEmpty()) deliver(messages);
+        } catch (Exception e) {
+            log.warn("Progress push for user {} failed: {}", userId, e.toString());
+        }
+    }
+
+    private void deliver(List<ExpoPushClient.ExpoMessage> messages) {
+        // shortcut: Expo push tickets only, no receipt polling; add receipts if delivery errors need tracking.
+        List<String> results = expo.send(messages);
+        if (results == null) return;
+        for (int i = 0; i < messages.size() && i < results.size(); i++) {
+            if ("DeviceNotRegistered".equals(results.get(i))) {
+                deviceTokens.deleteByToken(messages.get(i).to());
+            }
         }
     }
 

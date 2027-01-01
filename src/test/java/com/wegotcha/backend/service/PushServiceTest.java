@@ -114,6 +114,48 @@ class PushServiceTest {
         assertEquals("Kinansela ang \"Garden\".", sent.get(1).body());
     }
 
+    private DevicePushToken withBar() {
+        DevicePushToken d = device();
+        d.setToken("ExponentPushToken[bar]");
+        d.setProgress(true);
+        return d;
+    }
+
+    /** The bar already shows these steps, so that phone stays quiet; older apps keep every alert. */
+    @Test
+    void aStepTheBarShowsMakesNoSoundOnThatPhone() {
+        when(devices.findByUserId(7L)).thenReturn(List.of(device(), withBar()));
+        service("", "").sendTo(notification("ORDER", "order-picked-up:5", "Order on the way", "b", "/orders/5"));
+        assertEquals(List.of("ExponentPushToken[dev1]"), captureExpoMessages().stream().map(ExpoPushClient.ExpoMessage::to).toList());
+    }
+
+    @Test
+    void aStepThatNeedsThePersonStillReachesEveryPhone() {
+        when(devices.findByUserId(7L)).thenReturn(List.of(device(), withBar()));
+        service("", "").sendTo(notification("ORDER", "order-waiting:5", "Your rider is here", "b", "/orders/5"));
+        assertEquals(2, captureExpoMessages().size());
+    }
+
+    @Test
+    void progressGoesOnlyToPhonesWithTheBarAndHasNoTextOfItsOwn() throws Exception {
+        when(devices.findByUserId(7L)).thenReturn(List.of(device(), withBar()));
+        service("", "").sendProgress(7L, lang -> Map.of("kind", "delivery-progress", "state", "on"));
+        List<ExpoPushClient.ExpoMessage> sent = captureExpoMessages();
+        assertEquals(1, sent.size());
+        assertEquals(Map.of("to", "ExponentPushToken[bar]", "priority", "high", "data", Map.of("kind", "delivery-progress", "state", "on")),
+                mapper.readValue(mapper.writeValueAsString(sent.get(0)), Map.class));
+    }
+
+    @Test
+    void mutedOrdersShowNoBarButStillRemoveOne() {
+        when(mutes.existsByUserIdAndCategory(7L, "orders")).thenReturn(true);
+        when(devices.findByUserId(7L)).thenReturn(List.of(withBar()));
+        service("", "").sendProgress(7L, lang -> Map.of("state", "on"));
+        verifyNoInteractions(expo);
+        service("", "").sendProgress(7L, lang -> Map.of("state", "end"));
+        assertEquals(1, captureExpoMessages().size());
+    }
+
     @Test
     void topUpWordsNeverReachTheAppInTagalogEither() {
         DevicePushToken tagalog = device();

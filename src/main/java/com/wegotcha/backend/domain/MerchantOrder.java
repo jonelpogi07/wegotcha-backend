@@ -113,6 +113,9 @@ public class MerchantOrder {
     @Enumerated(EnumType.STRING)
     @Column(length = 30)
     private MerchantOrderStatus resumeStatus;
+    /** Not stored: the rider who just left, so their progress bar goes away. */
+    @Transient
+    private Long formerRiderUserId;
 
     @Builder.Default
     private LocalDateTime createdAt = ManilaTime.now();

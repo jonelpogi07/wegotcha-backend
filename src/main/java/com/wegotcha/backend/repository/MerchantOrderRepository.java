@@ -71,6 +71,17 @@ public interface MerchantOrderRepository extends JpaRepository<MerchantOrder, Lo
             + "ORDER BY o.statusChangedAt DESC")
     List<MerchantOrder> findForRider(@Param("riderId") Long riderId, @Param("statuses") Collection<MerchantOrderStatus> statuses);
 
+    /** Everything the progress bar needs, read outside a transaction. */
+    @Query("SELECT o FROM MerchantOrder o JOIN FETCH o.merchant JOIN FETCH o.client LEFT JOIN FETCH o.rider r LEFT JOIN FETCH r.user WHERE o.id = :id")
+    Optional<MerchantOrder> findForProgress(@Param("id") Long id);
+
+    @Query("SELECT o FROM MerchantOrder o JOIN FETCH o.merchant JOIN FETCH o.client c LEFT JOIN FETCH o.rider r LEFT JOIN FETCH r.user u "
+            + "WHERE (c.id = :userId OR u.id = :userId) AND o.status IN (com.wegotcha.backend.domain.MerchantOrderStatus.PENDING_MERCHANT, "
+            + "com.wegotcha.backend.domain.MerchantOrderStatus.SEARCHING_RIDER, com.wegotcha.backend.domain.MerchantOrderStatus.PENDING_PAYMENT, "
+            + "com.wegotcha.backend.domain.MerchantOrderStatus.PREPARING, com.wegotcha.backend.domain.MerchantOrderStatus.READY_FOR_PICKUP, "
+            + "com.wegotcha.backend.domain.MerchantOrderStatus.PICKED_UP) ORDER BY o.updatedAt")
+    List<MerchantOrder> findActiveForProgress(@Param("userId") Long userId);
+
     /** Atomic accept: only one caller can flip a still-open order; 0 rows means someone else won. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE MerchantOrder o SET o.rider = :rider, o.status = :next, o.resumeStatus = NULL, o.riderAcceptedAt = :now, "

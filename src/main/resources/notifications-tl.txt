@@ -378,3 +378,23 @@ The guest says they were there. Admin was told and will contact you both. = Sabi
 Report filed: {0}. The reported party has 24 hours to answer. Then an admin decides. = May report: {0}. May 24 oras ang ini-report para sumagot. Pagkatapos, ang admin ang magpapasya.
 Admin decision on Report #{0} for '{1}': The report was not accepted. Nothing changes for the reported person. = Desisyon ng admin sa Report #{0} para sa '{1}': Hindi tinanggap ang report. Walang magbabago para sa ini-report.
 Admin decision on Report #{0} for '{1}': The report was confirmed. It counts against the reported person for 6 months. = Desisyon ng admin sa Report #{0} para sa '{1}': Nakumpirma ang report. Bibilangin ito laban sa ini-report nang 6 na buwan.
+
+# The delivery progress bar on the phone
+Step {0} of {1} = Hakbang {0} sa {1}
+Open order = Buksan ang order
+Waiting for the store = Hinihintay ang store
+Finding a rider = Naghahanap ng rider
+Pay the store = Bayaran ang store
+The store is checking your payment = Tinitingnan ng store ang bayad mo
+The store is checking the payment = Tinitingnan ng store ang bayad
+Waiting for the client to pay the store = Hinihintay na bayaran ng client ang store
+Preparing your order = Inihahanda ang order mo
+Go to the store = Pumunta sa store
+Ready for rider pickup = Handa nang kunin ng rider
+Pick up the order = Kunin ang order
+Rider is on the way = Papunta na ang rider
+Go to the client = Pumunta sa client
+Wait for the client at the pin = Hintayin ang client sa pin
+Going back to the store = Ibinabalik sa store
+Bring the order back to the store = Ibalik ang order sa store
+Delivered = Naihatid na

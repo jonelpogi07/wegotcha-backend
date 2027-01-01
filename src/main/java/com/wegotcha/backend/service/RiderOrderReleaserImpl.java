@@ -53,6 +53,7 @@ class RiderOrderReleaserImpl implements RiderOrderReleaser {
         var now = ManilaTime.now();
         if (o.getStatus() != MerchantOrderStatus.PENDING_PAYMENT) o.setResumeStatus(o.getStatus());
         o.setStatus(MerchantOrderStatus.SEARCHING_RIDER);
+        o.setFormerRiderUserId(o.getRider().getUser().getId());
         o.setRider(null);
         o.setRiderAcceptedAt(null);
         o.setPaymentDeadline(null);

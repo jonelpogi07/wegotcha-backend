@@ -28,8 +28,9 @@ class PushDeviceControllerTest {
     private final PushSubscriptionRepository subscriptions = mock(PushSubscriptionRepository.class);
     private final DevicePushTokenRepository tokens = mock(DevicePushTokenRepository.class);
     private final NotificationMuteRepository mutes = mock(NotificationMuteRepository.class);
+    private final com.wegotcha.backend.service.DeliveryProgressNotifier progress = mock(com.wegotcha.backend.service.DeliveryProgressNotifier.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
-    private final PushController controller = new PushController(pushService, subscriptions, tokens, mutes, currentUser);
+    private final PushController controller = new PushController(pushService, subscriptions, tokens, mutes, currentUser, progress);
 
     private static final String VALID_TOKEN = "ExponentPushToken[abcDEF123_-]";
 
@@ -42,7 +43,7 @@ class PushDeviceControllerTest {
     void registerCreatesToken() {
         when(tokens.findByToken(VALID_TOKEN)).thenReturn(Optional.empty());
 
-        var res = controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android", "tl"));
+        var res = controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android", "tl", null));
 
         assertEquals(204, res.getStatusCode().value());
         ArgumentCaptor<DevicePushToken> saved = ArgumentCaptor.forClass(DevicePushToken.class);
@@ -62,7 +63,7 @@ class PushDeviceControllerTest {
         when(tokens.findByToken(VALID_TOKEN)).thenReturn(Optional.of(existing));
         when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(2L).build());
 
-        controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android", "tl"));
+        controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android", "tl", null));
 
         ArgumentCaptor<DevicePushToken> saved = ArgumentCaptor.forClass(DevicePushToken.class);
         verify(tokens).save(saved.capture());
@@ -71,13 +72,33 @@ class PushDeviceControllerTest {
         assertNotNull(saved.getValue().getLastSeenAt());
     }
 
+    /** Only the app with the bar asks for it; an order already on its way shows at once, but not again on every start. */
+    @Test
+    void aPhoneWithTheBarGetsItsRunningOrdersOnce() {
+        DevicePushToken existing = DevicePushToken.builder().id(1L).user(User.builder().id(7L).build()).token(VALID_TOKEN).platform("android").build();
+        when(tokens.findByToken(VALID_TOKEN)).thenReturn(Optional.of(existing));
+
+        controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android", "tl", null));
+        assertFalse(existing.isProgress());
+        verify(progress, never()).resend(any());
+
+        controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android", "tl", true));
+        controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android", "tl", true));
+        assertTrue(existing.isProgress());
+        verify(progress, times(1)).resend(7L);
+
+        when(currentUser.requireNonAdmin()).thenReturn(User.builder().id(2L).build());
+        controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android", "tl", true));
+        verify(progress).resend(2L);
+    }
+
     @Test
     void registerRejectsMalformedToken() {
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
-                () -> controller.registerDevice(new PushController.RegisterDeviceRequest("abc", "android", null)));
+                () -> controller.registerDevice(new PushController.RegisterDeviceRequest("abc", "android", null, null)));
         assertEquals(HttpStatus.BAD_REQUEST, e.getStatusCode());
         ResponseStatusException p = assertThrows(ResponseStatusException.class,
-                () -> controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "windows", null)));
+                () -> controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "windows", null, null)));
         assertEquals(HttpStatus.BAD_REQUEST, p.getStatusCode());
         verify(tokens, never()).save(any());
     }
@@ -153,7 +174,7 @@ class PushDeviceControllerTest {
                 new ResponseStatusException(HttpStatus.FORBIDDEN, "Admin accounts can only use the Admin portal"));
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
-                () -> controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android", "tl")));
+                () -> controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android", "tl", null)));
         assertEquals(HttpStatus.FORBIDDEN, e.getStatusCode());
         assertThrows(ResponseStatusException.class, () -> controller.mutes());
         verifyNoInteractions(tokens, mutes);
@@ -181,7 +202,7 @@ class PushDeviceControllerTest {
         when(tokens.save(any())).thenThrow(new org.springframework.dao.DataIntegrityViolationException("duplicate"))
             .thenAnswer(i -> i.getArgument(0));
 
-        var res = controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android", "tl"));
+        var res = controller.registerDevice(new PushController.RegisterDeviceRequest(VALID_TOKEN, "android", "tl", null));
 
         assertEquals(204, res.getStatusCode().value());
         assertEquals(7L, winner.getUser().getId());

@@ -365,6 +365,17 @@ class MerchantOrderServiceTest {
         assertNull(deadline.getValue());
     }
 
+    /** claim() is a bulk update, which skips OrderSaved. Touching the order makes it save, so the progress bar moves. */
+    @Test
+    void acceptTouchesTheOrderSoTheProgressBarMoves() {
+        stored(MerchantOrderStatus.SEARCHING_RIDER);
+        withRider(null);
+        order.setUpdatedAt(java.time.LocalDateTime.of(2026, 1, 1, 0, 0));
+        when(orderRepo.claim(eq(50L), eq(rider), any(), any(), any())).thenReturn(1);
+        service.accept(50L);
+        assertTrue(order.getUpdatedAt().getYear() > 2026 || order.getUpdatedAt().getMonthValue() > 1);
+    }
+
     @Test
     void riderAtTheActiveLimitCannotAccept() {
         stored(MerchantOrderStatus.SEARCHING_RIDER);
@@ -530,6 +541,7 @@ class MerchantOrderServiceTest {
         MerchantOrderDTO dto = service.drop(50L);
         assertEquals(MerchantOrderStatus.SEARCHING_RIDER, dto.getStatus());
         assertNull(dto.getRider());
+        assertEquals(riderUser.getId(), order.getFormerRiderUserId());
     }
 
     // ---- delivered ----
