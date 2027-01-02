@@ -27,6 +27,9 @@ public interface ChatPhotoRepository extends JpaRepository<ChatPhoto, Long> {
     long countByUserIdAndCreatedAtGreaterThanEqual(Long userId, LocalDateTime since);
     long countByCreatedAtGreaterThanEqual(LocalDateTime since);
 
+    @Query("SELECT p.url FROM ChatPhoto p WHERE p.url IN :urls AND p.deletedAt IS NULL")
+    List<String> findUrlsStillThere(@Param("urls") java.util.Collection<String> urls);
+
     @Query("SELECT p.messageId FROM ChatPhoto p WHERE p.id = :id")
     Long messageIdOf(@Param("id") Long id);
 

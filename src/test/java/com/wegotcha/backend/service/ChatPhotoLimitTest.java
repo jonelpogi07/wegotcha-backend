@@ -97,6 +97,8 @@ class ChatPhotoLimitTest {
         assertEquals(first.split(",")[0], again.split(",")[0]);
         assertEquals(1, messages.findByThreadIdOrderByCreatedAtAscIdAsc(thread).size());
         assertTrue(messages.hasConversation(thread));
+        assertEquals(400, http.perform(multipart("/api/v1/chat/threads/" + thread + "/photos").param("clientKey", "none")
+                .header("Authorization", "Bearer " + jwt.issue(worker))).andReturn().getResponse().getStatus());
         verify(cloudinary, times(1)).uploadAs(any(), anyString());
         // Only this chat's recipient: a slow push from another test can land late.
         verify(push, timeout(5000)).sendChat(argThat(u -> u != null && u.getId().equals(poster.getId())), anyString(), eq("Photo"), anyString(), anyString());

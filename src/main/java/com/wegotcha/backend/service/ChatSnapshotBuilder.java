@@ -12,6 +12,8 @@ final class ChatSnapshotBuilder {
     private static final int MAX_SNAPSHOT_LENGTH = 8_000;
     private static final Pattern IMAGE_DATA_URL = Pattern.compile("(?i)data:image/[^\\s\"'<>]+");
 
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
+
     private ChatSnapshotBuilder() {
     }
 
@@ -24,6 +26,17 @@ final class ChatSnapshotBuilder {
         return snapshot.length() <= MAX_SNAPSHOT_LENGTH
             ? snapshot
             : snapshot.substring(snapshot.length() - MAX_SNAPSHOT_LENGTH);
+    }
+
+    /** Links of the photos among these messages that were not deleted yet. */
+    static List<String> photos(List<ChatMessage> messages) {
+        return messages.stream().filter(m -> "photo".equals(m.getType()) && m.getData() != null).map(m -> {
+            try {
+                return JSON.readTree(m.getData()).path("url").asText(null);
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                return null;
+            }
+        }).filter(java.util.Objects::nonNull).toList();
     }
 
     static String cleanText(String text) {

@@ -72,6 +72,7 @@ public class AdminController {
     private final com.wegotcha.backend.repository.MerchantOrderRepository orderRepo;
     private final com.wegotcha.backend.repository.NotificationRepository notificationRepo;
     private final com.wegotcha.backend.repository.CrashReportRepository crashReportRepo;
+    private final com.wegotcha.backend.repository.ChatPhotoRepository chatPhotoRepo;
 
     @GetMapping("/settings")
     @PreAuthorize("hasRole('ADMIN')")
@@ -1137,6 +1138,7 @@ public class AdminController {
             .targetId(r.getTargetId())
             .chatThreadId(r.getChatThreadId())
             .chatSnapshot(r.getChatSnapshot())
+            .chatPhotos(stillThere(r.getChatPhotos()))
             .reason(r.getReason())
             .note(r.getNote())
             .adminNote(r.getAdminNote())
@@ -1169,6 +1171,12 @@ public class AdminController {
             });
         }
         return d;
+    }
+
+    private List<String> stillThere(List<String> links) {
+        if (links == null || links.isEmpty()) return List.of();
+        java.util.Set<String> live = new java.util.HashSet<>(chatPhotoRepo.findUrlsStillThere(links));
+        return links.stream().filter(live::contains).toList();
     }
 
     private static String fullName(User u) {

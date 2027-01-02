@@ -119,7 +119,7 @@ public class OrderFeedbackService {
                 : ChatSnapshotBuilder.cleanText(req.getNote().trim());
         Report report = reportRepo.save(Report.builder().reporter(caller).targetUser(t.rider())
                 .type(ReportType.USER_REPORT).targetKind(kind).targetId(id)
-                .chatThreadId(t.threadId()).chatSnapshot(ChatSnapshotBuilder.build(recent))
+                .chatThreadId(t.threadId()).chatSnapshot(ChatSnapshotBuilder.build(recent)).chatPhotos(ChatSnapshotBuilder.photos(recent))
                 .reason(req.getReason().trim()).note(note).status(ReportStatus.PENDING).reportedAt(ManilaTime.now()).build());
         return reports.toDto(report, caller.getId());
     }

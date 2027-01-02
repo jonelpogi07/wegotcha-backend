@@ -140,22 +140,24 @@ public class ChatNotificationService {
 
     @Transactional
     public void postReportOutcome(Report report) {
-        if (report.getApplication() == null) return; // no report thread for the link to open
-        JobPost job = report.getJob();
         String status = report.getStatus() != null ? report.getStatus().name() : "RESOLVED";
-        String jobTitle = job != null ? job.getTitle() : "the gig";
         String eventKey = "report-outcome:" + report.getId() + ":" + status;
+        JobPost job = report.getJob();
+        String jobTitle = job != null ? job.getTitle() : "the gig";
 
         if (report.getType() == ReportType.CHAT_REPORT) {
             // Only the reporter hears back: the reported user was never told and must not learn who reported them.
             Long thread = report.getChatThreadId() != null ? report.getChatThreadId() : report.getApplication().getId();
+            String about = "STAY_BOOKING".equals(report.getTargetKind()) ? "Stay #" + report.getTargetId()
+                : "MERCHANT_ORDER".equals(report.getTargetKind()) ? "Order #" + report.getTargetId() : jobTitle;
             String chatBody = "REJECTED".equals(status)
-                ? "We reviewed your chat report about '" + jobTitle + "' and found no violation."
-                : "We reviewed your chat report about '" + jobTitle + "' and took action. Thanks for letting us know.";
+                ? "We reviewed your chat report about '" + about + "' and found no violation."
+                : "We reviewed your chat report about '" + about + "' and took action. Thanks for letting us know.";
             notifications.notify(report.getReporter(), null, NotificationType.REPORT, "Chat report reviewed", chatBody,
                 "/messages/" + thread, eventKey);
             return;
         }
+        if (report.getApplication() == null) return; // no report thread for the link to open
 
         String body;
         if ("REJECTED".equals(status)) {

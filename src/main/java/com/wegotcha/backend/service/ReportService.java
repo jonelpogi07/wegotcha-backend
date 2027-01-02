@@ -46,6 +46,8 @@ public class ReportService {
     private final MerchantRepository merchantRepo;
     private final ServiceProviderRepository serviceProviderRepo;
     private final PropertyRepository propertyRepo;
+    private final StayBookingRepository stayRepo;
+    private final MerchantOrderRepository orderRepo;
 
     /** A no-show can be reported until the arrival code is used. Someone who cancels after accepting can always be reported. */
     public static void requireNoShowReportable(JobPost job) {
@@ -151,6 +153,11 @@ public class ReportService {
             d.setReporterId(null);
             d.setNote(null);
             d.setAppealReason(null);
+            // The stay or order number would tell them who reported.
+            if (r.getType() == ReportType.CHAT_REPORT) {
+                d.setTargetKind(null);
+                d.setTargetId(null);
+            }
         }
         return d;
     }
@@ -179,30 +186,19 @@ public class ReportService {
 
     @Transactional
     public ReportDTO createChatReport(User reporter, Long threadId, CreateChatReportRequest req) {
-        if (threadId == null || threadId <= 0) {
-            throw new ResponseStatusException(BAD_REQUEST, "Only gig conversation threads can be reported here");
-        }
+        if (threadId == null) throw new ResponseStatusException(BAD_REQUEST, "This conversation can't be reported");
         if (!CHAT_REPORT_REASONS.contains(req.getReason())) {
             throw new ResponseStatusException(BAD_REQUEST, "Choose a valid report reason");
         }
 
-        Application application = applicationRepo.findByIdForUpdate(threadId).orElseThrow();
-        JobPost job = application.getJob();
-        User applicant = application.getApplicant();
-        Long reporterId = reporter.getId();
-        Long applicantId = applicant.getId();
-        Long posterId = job.getPoster().getId();
-        if (!reporterId.equals(applicantId) && !reporterId.equals(posterId)) {
-            throw new ResponseStatusException(FORBIDDEN, "Only participants in this chat can report it");
-        }
-
-        User target = reporterId.equals(applicantId) ? job.getPoster() : applicant;
-        if (reporterId.equals(target.getId())) {
+        Report.ReportBuilder report = Report.builder();
+        User target = chatTarget(reporter.getId(), threadId, report);
+        if (reporter.getId().equals(target.getId())) {
             throw new ResponseStatusException(BAD_REQUEST, "You cannot report yourself");
         }
         if (reportRepo.existsByTypeAndReporterIdAndChatThreadIdAndTargetUserIdAndStatusIn(
                 ReportType.CHAT_REPORT,
-                reporterId,
+                reporter.getId(),
                 threadId,
                 target.getId(),
                 List.of(ReportStatus.PENDING, ReportStatus.APPEALED))) {
@@ -215,20 +211,55 @@ public class ReportService {
         String note = req.getNote() == null || req.getNote().isBlank()
             ? null
             : ChatSnapshotBuilder.cleanText(req.getNote().trim());
-        Report report = Report.builder()
+        return toDto(reportRepo.save(report
             .reporter(reporter)
             .targetUser(target)
-            .job(job)
-            .application(application)
             .type(ReportType.CHAT_REPORT)
             .chatThreadId(threadId)
             .chatSnapshot(ChatSnapshotBuilder.build(recentMessages))
+            .chatPhotos(ChatSnapshotBuilder.photos(recentMessages))
             .reason(req.getReason())
             .note(note)
             .status(ReportStatus.PENDING)
             .reportedAt(ManilaTime.now())
-            .build();
-        return toDto(reportRepo.save(report));
+            .build()));
+    }
+
+    /**
+     * The other person in the reporter's chat, and on {@code report} what it is about. The gig application,
+     * stay or order is locked, so two taps cannot file two reports.
+     */
+    private User chatTarget(Long reporterId, long threadId, Report.ReportBuilder report) {
+        User one, two;
+        Long orderId = ChatNotificationService.orderIdOf(threadId);
+        if (threadId > 0) {
+            Application application = applicationRepo.findByIdForUpdate(threadId).orElseThrow();
+            JobPost job = application.getJob();
+            report.job(job).application(application);
+            one = application.getApplicant();
+            two = job.getPoster();
+        } else if (orderId != null) {
+            MerchantOrder order = orderRepo.findByIdForUpdate(orderId).orElseThrow();
+            report.targetKind("MERCHANT_ORDER").targetId(orderId);
+            User rider = order.getRider() == null ? null : order.getRider().getUser();
+            one = ChatNotificationService.isPickupThread(threadId) ? rider : order.getClient();
+            two = ChatNotificationService.isDeliveryThread(threadId) ? rider : order.getMerchant().getOwner();
+        } else if (ChatNotificationService.isStayThread(threadId)) {
+            StayBooking stay = stayRepo.findByIdForUpdate(-threadId - ChatNotificationService.STAY_THREAD_BASE).orElseThrow();
+            report.targetKind("STAY_BOOKING").targetId(stay.getId());
+            one = stay.getGuest();
+            two = stay.getProperty().getOwner();
+        } else {
+            throw new ResponseStatusException(BAD_REQUEST, "This conversation can't be reported");
+        }
+
+        boolean first = one != null && reporterId.equals(one.getId());
+        if (!first && (two == null || !reporterId.equals(two.getId()))) {
+            throw new ResponseStatusException(FORBIDDEN, "Only participants in this chat can report it");
+        }
+        User other = first ? two : one;
+        if (other == null) throw new ResponseStatusException(BAD_REQUEST, "There is no rider on this order");
+        return other;
     }
 
     /** Owner of a reported listing. Throws 404 (NoSuchElementException) when the listing does not exist. */

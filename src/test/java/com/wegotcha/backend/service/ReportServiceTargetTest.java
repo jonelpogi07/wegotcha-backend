@@ -22,7 +22,8 @@ class ReportServiceTargetTest {
     private final MerchantRepository merchants = mock(MerchantRepository.class);
     private final ReportService service = new ReportService(reports, users, mock(JobPostRepository.class),
         mock(ApplicationRepository.class), mock(ChatMessageRepository.class), notifications,
-        merchants, mock(ServiceProviderRepository.class), mock(PropertyRepository.class));
+        merchants, mock(ServiceProviderRepository.class), mock(PropertyRepository.class),
+        mock(com.wegotcha.backend.repository.StayBookingRepository.class), mock(com.wegotcha.backend.repository.MerchantOrderRepository.class));
 
     private final User reporter = User.builder().id(10L).build();
 

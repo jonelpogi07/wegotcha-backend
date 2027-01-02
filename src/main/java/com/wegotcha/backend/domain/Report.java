@@ -37,6 +37,10 @@ public class Report {
     private Long chatThreadId;
     @Column(columnDefinition = "text")
     private String chatSnapshot;
+    /** Links of the photos among the messages in the snapshot. */
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.ARRAY)
+    @Column(columnDefinition = "text[]")
+    private java.util.List<String> chatPhotos;
     private String reason;
     @Column(length = 500)
     private String note;

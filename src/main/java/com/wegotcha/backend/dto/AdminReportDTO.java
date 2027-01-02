@@ -26,6 +26,8 @@ public class AdminReportDTO {
     private Long targetId;
     private Long chatThreadId;
     private String chatSnapshot;
+    /** Links of the reported photos that still exist. */
+    private List<String> chatPhotos;
     private String reason;
     private String note;
     private String adminNote;

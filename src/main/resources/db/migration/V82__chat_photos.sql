@@ -14,3 +14,5 @@ CREATE TABLE IF NOT EXISTS public.chat_photos (
 );
 CREATE INDEX IF NOT EXISTS idx_chat_photos_created ON public.chat_photos (created_at);
 CREATE INDEX IF NOT EXISTS idx_chat_photos_thread ON public.chat_photos (thread_id);
+-- The photos among the messages a report keeps.
+ALTER TABLE public.reports ADD COLUMN IF NOT EXISTS chat_photos text[];
