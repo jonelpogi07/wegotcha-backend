@@ -14,6 +14,7 @@ public interface GigCoinTransactionRepository extends JpaRepository<GigCoinTrans
     List<GigCoinTransaction> findByUserIdOrderByCreatedAtAsc(Long userId);
     boolean existsByUserIdAndTypeAndAmountGreaterThan(Long userId, TransactionType type, Integer amount);
     Page<GigCoinTransaction> findByUserId(Long userId, Pageable pageable);
+    List<GigCoinTransaction> findByJobIdAndTypeIn(Long jobId, java.util.Collection<TransactionType> types);
 
     /** Total Gig Coins taken by one kind of deduction, as a positive number. */
     @Query("SELECT COALESCE(SUM(-t.amount), 0) FROM GigCoinTransaction t WHERE t.type = :type AND t.amount < 0")

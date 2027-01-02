@@ -9,6 +9,7 @@ import java.util.List;
 
 public interface OwedFeeRepository extends JpaRepository<OwedFee, Long> {
     List<OwedFee> findByUserIdOrderByIdAsc(Long userId);
+    void deleteByJobId(Long jobId);
 
     @Query("SELECT COALESCE(SUM(f.amount), 0) FROM OwedFee f WHERE f.userId = :userId")
     long sumByUserId(@Param("userId") Long userId);

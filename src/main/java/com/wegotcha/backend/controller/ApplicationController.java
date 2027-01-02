@@ -38,6 +38,7 @@ public class ApplicationController {
     private final com.wegotcha.backend.service.OpenFees openFees;
     private final com.wegotcha.backend.service.ApplicationExits exits;
     private final org.springframework.context.ApplicationEventPublisher publisher;
+    private final com.wegotcha.backend.service.GigHappenedService happenedService;
 
     @GetMapping("/mine")
     public Page<ApplicationDTO> mine(
@@ -203,7 +204,7 @@ public class ApplicationController {
         if (round >= ApplicationMapper.MAX_OFFER_ROUNDS) {
             throw conflict("Counteroffer limit reached. Accept or decline the current price.");
         }
-        double amount = validOfferAmount(body.amount());
+        double amount = validOfferAmount(body.amount(), settings.getMinGigRate());
         if (a.getQuoteAmount() != null && amount == a.getQuoteAmount()) {
             throw badRequest("That is already the price on the table. Accept it instead.");
         }
@@ -278,9 +279,9 @@ public class ApplicationController {
         return job.getTargetGigsterId() != null && job.getSourceType() != GigSourceType.SERVICE;
     }
 
-    private static double validOfferAmount(Double raw) {
-        if (raw == null || !Double.isFinite(raw) || raw < 1 || raw > 1_000_000) {
-            throw badRequest("Offer must be between 1 and 1,000,000");
+    private static double validOfferAmount(Double raw, int min) {
+        if (raw == null || !Double.isFinite(raw) || raw < Math.max(1, min) || raw > 1_000_000) {
+            throw badRequest("The price must be between ₱" + Math.max(1, min) + " and ₱1,000,000");
         }
         return Math.round(raw * 100) / 100.0;
     }
@@ -320,6 +321,10 @@ public class ApplicationController {
         appRepo.findByJobId(job.getId()).stream()
             .filter(other -> !other.getId().equals(a.getId()) && other.getStatus() != ApplicationStatus.INVITED && !ended(other))
             .forEach(chatNotificationService::postNotChosenNotice);
+        if (job.getScheduledAt() != null) {
+            jobRepo.findHiredBetween(a.getApplicant().getId(), job.getScheduledAt().minusHours(2), job.getScheduledAt().plusHours(2), job.getId())
+                .stream().findFirst().ifPresent(other -> chatNotificationService.postGigsCloseTogether(a, other));
+        }
     }
 
     /** Nobody paused starts new work. Stores and service providers have their ID checked when they create their profile, so ones from before the ID check keep working. */
@@ -392,9 +397,11 @@ public class ApplicationController {
             throw conflict(now == JobStatus.COMPLETED ? "This gig is already completed" : "This application is already closed");
         }
         if (wasAccepted && job.waitsForAnswer()) throw conflict("This gig is being checked, so you can't leave it now");
-        // Same rule as the client who cancels after the arrival. An app from before this sends no body.
-        boolean arrived = wasAccepted && job.getArrivedAt() != null;
-        String reason = !arrived || body == null || body.getReason() == null ? "" : body.getReason().trim();
+        if (wasAccepted && job.getFirstDoneAt() != null) throw conflict("You said the work is done, so you can't leave this gig. If something is wrong, tell the client in chat.");
+        // Same rules as the client who cancels after the arrival or the start. An app from before this sends no body or a null reason.
+        boolean arrived = wasAccepted && job.getArrivedAt() != null, unused = wasAccepted && job.startedUnused();
+        if (unused && body != null && body.getReason() != null && body.getReason().isBlank()) throw badRequest("The start time passed. Write why you are leaving.");
+        String reason = !(arrived || unused) || body == null || body.getReason() == null ? "" : body.getReason().trim();
         if (arrived && body != null && reason.isEmpty()) throw badRequest("You already arrived. Write why you are leaving.");
         if (reason.length() > 300) throw badRequest("The reason must be 300 characters or fewer");
         if (!wasAccepted) {
@@ -409,8 +416,10 @@ public class ApplicationController {
             // (StrikeService). Keep acceptedApplicationId so the
             // client's report targets this gigster.
             job.setStatus(JobStatus.CANCELLED);
+            job.setCancelledById(a.getApplicant().getId());
             job.setUpdatedAt(ManilaTime.now());
             jobRepo.save(job);
+            if (unused) happenedService.codeUnused(job, a, ManilaTime.now());
             // Notify the client via a system message in the application's chat thread.
             chatNotificationService.postWithdrawalNotice(a.getId(), accessService.currentUser(), job.getPoster(), job.getTitle(), reason);
             if (arrived) {
@@ -507,7 +516,7 @@ public class ApplicationController {
                 org.springframework.http.HttpStatus.FORBIDDEN, "Only the person hired for this gig can report it");
         }
         // The client can cancel after accepting; the gigster still needs to be able to report that.
-        com.wegotcha.backend.service.ReportService.requireNoShowReportable(a.getJob());
+        com.wegotcha.backend.service.ReportService.requireNoShowReportable(a.getJob(), u.getId());
         // Create report
         Report r = Report.builder()
             .reporter(u)
@@ -525,6 +534,32 @@ public class ApplicationController {
         a.setReportId(r.getId());
         a.setReportedByMe(true);
         appRepo.save(a);
+        chatNotificationService.postReportNotice(r, "Gigster");
+        return toDto(a);
+    }
+
+    /** "I was not paid": the gig and its fee wait for an admin (StrikeService). Once per gig. */
+    @Transactional
+    @PostMapping("/{id}/report-not-paid")
+    public ApplicationDTO reportNotPaid(@PathVariable Long id, @jakarta.validation.Valid @RequestBody(required = false) NoShowReportRequest req) {
+        Application a = accessService.getApplicationForApplicantForUpdate(id);
+        JobPost job = jobRepo.findByIdForUpdate(a.getJob().getId()).orElseThrow();
+        if (a.getStatus() != ApplicationStatus.ACCEPTED || !a.getId().equals(job.getAcceptedApplicationId())) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.FORBIDDEN, "Only the person hired for this gig can report it");
+        }
+        if (job.getNotPaidReportedAt() != null) throw conflict("You already reported this");
+        if (!job.notPaidReportable()) {
+            throw conflict("You can report this after you say the work is done, and up to " + JobPost.NOT_PAID_DAYS + " days after the gig is completed");
+        }
+        Report r = reportRepo.save(Report.builder()
+            .reporter(accessService.currentUser()).targetUser(job.getPoster()).job(job).application(a)
+            .reason(com.wegotcha.backend.service.ReportService.NOT_PAID)
+            .note(com.wegotcha.backend.service.ReportService.noShowNote(req))
+            .status(ReportStatus.PENDING).reportedAt(ManilaTime.now()).appealDeadline(ManilaTime.now().plusHours(24))
+            .build());
+        job.setNotPaidReportedAt(ManilaTime.now());
+        jobRepo.save(job);
         chatNotificationService.postReportNotice(r, "Gigster");
         return toDto(a);
     }

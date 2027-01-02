@@ -175,12 +175,12 @@ class GigRulesTest {
     }
 
     @Test
-    void anOldAppWithoutHoursStillCompletesAnHourlyGigAsOneHour() {
+    void anHourlyGigCannotBeCompletedWithoutHours() {
         job.setArrivedAt(ManilaTime.now());
         job.setCompensationType(CompensationType.HOURLY);
         as(client);
-        jobs.complete(job.getId(), null);
-        assertEquals(950, coins(gigster));
+        assertEquals(400, assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> jobs.complete(job.getId(), null)).getStatusCode().value());
+        assertEquals(1000, coins(gigster));
     }
 
     private static CancelStayRequest because(String reason) {

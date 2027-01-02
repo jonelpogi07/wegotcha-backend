@@ -834,6 +834,7 @@ class StayLifecycleServiceTest {
 
     /** The guest sent proof and the host answered that it never arrived. */
     private void denied() {
+        booking.setDownpaymentRefusedCount(0);
         paid();
         service.downpaymentNotReceived(owner, 12L);
     }

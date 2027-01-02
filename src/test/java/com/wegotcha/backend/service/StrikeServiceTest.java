@@ -18,7 +18,7 @@ class StrikeServiceTest {
     private final UserRepository users = mock(UserRepository.class);
     private final JobPostRepository jobs = mock(JobPostRepository.class);
     private final NotificationService notifications = mock(NotificationService.class);
-    private final StrikeService service = new StrikeService(reports, users, jobs, notifications);
+    private final StrikeService service = new StrikeService(reports, users, jobs, notifications, org.mockito.Mockito.mock(JobCompletionService.class));
     private final User target = User.builder().id(5L).firstName("Ron").lastName("Cruz").build();
     private final User admin = User.builder().id(1L).role(Role.ADMIN).build();
     private final JobPost job = JobPost.builder().id(9L).status(JobStatus.IN_PROGRESS).build();

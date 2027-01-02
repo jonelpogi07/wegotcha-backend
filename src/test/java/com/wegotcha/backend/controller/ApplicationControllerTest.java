@@ -37,7 +37,7 @@ class ApplicationControllerTest {
             mock(ReviewRepository.class), access, notifications, gigsterServices, ledger, settings, lowBalance, com.wegotcha.backend.support.TestStaff.none(), org.mockito.Mockito.mock(com.wegotcha.backend.repository.ServiceProviderRepository.class), blocks,
             new com.wegotcha.backend.service.OpenFees(mock(com.wegotcha.backend.repository.MerchantOrderRepository.class),
                 mock(com.wegotcha.backend.repository.StayBookingRepository.class), jobs, settings, org.mockito.Mockito.mock(com.wegotcha.backend.repository.OwedFeeRepository.class)),
-            new com.wegotcha.backend.service.ApplicationExits(applications, jobs, mock(UserRepository.class), ledger, settings, notifications), publisher);
+            new com.wegotcha.backend.service.ApplicationExits(applications, jobs, mock(UserRepository.class), ledger, settings, notifications), publisher, mock(com.wegotcha.backend.service.GigHappenedService.class));
         final JobPost job = JobPost.builder()
             .id(8L).title("Garden cleanup").poster(poster)
             .status(JobStatus.OPEN).isScreened(true).amount(1500.0).build();

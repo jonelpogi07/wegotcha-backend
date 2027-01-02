@@ -28,6 +28,9 @@ public class AdminStayDTO {
     private Double downpaymentAmount;
     private String paymentReference;
     private String paymentProofUrl;
+    /** The downpayment the host refused the first time. */
+    private String firstPaymentReference;
+    private String firstPaymentProofUrl;
     private LocalDateTime paymentConfirmedAt;
     private Double downpaymentRefund;
     /** To compare with the host's ID-checked name. */

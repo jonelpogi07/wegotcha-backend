@@ -113,8 +113,12 @@ public class JobPost {
     private LocalDateTime notFinishedAt;
     /** The worker said the work is done. It completes 24 hours later unless the client objects, which empties this. */
     private LocalDateTime workerDoneAt;
-    /** Hourly gigs: the hours given when the work was done. Empty counts as one hour. */
+    /** Hourly gigs: the hours given when the work was done. Such a gig does not complete without them. */
     private Double hoursWorked;
+    /** Both people were asked to write the missing hours; a day later an admin gets the gig. */
+    private LocalDateTime hoursAskedAt;
+    /** The worker reported that the client did not pay. Once per gig. */
+    private LocalDateTime notPaidReportedAt;
     /** The first time the worker said the work is done; never emptied. From here the client can no longer cancel. */
     private LocalDateTime firstDoneAt;
     @Column(nullable = false, columnDefinition = "integer default 0")
@@ -137,7 +141,21 @@ public class JobPost {
     /** The gig closed without the code being used and without a yes. */
     private LocalDateTime codeUnusedAt;
 
-    public static final String NOT_FINISHED = "NOT_FINISHED", HAPPENED_DISPUTE = "HAPPENED_DISPUTE", SUSPENDED = "SUSPENDED";
+    public static final String NOT_FINISHED = "NOT_FINISHED", HAPPENED_DISPUTE = "HAPPENED_DISPUTE", SUSPENDED = "SUSPENDED", HOURS_CHECK = "HOURS_CHECK";
+    public static final int NOT_PAID_DAYS = 7;
+
+    public boolean hoursMissing() { return compensationType == CompensationType.HOURLY && hoursWorked == null; }
+
+    /** The start passed and nobody used the arrival code. Work without a start time counts from our first question about it. */
+    public boolean startedUnused() {
+        return status == JobStatus.IN_PROGRESS && arrivedAt == null
+            && (happenedAsks > 0 || (scheduledAt != null && !scheduledAt.isAfter(ManilaTime.now())));
+    }
+
+    public boolean notPaidReportable() {
+        return notPaidReportedAt == null && ((status == JobStatus.IN_PROGRESS && workerDoneAt != null)
+            || (status == JobStatus.COMPLETED && completedAt != null && completedAt.isAfter(ManilaTime.now().minusDays(NOT_PAID_DAYS))));
+    }
 
     public void flag(String reason) {
         flaggedAt = ManilaTime.now();
@@ -152,6 +170,8 @@ public class JobPost {
     /** Set when the gig ends. Empty on gigs that ended before these were saved. */
     private LocalDateTime completedAt;
     private LocalDateTime cancelledAt;
+    /** The client or the worker who cancelled hired work. Empty when the system or an admin did. */
+    private Long cancelledById;
 
     /** The poster last said this gig is still needed. */
     private LocalDateTime stillOpenAt;
@@ -166,8 +186,9 @@ public class JobPost {
         stillOpenAskedAt = null;
     }
 
-    /** Every way a gig ends goes through here, so its end time is saved once. */
+    /** Every way a gig ends goes through here, so its end time is saved once and no admin mark stays behind. */
     public void setStatus(JobStatus next) {
+        if (next == JobStatus.COMPLETED || next == JobStatus.CANCELLED) flaggedAt = null;
         if (next != status) {
             if (next == JobStatus.COMPLETED) completedAt = ManilaTime.now();
             if (next == JobStatus.CANCELLED) cancelledAt = ManilaTime.now();

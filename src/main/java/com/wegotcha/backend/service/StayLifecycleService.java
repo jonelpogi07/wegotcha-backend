@@ -31,7 +31,6 @@ public class StayLifecycleService {
     private static final int AT_PROPERTY_METERS = 300;
     private static final int AUTO_COMPLETE_DAYS_AFTER_CHECKOUT = 3;
     private static final int NO_SHOW_HOURS = 6;
-    private static final LocalTime USUAL_CHECK_IN = LocalTime.of(14, 0); // for a place that did not set its time
     private static final DateTimeFormatter NO_SHOW_TIME = DateTimeFormatter.ofPattern("MMM d, h:mm a", java.util.Locale.ENGLISH);
 
     private final StayBookingRepository bookingRepo;
@@ -75,10 +74,12 @@ public class StayLifecycleService {
         if (!accepted(booking)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a confirmed stay can be cancelled");
         }
-        if (booking.getStatus() == StayStatus.CONFIRMED && over(booking)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "This stay is over, so you can't cancel it. Tell us if the guest stayed");
+        if (started(booking)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, over(booking) ? "This stay is over, so you can't cancel it. Tell us if the guest stayed"
+                    : "The check-in day has passed, so you can't cancel this stay. If the guest never came, tap No-show");
         }
         cancelBooking(booking, owner, reason.trim(), false);
+        hostBroke(booking);
         Property property = booking.getProperty();
         property.setOwnerCancellationCount((property.getOwnerCancellationCount() == null ? 0 : property.getOwnerCancellationCount()) + 1);
         chatNotifications.postStayNotice(booking, "The property cancelled your stay: " + reason.trim() + refundNote(booking, false), booking.getGuest());
@@ -199,6 +200,15 @@ public class StayLifecycleService {
     public void downpaymentNotReceived(User owner, Long bookingId) {
         StayBooking booking = locked(bookingId);
         requireSentDownpayment(booking, owner, "Said the downpayment did not arrive for");
+        booking.setDownpaymentRefusedCount(booking.getDownpaymentRefusedCount() + 1);
+        if (booking.getDownpaymentRefusedCount() > 1) {
+            booking.setPaymentSubmittedAt(null); // refused, so nothing is due back by itself: an admin gets the report with both references
+            cancelBooking(booking, null, "The downpayment couldn't be verified", false);
+            chatNotifications.postStayNotice(booking, "Stay cancelled because the downpayment couldn't be verified." + StayDownpayment.DENIED_NOTE, null);
+            return;
+        }
+        booking.setFirstPaymentReference(booking.getPaymentReference());
+        booking.setFirstPaymentProofUrl(booking.getPaymentProofUrl());
         waitForPayment(booking);
         booking.setUpdatedAt(ManilaTime.now());
         bookingRepo.save(booking);
@@ -343,8 +353,7 @@ public class StayLifecycleService {
 
     /** The host must be there from this moment on. */
     static LocalDateTime checkInOpens(StayBooking b) {
-        LocalTime opens = b.getProperty().getCheckInTime();
-        return b.getCheckIn().atTime(opens == null ? USUAL_CHECK_IN : opens);
+        return b.getCheckIn().atTime(b.opensAt());
     }
 
     /** Six hours after the check-in time, so a guest who is only late keeps the room and the downpayment. */
@@ -372,19 +381,30 @@ public class StayLifecycleService {
         booking.setStatus(StayStatus.NO_SHOW);
         booking.setDownpaymentRefund(StayDownpayment.refund(booking, true));
         booking.setUpdatedAt(ManilaTime.now());
-        if (over(booking)) booking.setSaidNoGuestAt(ManilaTime.now());
-        bookingRepo.save(booking);
+        booking.setSaidNoGuestAt(ManilaTime.now());
+        bookingRepo.saveAndFlush(booking);
         chatNotifications.postStayNotice(booking, "The property marked this stay as a no-show. If you were there, open your stays and tap I was there.", booking.getGuest());
-        if (!over(booking)) return;
-        Long hostId = booking.getProperty().getOwner().getId();
-        long said = bookingRepo.countSaidNoGuest(hostId, ManilaTime.now().minusDays(NO_GUEST_DAYS));
-        if (said >= NO_GUEST_ALERT) {
-            publisher.publishEvent(new AdminAlerts.Alert(hostId, "Check this host", "said " + said + " times in 30 days that a guest never came.",
-                    "/admin?tab=users", "no-guest:" + hostId + ":" + booking.getId()));
-        }
+        Long hostId = booking.getProperty().getOwner().getId(), guestId = booking.getGuest().getId();
+        LocalDateTime since = ManilaTime.now().minusDays(REPEAT_DAYS);
+        alertRepeat(hostId, bookingRepo.countSaidNoGuest(hostId, since), "Check this host", "said %d times in 30 days that a guest never came.", "no-guest:", booking);
+        alertRepeat(guestId, bookingRepo.countGuestNoShows(guestId, since), "Check this guest", "was marked as a no-show %d times in 30 days.", "guest-no-show:", booking);
     }
 
-    private static final int NO_GUEST_ALERT = 3, NO_GUEST_DAYS = 30;
+    /** The host ended a stay they had accepted. */
+    private void hostBroke(StayBooking booking) {
+        booking.setHostCancelledAt(ManilaTime.now());
+        bookingRepo.saveAndFlush(booking);
+        Long hostId = booking.getProperty().getOwner().getId();
+        alertRepeat(hostId, bookingRepo.countHostCancelled(hostId, ManilaTime.now().minusDays(REPEAT_DAYS)), "Check this host",
+                "cancelled accepted stays or was not there %d times in 30 days.", "host-cancelled:", booking);
+    }
+
+    private void alertRepeat(Long userId, long times, String title, String what, String key, StayBooking booking) {
+        if (times < REPEAT_ALERT) return;
+        publisher.publishEvent(new AdminAlerts.Alert(userId, title, String.format(what, times), "/admin?tab=users", key + userId + ":" + booking.getId()));
+    }
+
+    private static final int REPEAT_ALERT = 3, REPEAT_DAYS = 30;
 
     /** The host answers "Did your guest stay?" after a check-out without a used code. */
     @Transactional
@@ -468,11 +488,11 @@ public class StayLifecycleService {
     }
 
     /** Only someone at the property can say that nobody is there. An app from before this sends no body: the admin sees that. */
-    private static String whereTheGuestIs(Property property, com.wegotcha.backend.dto.PinDTO at) {
-        if (property.getLat() == null || property.getLng() == null) return "The property has no pin.";
+    private static String whereTheGuestIs(com.wegotcha.backend.dto.PinDTO pin, com.wegotcha.backend.dto.PinDTO at) {
+        if (pin == null) return "The property has no pin.";
         if (at == null) return "The guest's app sent no location.";
         GeoUtil.requireValidPin(at.getLat(), at.getLng(), true);
-        long meters = Math.round(GeoUtil.haversineKm(property.getLat(), property.getLng(), at.getLat(), at.getLng()) * 1000);
+        long meters = Math.round(GeoUtil.haversineKm(pin.getLat(), pin.getLng(), at.getLat(), at.getLng()) * 1000);
         if (meters > AT_PROPERTY_METERS) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You are not at the property yet. Go to its pin, then report this.");
         }
@@ -494,8 +514,9 @@ public class StayLifecycleService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You can report this from the check-in time, " + NO_SHOW_TIME.format(opens) + ".");
         }
         Property property = booking.getProperty();
-        String place = whereTheGuestIs(property, at);
+        String place = whereTheGuestIs(booking.pin(), at);
         cancelBooking(booking, guest, "The guest says the host was not there", false);
+        hostBroke(booking);
         reportRepo.save(StayAutoCompleteStep.hostReport(booking, "Guest says the host was not there for stay #" + booking.getId() + ". " + place));
         chatNotifications.postStayNotice(booking, "The guest reported that the host was not there. The stay is closed and admin was told." + refundNote(booking, true),
                 property.getOwner());

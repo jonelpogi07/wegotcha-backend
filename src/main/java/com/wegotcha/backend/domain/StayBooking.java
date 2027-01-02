@@ -81,6 +81,40 @@ public class StayBooking {
     @Column(length = 1000)
     private String paymentProofUrl;
     private LocalDateTime paymentConfirmedAt;
+    /** The downpayment the host refused the first time, kept for the admin. */
+    @Column(length = 100)
+    private String firstPaymentReference;
+    @Column(length = 1000)
+    private String firstPaymentProofUrl;
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    @Builder.Default
+    private Integer downpaymentRefusedCount = 0;
+
+    /** The property's check-in time and pin when it was booked. A later edit does not change what the guest agreed to. */
+    private java.time.LocalTime checkInTime;
+    private Double pinLat;
+    private Double pinLng;
+    /** The host cancelled an accepted stay or was reported as not there. A declined request is not one. */
+    private LocalDateTime hostCancelledAt;
+
+    private static final java.time.LocalTime USUAL_CHECK_IN = java.time.LocalTime.of(14, 0); // for a place that did not set its time
+
+    public void rememberPlace() {
+        checkInTime = opensAt();
+        pinLat = property.getLat();
+        pinLng = property.getLng();
+    }
+
+    /** Never null. */
+    public java.time.LocalTime opensAt() {
+        return checkInTime != null ? checkInTime : property.getCheckInTime() != null ? property.getCheckInTime() : USUAL_CHECK_IN;
+    }
+
+    /** Null when the property had no pin. */
+    public com.wegotcha.backend.dto.PinDTO pin() {
+        Double lat = pinLat != null ? pinLat : property.getLat(), lng = pinLng != null ? pinLng : property.getLng();
+        return lat == null || lng == null ? null : new com.wegotcha.backend.dto.PinDTO(lat, lng, null);
+    }
     /** Set when the stay ends early: pesos the host must return. Null when nothing was paid. */
     private Double downpaymentRefund;
     @Column(length = 500)

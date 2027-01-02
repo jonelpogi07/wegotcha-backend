@@ -51,6 +51,17 @@ public class GigCoinLedgerService {
                 + " GigCoins. Your next GigCoins pay it first. You can't take new paid work until then.", "/top-up", null);
     }
 
+    /** Gives back what the worker really paid for this gig and drops what they still owe for it. */
+    @Transactional
+    public void returnWorkerFee(JobPost job) {
+        owedFees.deleteByJobId(job.getId()); // first, or the credit below would pay this same fee
+        owedFees.flush();
+        var paid = txRepo.findByJobIdAndTypeIn(job.getId(), java.util.List.of(TransactionType.COMPLETION_DEDUCTION_GIGSTER_BOOKING, TransactionType.COMPLETION_DEDUCTION_SERVICE,
+            TransactionType.REPORT_REFUND)); // counts what was already returned
+        int total = -paid.stream().mapToInt(GigCoinTransaction::getAmount).sum();
+        if (total > 0) creditUser(paid.get(0).getUser(), total, TransactionType.REPORT_REFUND, "System fee returned for gig #" + job.getId() + " (not paid)", job, "system");
+    }
+
     /** Callers may take what is left after a refusal, so the refusal must not undo their work. */
     @Transactional(noRollbackFor = InsufficientGigCoinsException.class)
     public int debitUser(User user, int amount, TransactionType type, String description, JobPost job, String actor) {

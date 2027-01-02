@@ -58,6 +58,7 @@ public class AdminAlerts {
         send(j.getPoster(), "Gig to check", switch (j.getFlagReason()) {
             case JobPost.NOT_FINISHED -> "said 3 times that \"" + j.getTitle() + "\" is not finished.";
             case JobPost.HAPPENED_DISPUTE -> "and the worker do not agree if \"" + j.getTitle() + "\" happened.";
+            case JobPost.HOURS_CHECK -> "posted \"" + j.getTitle() + "\", and its hours are missing or not agreed.";
             default -> "posted \"" + j.getTitle() + "\", which had started when one side was suspended.";
         }, "gigs&show=check", "gig-check:" + j.getId() + ":" + j.getFlaggedAt().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
     }

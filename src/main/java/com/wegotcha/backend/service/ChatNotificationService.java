@@ -332,6 +332,27 @@ public class ChatNotificationService {
     }
 
     @Transactional
+    public void postWriteHours(Application a) {
+        toBoth(a, "Write the hours", "\"" + jobTitle(a.getJob()) + "\" is paid by the hour and nobody wrote the hours yet. Open it and write them. After 24 hours admin decides.",
+            "gig-hours:" + a.getId() + ":" + a.getJob().getHoursAskedAt());
+    }
+
+    @Transactional
+    public void postHoursCheck(Application a) {
+        toBoth(a, "Admin is checking the hours", "The hours of \"" + jobTitle(a.getJob()) + "\" are missing or not agreed. Admin was told and will decide.",
+            "gig-hours-check:" + a.getId() + ":" + a.getJob().getFlaggedAt());
+    }
+
+    /** Both gigs stay; the worker decides if they can do them. */
+    @Transactional
+    public void postGigsCloseTogether(Application hired, JobPost other) {
+        JobPost job = hired.getJob();
+        notifications.notify(hired.getApplicant(), null, NotificationType.GIG, "Two gigs close together",
+            "\"" + jobTitle(job) + "\" and \"" + jobTitle(other) + "\" start within 2 hours of each other. If you can't do both, tell a client now.",
+            "/jobs/" + jobId(job), "gigs-close:" + hired.getId() + ":" + other.getId());
+    }
+
+    @Transactional
     public void postAdminSettledGig(Application a, String body) {
         toBoth(a, "Admin checked your gig", body, "gig-settled:" + a.getId() + ":" + ManilaTime.now());
     }

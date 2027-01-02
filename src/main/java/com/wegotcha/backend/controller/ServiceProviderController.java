@@ -24,6 +24,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import com.wegotcha.backend.service.ListingPlace;
 import com.wegotcha.backend.service.SystemSettingsService;
 
 @RestController
@@ -125,6 +126,7 @@ public class ServiceProviderController {
         ServiceProvider provider = getOwnedProvider(id);
         GeoUtil.requireValidPin(request.getLat(), request.getLng(), false);
         UploadUrl.requireUploadUrl(request.getThumbnailImage(), false);
+        ListingPlace before = place(provider);
         if (request.getLat() != null) { // omitted pin keeps the existing one
             provider.setLat(request.getLat());
             provider.setLng(request.getLng());
@@ -139,8 +141,11 @@ public class ServiceProviderController {
         provider.setResponseTimeEstimate(request.getResponseTimeEstimate());
         provider.setStartingRate(request.getStartingRate());
         provider.setUpdatedAt(ManilaTime.now());
+        if (Boolean.TRUE.equals(provider.getIsVerified())) before.tellAdminsOfChange(place(provider), publisher, provider.getOwner().getId(), "service", "services", id);
         return ServiceProviderMapper.toDto(providerRepo.save(provider), true);
     }
+
+    private static ListingPlace place(ServiceProvider p) { return new ListingPlace(p.getName(), p.getBarangay(), p.getCity(), p.getLat(), p.getLng()); }
 
     @DeleteMapping("/{id}")
     @Transactional

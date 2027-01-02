@@ -74,6 +74,12 @@ public interface StayBookingRepository extends JpaRepository<StayBooking, Long> 
     @Query("SELECT COUNT(b) FROM StayBooking b WHERE b.property.owner.id = :ownerId AND b.saidNoGuestAt > :since")
     long countSaidNoGuest(@Param("ownerId") Long ownerId, @Param("since") java.time.LocalDateTime since);
 
+    @Query("SELECT COUNT(b) FROM StayBooking b WHERE b.guest.id = :guestId AND b.status = com.wegotcha.backend.domain.StayStatus.NO_SHOW AND b.saidNoGuestAt > :since")
+    long countGuestNoShows(@Param("guestId") Long guestId, @Param("since") java.time.LocalDateTime since);
+
+    @Query("SELECT COUNT(b) FROM StayBooking b WHERE b.property.owner.id = :ownerId AND b.hostCancelledAt > :since")
+    long countHostCancelled(@Param("ownerId") Long ownerId, @Param("since") java.time.LocalDateTime since);
+
     /** {total price, property fee percent} of the owner's stays that will still be charged on completion. */
     @Query("SELECT b.totalPrice, b.property.completionFeePercent FROM StayBooking b WHERE b.property.owner.id = :ownerId " +
             "AND b.status IN (com.wegotcha.backend.domain.StayStatus.PENDING, com.wegotcha.backend.domain.StayStatus.AWAITING_PAYMENT, com.wegotcha.backend.domain.StayStatus.CONFIRMED, com.wegotcha.backend.domain.StayStatus.CHECKED_IN)")

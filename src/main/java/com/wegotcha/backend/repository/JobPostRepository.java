@@ -115,9 +115,16 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
            "AND a.status = com.wegotcha.backend.domain.ApplicationStatus.ACCEPTED)))")
     List<JobPost> findOpenGigsWithFee(@Param("gigsterId") Long gigsterId, @Param("exceptJobId") Long exceptJobId);
 
+    /** "I was not paid", not decided yet. Other reports about a gig, like one about the chat, do not stop it. */
+    String NOT_PAID_OPEN = "p.reason = '" + com.wegotcha.backend.service.ReportService.NOT_PAID + "' AND p.status IN (" +
+           "com.wegotcha.backend.domain.ReportStatus.PENDING, com.wegotcha.backend.domain.ReportStatus.APPEALED)";
+
+    @Query("SELECT COUNT(p) > 0 FROM Report p WHERE p.job.id = :jobId AND " + NOT_PAID_OPEN)
+    boolean hasOpenNotPaidReport(@Param("jobId") Long jobId);
+
     /** Work that the worker called done before saidDone, or that started and that nobody closed or called unfinished since the cutoff. */
     @Query("SELECT j.id FROM JobPost j WHERE j.status = com.wegotcha.backend.domain.JobStatus.IN_PROGRESS " +
-           "AND j.flaggedAt IS NULL AND (j.workerDoneAt <= :saidDone " +
+           "AND j.flaggedAt IS NULL AND NOT EXISTS (SELECT p.id FROM Report p WHERE p.job = j AND " + NOT_PAID_OPEN + ") AND (j.workerDoneAt <= :saidDone " +
            "OR (j.arrivedAt IS NULL AND j.saidHappenedAt <= :saidDone AND NOT EXISTS (SELECT r.id FROM Report r WHERE r.job = j AND r.status IN (" +
            "  com.wegotcha.backend.domain.ReportStatus.PENDING, com.wegotcha.backend.domain.ReportStatus.APPEALED))) " +
            "OR (j.arrivedAt <= :cutoff AND (j.notFinishedAt IS NULL OR j.notFinishedAt <= :cutoff)))")
@@ -129,6 +136,14 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
 
     @Query("SELECT COUNT(j) FROM JobPost j, Application a WHERE a.id = j.acceptedApplicationId AND a.applicant.id = :workerId AND j.codeUnusedAt > :since")
     long countCodeUnused(@Param("workerId") Long workerId, @Param("since") LocalDateTime since);
+
+    @Query("SELECT COUNT(j) FROM JobPost j WHERE j.poster.id = :posterId AND j.codeUnusedAt > :since")
+    long countCodeUnusedByPoster(@Param("posterId") Long posterId, @Param("since") LocalDateTime since);
+
+    /** Other work this person is hired for that starts in this window. */
+    @Query("SELECT j FROM JobPost j, Application a WHERE a.id = j.acceptedApplicationId AND a.applicant.id = :workerId AND j.id <> :exceptId " +
+           "AND j.status = com.wegotcha.backend.domain.JobStatus.IN_PROGRESS AND j.scheduledAt > :from AND j.scheduledAt < :to ORDER BY j.scheduledAt")
+    List<JobPost> findHiredBetween(@Param("workerId") Long workerId, @Param("from") LocalDateTime from, @Param("to") LocalDateTime to, @Param("exceptId") Long exceptId);
 
     /** Everything open this person posted, is hired for, or still has a request or application on. */
     @Query("SELECT j.id FROM JobPost j WHERE j.status IN (com.wegotcha.backend.domain.JobStatus.OPEN, com.wegotcha.backend.domain.JobStatus.IN_PROGRESS) " +
@@ -148,6 +163,10 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
     @Query("SELECT COUNT(j) FROM JobPost j WHERE j.poster.id = :posterId AND j.status = com.wegotcha.backend.domain.JobStatus.OPEN " +
            "AND (j.targetGigsterId IS NOT NULL OR (j.sourceType = com.wegotcha.backend.domain.GigSourceType.SERVICE AND j.targetProviderId IS NOT NULL))")
     long countWaitingBookings(@Param("posterId") Long posterId);
+
+    @Query("SELECT j.id FROM JobPost j WHERE j.targetProviderId = :providerId AND j.sourceType = com.wegotcha.backend.domain.GigSourceType.SERVICE " +
+           "AND j.status = com.wegotcha.backend.domain.JobStatus.OPEN")
+    List<Long> findOpenServiceBookingIds(@Param("providerId") Long providerId);
 
     boolean existsByTargetProviderIdAndSourceType(Long providerId, GigSourceType sourceType);
     boolean existsByTargetProviderIdAndSourceTypeAndStatusIn(Long providerId, GigSourceType sourceType, java.util.Collection<JobStatus> statuses);

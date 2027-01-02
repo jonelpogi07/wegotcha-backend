@@ -177,7 +177,7 @@ class OrderNotificationMatrixTest {
     // ---- timeouts / system actor ----
 
     private final RiderOrderTimeoutService timeouts = new RiderOrderTimeoutService(orderRepo, settings, dispatch,
-        notifications, service, currentUser, userRepo, com.wegotcha.backend.support.TestStaff.none());
+        notifications, service, currentUser, userRepo, com.wegotcha.backend.support.TestStaff.none(), org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
 
     @Test void merchantSilentExpiryNotifiesClientAndStore() {
         order.setStatus(MerchantOrderStatus.PENDING_MERCHANT);

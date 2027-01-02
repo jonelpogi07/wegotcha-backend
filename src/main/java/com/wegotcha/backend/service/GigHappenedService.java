@@ -70,28 +70,45 @@ public class GigHappenedService {
 
     private void closeUnused(JobPost j, Application hired, LocalDateTime now) {
         j.setStatus(JobStatus.CANCELLED);
-        j.setCodeUnusedAt(now);
         j.setUpdatedAt(now);
-        jobs.save(j);
+        codeUnused(j, hired, now);
         notices.postNeverArrivedNotice(hired);
-        Long workerId = hired.getApplicant().getId();
-        long unused = jobs.countCodeUnused(workerId, now.minusDays(UNUSED_DAYS));
-        if (unused >= UNUSED_ALERT) {
-            publisher.publishEvent(new AdminAlerts.Alert(workerId, "Gigs without a used code",
-                "had " + unused + " gigs in 30 days where the arrival code was never used and nobody said the gig happened.",
-                "/admin?tab=users", "code-unused:" + workerId + ":" + j.getId()));
-        }
     }
 
-    /** The caller holds the gig lock and has checked that this person is the client or the worker. */
+    /** A gig that ended after its start with the code unused counts for both people, whoever ended it. The caller holds the gig lock. */
     @Transactional
-    public void answer(JobPost j, boolean client, boolean happened, User by) {
+    public void codeUnused(JobPost j, Application hired, LocalDateTime now) {
+        j.setCodeUnusedAt(now);
+        jobs.saveAndFlush(j);
+        Long workerId = hired.getApplicant().getId(), clientId = j.getPoster().getId();
+        LocalDateTime since = now.minusDays(UNUSED_DAYS);
+        alertUnused(workerId, jobs.countCodeUnused(workerId, since), j);
+        alertUnused(clientId, jobs.countCodeUnusedByPoster(clientId, since), j);
+    }
+
+    private void alertUnused(Long userId, long unused, JobPost j) {
+        if (unused < UNUSED_ALERT) return;
+        publisher.publishEvent(new AdminAlerts.Alert(userId, "Gigs without a used code",
+            "had " + unused + " gigs in 30 days that ended after the start without the arrival code being used.",
+            "/admin?tab=users", "code-unused:" + userId + ":" + j.getId()));
+    }
+
+    /** The caller holds the gig lock and has checked that this person is the client or the worker. Hours are for hourly gigs. */
+    @Transactional
+    public void answer(JobPost j, boolean client, boolean happened, Double hours, User by) {
         if (!waiting(j) || j.getHappenedAsks() == 0) throw conflict("There is nothing to answer for this gig");
         if (j.getFlaggedAt() != null || jobs.hasOpenReport(j.getId())) throw conflict("Admin is checking this gig. Please wait.");
         Boolean before = client ? j.getClientSaysHappened() : j.getWorkerSaysHappened();
         if (Boolean.TRUE.equals(before)) {
             if (happened) return;
             throw conflict("You already said this gig happened");
+        }
+        boolean hoursDiffer = false;
+        if (happened && j.getCompensationType() == CompensationType.HOURLY) {
+            if (hours != null || j.hoursMissing()) requireHours(hours);
+            // The worker pays the fee for these hours, so the client may lower them. A worker who disagrees with the client's hours needs an admin.
+            if (j.hoursMissing() || (client && hours != null && hours < j.getHoursWorked())) j.setHoursWorked(hours);
+            else hoursDiffer = !client && hours != null && !hours.equals(j.getHoursWorked());
         }
         if (client) j.setClientSaysHappened(happened);
         else j.setWorkerSaysHappened(happened);
@@ -105,6 +122,8 @@ public class GigHappenedService {
             j.flag(JobPost.HAPPENED_DISPUTE);
             jobs.save(j);
             notices.postHappenedDispute(hired);
+        } else if (hoursDiffer) {
+            hoursCheck(j, hired);
         } else if (happened) {
             complete(j);
             notices.postGigCompletedNotice(hired, by);
@@ -113,24 +132,61 @@ public class GigHappenedService {
         }
     }
 
+    public static void requireHours(Double hours) {
+        if (hours == null || !(hours >= 0.5 && hours <= 500)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Write how many hours the work took, from 0.5 to 500");
+        }
+    }
+
+    /**
+     * An hourly gig that is about to close by itself needs hours the worker knows about: they pay the fee for them.
+     * Returns false when it must stay open: both are asked first, and a day later an admin gets it.
+     */
+    boolean hoursReady(JobPost j, Application hired, LocalDateTime now) {
+        boolean codeUnused = j.getArrivedAt() == null;
+        boolean clientAlone = codeUnused && j.getCompensationType() == CompensationType.HOURLY && !Boolean.TRUE.equals(j.getWorkerSaysHappened());
+        if (!j.hoursMissing() && !clientAlone) return true;
+        if (!codeUnused && j.getHoursAskedAt() == null) {
+            j.setHoursAskedAt(now);
+            jobs.save(j);
+            notices.postWriteHours(hired);
+        } else if (codeUnused || !j.getHoursAskedAt().isAfter(now.minusDays(1))) {
+            hoursCheck(j, hired);
+        }
+        return false;
+    }
+
+    private void hoursCheck(JobPost j, Application hired) {
+        j.flag(JobPost.HOURS_CHECK);
+        jobs.save(j);
+        notices.postHoursCheck(hired);
+    }
+
     /** Both agree, nobody objected, or an admin decided: same ending as a gig whose code was used. */
     void complete(JobPost j) {
         if (j.getArrivedAt() == null) j.setArrivedAt(j.getSaidHappenedAt() == null ? ManilaTime.now() : j.getSaidHappenedAt());
         completion.complete(j, null);
     }
 
-    /** An admin answers a marked gig. Cancelling is the usual admin cancel. */
+    /** An admin answers a marked gig. Cancelling is the usual admin cancel. An hourly gig needs its hours to close. */
     @Transactional
-    public void settle(JobPost j, boolean completed) {
+    public void settle(JobPost j, boolean completed, Double hours) {
         if (j.getStatus() != JobStatus.IN_PROGRESS || j.getFlaggedAt() == null) throw conflict("This gig is not waiting for you");
         Application hired = applications.findById(j.getAcceptedApplicationId()).orElseThrow();
         if (completed) {
+            if (j.getCompensationType() == CompensationType.HOURLY && hours != null) {
+                requireHours(hours);
+                j.setHoursWorked(hours);
+            }
             complete(j);
             notices.postAdminSettledGig(hired, "Admin checked \"" + j.getTitle() + "\" and closed it as completed.");
             return;
         }
         j.setFlaggedAt(null);
         j.setNotFinishedCount(0);
+        j.setWorkerDoneAt(null);
+        j.setHoursWorked(null);
+        j.setHoursAskedAt(null);
         if (j.getArrivedAt() != null) {
             j.setNotFinishedAt(ManilaTime.now()); // the days until it closes by itself start again
         } else {

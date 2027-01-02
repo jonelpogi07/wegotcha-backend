@@ -183,6 +183,8 @@ public class AdminPropertyController {
                 .downpaymentAmount(b.getDownpaymentAmount())
                 .paymentReference(b.getPaymentReference())
                 .paymentProofUrl(b.getPaymentProofUrl())
+                .firstPaymentReference(b.getFirstPaymentReference())
+                .firstPaymentProofUrl(b.getFirstPaymentProofUrl())
                 .paymentConfirmedAt(b.getPaymentConfirmedAt())
                 .downpaymentRefund(b.getDownpaymentRefund())
                 .ownerGcashName(p.getOwner().getGcashAccountName())

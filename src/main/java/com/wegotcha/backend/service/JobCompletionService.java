@@ -45,12 +45,28 @@ public class JobCompletionService {
     public void complete(JobPost job, User actor) {
         if (job.getStatus() == JobStatus.COMPLETED) return;
         requireStarted(job);
+        if (!Boolean.TRUE.equals(job.getGigCoinCompletionProcessed())) {
+            if (job.hoursMissing()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Write how many hours the work took, from 0.5 to 500");
+            if (jobRepo.hasOpenNotPaidReport(job.getId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The worker reported that they were not paid. Admin decides first.");
+            }
+        }
         job.setStatus(JobStatus.COMPLETED);
-        job.setFlaggedAt(null);
         job.setUpdatedAt(ManilaTime.now());
         jobRepo.save(job);
         incrementCompletedGigs(job);
         processCompletionDeduction(job);
+    }
+
+    /** An admin confirmed that the worker was not paid: no fee, or the fee back. Caller holds the gig row lock. */
+    @Transactional
+    public void closeUnpaid(JobPost job) {
+        if (job.getStatus() == JobStatus.COMPLETED) {
+            gigCoinLedgerService.returnWorkerFee(job);
+        } else if (job.getStatus() == JobStatus.IN_PROGRESS) {
+            if (job.getSourceType() != GigSourceType.MERCHANT) job.setGigCoinCompletionProcessed(true); // a store pays its own fee
+            complete(job, null);
+        }
     }
 
     private int merchantFee(Merchant merchant) {

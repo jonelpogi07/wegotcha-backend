@@ -90,6 +90,7 @@ public class StayBookingService {
                 .status(StayStatus.PENDING)
                 .downpaymentPercent(property.getDownpaymentPercent())
                 .build();
+        booking.rememberPlace();
         booking.setDownpaymentAmount(StayDownpayment.amount(booking));
         booking = bookingRepo.save(booking);
         chatNotifications.postStayNotice(booking, fullName(guest) + " requested " + room.getName() + " \u00D7"

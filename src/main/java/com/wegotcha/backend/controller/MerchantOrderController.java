@@ -76,6 +76,9 @@ public class MerchantOrderController {
     @PostMapping("/{id}/rider-fee-report")
     public MerchantOrderDTO riderFeeReport(@PathVariable Long id) { return orderService.riderFeeReport(id); }
 
+    @PostMapping("/{id}/replace-rider")
+    public MerchantOrderDTO replaceRider(@PathVariable Long id) { return orderService.replaceRider(id); }
+
     @PostMapping("/{id}/ready")
     public MerchantOrderDTO ready(@PathVariable Long id) { return orderService.ready(id); }
 

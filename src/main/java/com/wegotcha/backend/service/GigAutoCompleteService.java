@@ -1,6 +1,7 @@
 package com.wegotcha.backend.service;
 
 import com.wegotcha.backend.common.ManilaTime;
+import com.wegotcha.backend.domain.Application;
 import com.wegotcha.backend.domain.JobPost;
 import com.wegotcha.backend.repository.ApplicationRepository;
 import com.wegotcha.backend.repository.JobPostRepository;
@@ -49,7 +50,10 @@ public class GigAutoCompleteService {
         boolean saidHappened = j.getArrivedAt() == null && j.getSaidHappenedAt() != null;
         if (j.getArrivedAt() == null && !saidHappened) return;
         if (j.getStatus() != com.wegotcha.backend.domain.JobStatus.IN_PROGRESS) return;
+        if (jobs.hasOpenNotPaidReport(id)) return;
+        Application hired = j.getAcceptedApplicationId() == null ? null : applications.findById(j.getAcceptedApplicationId()).orElse(null);
+        if (hired != null && !happened.hoursReady(j, hired, ManilaTime.now())) return;
         happened.complete(j);
-        if (j.getAcceptedApplicationId() != null) applications.findById(j.getAcceptedApplicationId()).ifPresent(a -> notices.postGigAutoCompletedNotice(a, workerDone, saidHappened));
+        if (hired != null) notices.postGigAutoCompletedNotice(hired, workerDone, saidHappened);
     }
 }

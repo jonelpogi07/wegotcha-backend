@@ -195,16 +195,16 @@ class ArrivalCodeServiceTest {
 
     @Test
     void noShowIsReportableOnlyUntilTheCodeIsUsedButACancellationAlwaysIs() {
-        ReportService.requireNoShowReportable(job);
+        ReportService.requireNoShowReportable(job, 1L);
         job.setArrivedAt(ManilaTime.now());
-        refused(409, "arrival code was used", () -> ReportService.requireNoShowReportable(job));
+        refused(409, "arrival code was used", () -> ReportService.requireNoShowReportable(job, 1L));
         job.setStatus(JobStatus.COMPLETED);
-        refused(409, "arrival code was used", () -> ReportService.requireNoShowReportable(job));
+        refused(409, "arrival code was used", () -> ReportService.requireNoShowReportable(job, 1L));
         job.setArrivedAt(null); // completed before codes existed
-        refused(409, "in progress", () -> ReportService.requireNoShowReportable(job));
+        refused(409, "in progress", () -> ReportService.requireNoShowReportable(job, 1L));
         job.setStatus(JobStatus.CANCELLED);
         job.setArrivedAt(ManilaTime.now());
-        ReportService.requireNoShowReportable(job);
+        ReportService.requireNoShowReportable(job, 1L);
     }
 
     @Test

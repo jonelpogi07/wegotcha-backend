@@ -23,6 +23,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import com.wegotcha.backend.service.ListingPlace;
 import com.wegotcha.backend.service.SystemSettingsService;
 
 import java.time.LocalTime;
@@ -154,6 +155,7 @@ public class MerchantController {
         if (!open24Hours) requireOpenBeforeClose(openTime, closeTime);
         GeoUtil.requireValidPin(request.getLat(), request.getLng(), false);
         UploadUrl.requireUploadUrl(request.getBannerImage(), false);
+        ListingPlace before = place(merchant);
         if (request.getLat() != null) { // omitted pin keeps the existing one
             merchant.setLat(request.getLat());
             merchant.setLng(request.getLng());
@@ -172,8 +174,11 @@ public class MerchantController {
         merchant.setCloseTime(closeTime);
         merchant.setOpen24Hours(open24Hours);
         merchant.setUpdatedAt(ManilaTime.now());
+        if (Boolean.TRUE.equals(merchant.getIsVerified())) before.tellAdminsOfChange(place(merchant), publisher, merchant.getOwner().getId(), "store", "merchants", id);
         return MerchantMapper.toDto(merchantRepo.save(merchant), true, true);
     }
+
+    private static ListingPlace place(Merchant m) { return new ListingPlace(m.getName(), m.getBarangay(), m.getCity(), m.getLat(), m.getLng()); }
 
     @DeleteMapping("/{id}")
     @Transactional

@@ -32,6 +32,9 @@ public class RiderOrderTimeoutService {
     private final CurrentUser currentUser;
     private final com.wegotcha.backend.repository.UserRepository userRepo;
     private final BusinessStaffService staff;
+    private final org.springframework.context.ApplicationEventPublisher publisher;
+    private static final String NOT_PAID = "The order was not paid in time.";
+    private static final int UNPAID_ALERT = 3, UNPAID_DAYS = 30;
 
     /** PENDING_MERCHANT past the store's deadline -> EXPIRED; tells the client and the store. */
     @Transactional
@@ -112,9 +115,14 @@ public class RiderOrderTimeoutService {
             o.setStatusChangedAt(now);
             o.setPaymentDeadline(null);
             boolean refused = o.paymentRefused();
-            o.setDeclineReason(refused ? "The payment couldn't be verified." : "The order was not paid in time.");
+            o.setDeclineReason(refused ? "The payment couldn't be verified." : NOT_PAID);
             if (refused) merchantOrders.toAdminAsDispute(o);
-            merchantRepo.save(o);
+            merchantRepo.saveAndFlush(o);
+            long unpaid = refused ? 0 : merchantRepo.countCancelledFor(o.getClient().getId(), NOT_PAID, now.minusDays(UNPAID_DAYS));
+            if (unpaid >= UNPAID_ALERT) {
+                publisher.publishEvent(new AdminAlerts.Alert(o.getClient().getId(), "Orders not paid",
+                        "did not pay " + unpaid + " orders in 30 days after a rider accepted them.", "/admin?tab=users", "unpaid-orders:" + o.getClient().getId() + ":" + o.getId()));
+            }
             String key = "order-cancelled:" + o.getId();
             String body = refused ? "Order #" + o.getId() + " was cancelled: the payment couldn't be verified."
                     : "Order #" + o.getId() + " was cancelled. The client did not pay in time.";

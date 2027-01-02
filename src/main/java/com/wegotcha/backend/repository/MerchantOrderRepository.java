@@ -112,9 +112,19 @@ public interface MerchantOrderRepository extends JpaRepository<MerchantOrder, Lo
             + "AND o.waitStartedAt IS NOT NULL AND o.status = com.wegotcha.backend.domain.MerchantOrderStatus.PICKED_UP")
     int updateWait(@Param("id") Long id, @Param("started") LocalDateTime started, @Param("seen") LocalDateTime seen);
 
-    @Query("SELECT MAX(o.returnedAt) FROM MerchantOrder o WHERE o.client.id = :clientId AND o.returnedAt > :since "
-            + "AND o.paymentMethod = com.wegotcha.backend.domain.RiderPaymentMethod.COD")
+    /** The last cash order that was lost because the client was not there: brought back by the rider, or closed by an admin for that reason. */
+    @Query("SELECT MAX(COALESCE(o.returnedAt, o.statusChangedAt)) FROM MerchantOrder o WHERE o.client.id = :clientId "
+            + "AND o.paymentMethod = com.wegotcha.backend.domain.RiderPaymentMethod.COD AND (o.returnedAt > :since "
+            + "OR (o.returnedAt IS NULL AND o.status = com.wegotcha.backend.domain.MerchantOrderStatus.CANCELLED "
+            + "AND o.flagReason = 'CLIENT_NOT_THERE' AND o.statusChangedAt > :since))")
     LocalDateTime lastCashReturn(@Param("clientId") Long clientId, @Param("since") LocalDateTime since);
+
+    @Query("SELECT COUNT(o) FROM MerchantOrder o WHERE o.client.id = :clientId AND o.status = com.wegotcha.backend.domain.MerchantOrderStatus.CANCELLED "
+            + "AND o.declineReason = :reason AND o.statusChangedAt > :since")
+    long countCancelledFor(@Param("clientId") Long clientId, @Param("reason") String reason, @Param("since") LocalDateTime since);
+
+    @Query("SELECT o.id FROM MerchantOrder o WHERE o.merchant.id = :merchantId AND o.status = com.wegotcha.backend.domain.MerchantOrderStatus.PENDING_MERCHANT")
+    List<Long> findUnansweredIds(@Param("merchantId") Long merchantId);
 
     /** Row-locked so a merchant answering at the same moment keeps their answer. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

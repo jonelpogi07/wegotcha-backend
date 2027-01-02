@@ -82,7 +82,7 @@ public class ReminderService {
     private void stay(StayBooking b, String when, String title) {
         Property p = b.getProperty();
         String key = "remind-stay-" + when + ":" + b.getId() + ":" + b.getCheckIn();
-        String from = p.getCheckInTime() == null ? "" : " from " + TIME.format(p.getCheckInTime());
+        String from = " from " + TIME.format(b.opensAt());
         notifications.notify(b.getGuest(), null, NotificationType.STAY, title, p.getName() + from + ". Have your check-in code ready.",
             "/explore?tab=properties&pill=mine", key);
         String forHost = b.getGuest().getFirstName() + " arrives at " + p.getName() + from + ". Ask for the check-in code.";

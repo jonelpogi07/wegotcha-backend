@@ -49,9 +49,20 @@ public class ReportService {
     private final StayBookingRepository stayRepo;
     private final MerchantOrderRepository orderRepo;
 
-    /** A no-show can be reported until the arrival code is used. Someone who cancels after accepting can always be reported. */
-    public static void requireNoShowReportable(JobPost job) {
-        if (job.getStatus() == JobStatus.CANCELLED && job.getAcceptedApplicationId() != null) return;
+    /** The reason of an "I was not paid" report. JobPostRepository finds them by it. */
+    public static final String NOT_PAID = "Not paid, reported by gigster";
+    static final int CANCELLED_REPORT_DAYS = 7;
+
+    /** A no-show can be reported until the arrival code is used. Hired work that was cancelled can be reported for a week, but not by the one who cancelled it. */
+    public static void requireNoShowReportable(JobPost job, Long reporterId) {
+        if (job.getStatus() == JobStatus.CANCELLED && job.getAcceptedApplicationId() != null) {
+            if (reporterId.equals(job.getCancelledById())) throw new ResponseStatusException(CONFLICT, "You cancelled this gig, so you can't report it");
+            java.time.LocalDateTime ended = job.getCancelledAt() != null ? job.getCancelledAt() : job.getUpdatedAt();
+            if (ended != null && ended.isBefore(ManilaTime.now().minusDays(CANCELLED_REPORT_DAYS))) {
+                throw new ResponseStatusException(CONFLICT, "A cancelled gig can be reported for " + CANCELLED_REPORT_DAYS + " days only");
+            }
+            return;
+        }
         if (job.getArrivedAt() != null) {
             throw new ResponseStatusException(CONFLICT, "The arrival code was used, so a no-show can't be reported");
         }

@@ -262,18 +262,62 @@ public class MerchantOrderService {
         }
         if (o.getStatus() == PICKED_UP) throw conflict("You already have this order, so you can't hand it back");
         if (o.getRiderFeePaidAt() != null) throw conflict("The store already gave you the delivery fee, so you can't hand the order back");
-        drops.record(user.getId(), o);
-        o.setRiderFeeReportedAt(null);
-        o.setRiderFeeUnpaidFlaggedAt(null);
-        clearFeeFlag(o);
-        if (RIDER_NOT_THERE.equals(o.getFlagReason())) clearDispute(o);
-        RiderOrderReleaserImpl.returnToSearch(o);
+        release(o);
         notifyClient(o, user, "Finding a new rider", "Your rider dropped the order. We're finding another one.",
                 "order-dropped:" + id + ":" + o.getStatusChangedAt());
         notifyMerchant(o, user, "Rider dropped", "The rider dropped order #" + id + ". We're finding another one.",
                 "order-dropped:" + id + ":" + o.getStatusChangedAt());
         dispatch.dispatch(o);
         return toDto(orderRepo.save(o), user);
+    }
+
+    /** The order leaves this rider, who cannot take it again, and looks for the next one. */
+    private void release(MerchantOrder o) {
+        drops.record(o.getRider().getUser().getId(), o);
+        o.setRiderFeeReportedAt(null);
+        o.setRiderFeeUnpaidFlaggedAt(null);
+        clearFeeFlag(o);
+        if (RIDER_NOT_THERE.equals(o.getFlagReason())) clearDispute(o);
+        RiderOrderReleaserImpl.returnToSearch(o);
+    }
+
+    /** The rider never came: the store asks for another one after it reported that, an admin any time before pickup. */
+    @Transactional
+    public MerchantOrderDTO replaceRider(Long id) {
+        User caller = currentUser.get();
+        boolean admin = caller.getRole() == Role.ADMIN;
+        MerchantOrder o = lock(id);
+        User store = admin ? null : staff.actFor(currentUser.requireNonAdmin(), BusinessKind.MERCHANT, o.getMerchant().getId(), owner(o), false, o.getClient());
+        if (!admin && store == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the store or an admin can do this");
+        if (o.getRider() == null) throw conflict("This order has no rider");
+        if (o.getStatus() != PENDING_PAYMENT && o.getStatus() != PREPARING && o.getStatus() != READY_FOR_PICKUP) {
+            throw conflict("The rider already has this order, so it can't go to another one");
+        }
+        if (!admin && (o.getStatus() != READY_FOR_PICKUP || o.getFlaggedAt() == null || !RIDER_NOT_THERE.equals(o.getFlagReason()))) {
+            throw conflict("Report that the rider is not there first");
+        }
+        if (o.getStatus() == PENDING_PAYMENT && o.getPaymentSubmittedAt() != null) throw conflict("The store is checking the payment. Try again after that");
+        boolean hadFee = o.getRiderFeePaidAt() != null;
+        String fee = peso(o.getDeliveryFee() == null ? 0 : o.getDeliveryFee());
+        notifyRider(o, caller, "Order given to another rider", "Order #" + id + " goes to another rider because you did not come for it."
+                + (hadFee ? " Give the " + fee + " delivery fee back to the store." : ""), "order-replaced:" + id + ":" + o.getRider().getId());
+        if (hadFee) {
+            o.setRiderFeePaidAt(null); // the next rider needs it too
+            notifyAdmins(NotificationType.ORDER, "Delivery fee to get back", "Order #" + id + " got a new rider. The first one, " + fullName(o.getRider().getUser())
+                    + ", must give the " + fee + " delivery fee back to " + merchantName(o) + ".", "order-fee-back:" + id + ":" + o.getRider().getId());
+        }
+        release(o);
+        if (admin && !CurrentUser.suspended(o.getClient()) && !CurrentUser.suspended(owner(o))) {
+            clearDispute(o);
+            o.setFlaggedAt(null); // stuck, or the rider was suspended: a new rider answers both
+        }
+        String key = "order-replaced:" + id + ":" + o.getStatusChangedAt();
+        notifyClient(o, caller, "Finding a new rider", "Your rider did not come, so we're finding another one for order #" + id + ".", key);
+        notifyMerchant(o, null, "Finding a new rider", "We're finding another rider for order #" + id + "."
+                + (hadFee ? " Get the " + fee + " delivery fee back from the first rider and give it to the new one." : ""), key);
+        dispatch.dispatch(o);
+        if (store != null) logStaff(o, caller, "Asked for a new rider for");
+        return toDto(orderRepo.save(o), admin ? caller : store);
     }
 
     /** The store confirms the client's money arrived. That is what starts cooking. */
@@ -566,6 +610,7 @@ public class MerchantOrderService {
         boolean out = o.getStatus() == PICKED_UP;
         boolean paid = o.getPaymentMethod() != RiderPaymentMethod.COD && o.getPaymentSubmittedAt() != null;
         boolean refused = o.paymentRefused();
+        if (CLIENT_NOT_THERE.equals(o.getFlagReason())) o.setFlagReason(null); // closing it as "not there" is another button, and stops cash on delivery
         close(o, reason);
         String key = "order-cancelled:" + o.getId();
         if (paid) { // stays in the admin list until someone checks that the client got the money back
@@ -590,6 +635,14 @@ public class MerchantOrderService {
         notifyMerchant(o, null, "Order cancelled", what + (paid ? " Return " + refund + " to the client." : "")
                 + (riderHasFee ? " The rider must give back the " + peso(fee) + " delivery fee." : ""), key);
         notifyRider(o, actor, "Order cancelled", what + (riderHasFee ? " Give the " + peso(fee) + " delivery fee back to the store." : ""), key);
+    }
+
+    /** An admin turned the store off before it answered. The caller holds the order lock. */
+    @Transactional
+    void cancelUnanswered(MerchantOrder o) {
+        if (o.getStatus() != PENDING_MERCHANT) return;
+        cancelOpen(o, null, "Order #" + o.getId() + " was cancelled: " + SuspensionService.STORE_OFF, SuspensionService.STORE_OFF);
+        orderRepo.save(o);
     }
 
     /** An admin suspended the client or the store. True when it was cancelled, false when it already started and waits for an admin. */
@@ -638,12 +691,17 @@ public class MerchantOrderService {
         // Not in OrderTransitions: only an admin settling a dispute may cancel an order that was picked up.
         o.setStatus(CANCELLED);
         o.setStatusChangedAt(ManilaTime.now());
+        boolean cash = o.getPaymentMethod() == RiderPaymentMethod.COD, clientAway = CLIENT_NOT_THERE.equals(reason);
         o.setFlaggedAt(null); // settled; the reason stays on record
+        if (!cash && !clientAway) { // the client already paid: it stays in the admin list until someone checks the refund
+            o.setFlaggedAt(o.getStatusChangedAt());
+            o.setFlagReason(PAID_CANCELLED);
+        }
         String key = "order-cancelled:" + id;
         if (!CLIENT_NOT_RECEIVED.equals(reason)) {
             // Who pays when somebody is not there is the admin's call, so these alerts name no amount.
             String closed = "Admin closed order #" + id + " because the " + absent(reason) + " was not there. Admin will contact you about any payment.";
-            notifyClient(o, admin, "Order cancelled", closed, key);
+            notifyClient(o, admin, "Order cancelled", closed + (cash && clientAway ? " Cash on delivery is off for you for 6 months." : ""), key);
             notifyMerchant(o, admin, "Order cancelled", closed, key);
             notifyRider(o, admin, "Order cancelled", closed, key);
             return toDto(orderRepo.save(o), admin);

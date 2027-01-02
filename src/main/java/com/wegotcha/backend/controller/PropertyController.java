@@ -45,6 +45,7 @@ public class PropertyController {
     private final SystemSettingsService systemSettingsService;
     private final com.wegotcha.backend.service.BlockService blockService;
     private final com.wegotcha.backend.service.BusinessStaffService staff;
+    private final org.springframework.context.ApplicationEventPublisher publisher;
 
     @GetMapping
     @Transactional(readOnly = true)
@@ -127,7 +128,9 @@ public class PropertyController {
         if (Boolean.FALSE.equals(request.getIsActive())) {
             requireNoFutureBookings(bookingRepo.existsFutureByPropertyId(id, ManilaTime.today()));
         }
+        var before = place(property);
         apply(property, request);
+        if (Boolean.TRUE.equals(property.getIsVerified())) before.tellAdminsOfChange(place(property), publisher, property.getOwner().getId(), "property", "properties", id);
         if (request.getIsActive() != null) {
             // Reactivation by the owner goes back to admin review, so it cannot undo an admin suspension.
             if (Boolean.TRUE.equals(request.getIsActive()) && !Boolean.TRUE.equals(property.getIsActive())) {
@@ -335,6 +338,10 @@ public class PropertyController {
 
     private static void validate(RoomTypeRequest r) {
         if (r.getPhotos() != null) r.getPhotos().forEach(u -> UploadUrl.requireUploadUrl(u, false));
+    }
+
+    private static com.wegotcha.backend.service.ListingPlace place(Property p) {
+        return new com.wegotcha.backend.service.ListingPlace(p.getName(), p.getBarangay(), p.getCity(), p.getLat(), p.getLng());
     }
 
     private static void apply(Property p, CreatePropertyRequest r) {

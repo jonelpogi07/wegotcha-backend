@@ -106,7 +106,9 @@ public class StayAutoCompleteStep {
     static boolean reportDenied(StayBooking booking, com.wegotcha.backend.repository.ReportRepository reports) {
         if (!StayDownpayment.denied(booking)) return false;
         reports.save(hostReport(booking, "Stay #" + booking.getId() + ": the guest sent proof of the " + StayDownpayment.pesos(booking.getDownpaymentAmount())
-                + " downpayment (GCash reference " + booking.getPaymentReference() + "), but the host said it did not arrive."));
+                + " downpayment (GCash reference " + booking.getPaymentReference()
+                + (booking.getFirstPaymentReference() == null || booking.getFirstPaymentReference().equals(booking.getPaymentReference()) ? "" : ", first sent as " + booking.getFirstPaymentReference())
+                + "), but the host said it did not arrive."));
         return true;
     }
 

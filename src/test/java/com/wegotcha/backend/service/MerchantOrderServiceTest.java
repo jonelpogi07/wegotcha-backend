@@ -614,7 +614,8 @@ class MerchantOrderServiceTest {
         assertEquals(MerchantOrderStatus.CANCELLED, service.closeUndelivered(50L).getStatus());
         for (User to : List.of(client, owner, riderUser)) {
             verify(notifications).notify(eq(to), any(), any(), eq("Order cancelled"),
-                eq("Admin closed order #50 because the client was not there. Admin will contact you about any payment."), anyString(), eq("order-cancelled:50"));
+                eq("Admin closed order #50 because the client was not there. Admin will contact you about any payment."
+                    + (to == client ? " Cash on delivery is off for you for 6 months." : "")), anyString(), eq("order-cancelled:50"));
         }
         verifyFeeCharged(0);
     }

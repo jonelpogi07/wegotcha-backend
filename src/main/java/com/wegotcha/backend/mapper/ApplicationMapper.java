@@ -38,7 +38,7 @@ public final class ApplicationMapper {
             job.setCompensationType(jp.getCompensationType());
             job.setAmount(jp.getAmount());
             job.setStatus(jp.getStatus());
-            job.setArrivedAt(jp.getArrivedAt());
+            progress(job, jp);
             job.setBarangay(jp.getBarangay());
             job.setCity(jp.getCity());
             job.setHasPlace(jp.getLocationLat() != null);
@@ -116,6 +116,25 @@ public final class ApplicationMapper {
             .offerHistory(a.getOfferHistory() == null ? List.of()
                 : a.getOfferHistory().stream().map(OfferEntry::copy).toList())
             .build();
+    }
+
+    /** How far hired work is, and so which buttons the client and the worker get. */
+    public static void progress(JobPostDTO d, JobPost j) {
+        boolean on = j.getStatus() == JobStatus.IN_PROGRESS;
+        d.setArrivedAt(j.getArrivedAt());
+        d.setNotFinishedAt(j.getNotFinishedAt());
+        d.setWorkerDoneAt(j.getWorkerDoneAt());
+        d.setHoursWorked(j.getHoursWorked());
+        d.setSaidDoneBefore(j.getFirstDoneAt() != null);
+        d.setAdminChecking(j.getFlaggedAt() != null);
+        d.setHappenedAsked(on && j.getArrivedAt() == null && j.getHappenedAsks() > 0);
+        d.setWorkerSaysHappened(j.getWorkerSaysHappened());
+        d.setClientSaysHappened(j.getClientSaysHappened());
+        d.setStartedUnused(j.startedUnused());
+        d.setCanReportNotPaid(j.notPaidReportable());
+        d.setNotPaidReported(j.getNotPaidReportedAt() != null);
+        d.setCancelledAt(j.getCancelledAt());
+        d.setCancelledByClient(j.getCancelledById() != null && j.getCancelledById().equals(j.getPoster().getId()));
     }
 
     /** Counteroffers allowed per poster–applicant pair. */

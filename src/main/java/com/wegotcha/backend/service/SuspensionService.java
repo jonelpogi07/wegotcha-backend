@@ -16,7 +16,7 @@ import java.util.Objects;
 @Service
 @RequiredArgsConstructor
 public class SuspensionService {
-    static final String WHY = "One of the accounts was suspended.";
+    static final String WHY = "One of the accounts was suspended.", STORE_OFF = "Admin turned off this store.", SERVICE_OFF = "Admin turned off this service.";
 
     private final JobPostRepository jobs;
     private final ApplicationRepository applications;
@@ -90,6 +90,25 @@ public class SuspensionService {
                 .forEach(a -> exits.withdrawOpen(a, j));
             return;
         }
+        cancelGig(j, all, WHY, u.getId());
+    }
+
+    /** An admin turned off a store: requests it has not answered end now. Work it accepted goes on. */
+    @Transactional
+    public void stopStore(Long merchantId) {
+        for (Long id : orders.findUnansweredIds(merchantId)) orderService.cancelUnanswered(orders.findByIdForUpdate(id).orElseThrow());
+    }
+
+    /** The same for a service and its bookings. */
+    @Transactional
+    public void stopService(Long providerId) {
+        for (Long id : jobs.findOpenServiceBookingIds(providerId)) {
+            JobPost j = jobs.findByIdForUpdate(id).orElseThrow();
+            if (j.getStatus() == JobStatus.OPEN) cancelGig(j, applications.findByJobId(id), SERVICE_OFF, null);
+        }
+    }
+
+    private void cancelGig(JobPost j, List<Application> all, String why, Long except) {
         int refund = ServiceFee.postRefund(j, () -> !all.isEmpty(), settings);
         if (refund > 0) {
             ledger.creditUser(j.getPoster(), refund, TransactionType.GIG_CANCEL_REFUND, "Gig cancellation refund for gig #" + j.getId(), j, "system");
@@ -97,7 +116,7 @@ public class SuspensionService {
         j.setStatus(JobStatus.CANCELLED);
         j.setUpdatedAt(ManilaTime.now());
         jobs.save(j);
-        all.stream().filter(a -> !Objects.equals(a.getApplicant().getId(), u.getId())).forEach(a -> notices.postGigCancelledNotice(a, WHY));
-        if (!j.getPoster().getId().equals(u.getId())) notices.postAdminCancelledGig(j, WHY);
+        all.stream().filter(a -> !Objects.equals(a.getApplicant().getId(), except)).forEach(a -> notices.postGigCancelledNotice(a, why));
+        if (!j.getPoster().getId().equals(except)) notices.postAdminCancelledGig(j, why);
     }
 }

@@ -307,6 +307,7 @@ public class AdminController {
         merchant.setUpdatedAt(ManilaTime.now());
         adminAuditService.record("MODERATE_MERCHANT", "MERCHANT", id,
             "verified=" + request.getIsVerified() + " active=" + request.getIsActive());
+        if (!Boolean.TRUE.equals(request.getIsVerified()) || !Boolean.TRUE.equals(request.getIsActive())) suspensions.stopStore(id);
         return toAdminMerchantDto(merchantRepo.save(merchant), false);
     }
 
@@ -347,6 +348,7 @@ public class AdminController {
         provider.setUpdatedAt(ManilaTime.now());
         adminAuditService.record("MODERATE_SERVICE_PROVIDER", "SERVICE_PROVIDER", id,
             "verified=" + request.getIsVerified() + " active=" + request.getIsActive());
+        if (!Boolean.TRUE.equals(request.getIsVerified()) || !Boolean.TRUE.equals(request.getIsActive())) suspensions.stopService(id);
         return toAdminServiceProviderDto(serviceProviderRepo.save(provider), false);
     }
 
@@ -642,10 +644,10 @@ public class AdminController {
     @PostMapping("/gigs/{id}/settle")
     @PreAuthorize("hasRole('ADMIN')")
     @Transactional
-    public AdminGigDTO settleGig(@PathVariable Long id, @RequestParam GigAnswer answer) {
+    public AdminGigDTO settleGig(@PathVariable Long id, @RequestParam GigAnswer answer, @RequestParam(required = false) Double hours) {
         JobPost j = jobRepo.findByIdForUpdate(id).orElseThrow();
-        happenedService.settle(j, answer == GigAnswer.COMPLETE);
-        adminAuditService.record("SETTLE_GIG", "GIG", id, answer.name());
+        happenedService.settle(j, answer == GigAnswer.COMPLETE, hours);
+        adminAuditService.record("SETTLE_GIG", "GIG", id, answer.name() + (hours == null ? "" : " hours=" + hours));
         return toAdminGigDetailDto(j);
     }
 
@@ -1141,6 +1143,7 @@ public class AdminController {
         d.setArrivedAt(j.getArrivedAt());
         d.setFlagReason(j.getFlaggedAt() == null ? null : j.getFlagReason());
         d.setFlaggedAt(j.getFlaggedAt());
+        d.setHoursWorked(j.getHoursWorked());
         return d;
     }
 

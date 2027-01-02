@@ -69,6 +69,13 @@ public class JobPostDTO {
     private Boolean happenedAsked;
     private Boolean workerSaysHappened;
     private Boolean clientSaysHappened;
+    /** The start passed without the code being used: leaving now needs a reason. */
+    private Boolean startedUnused;
+    /** The worker may say "I was not paid", or already did. */
+    private Boolean canReportNotPaid;
+    private Boolean notPaidReported;
+    private LocalDateTime cancelledAt;
+    private Boolean cancelledByClient;
     /** Poster only: STILL_NEEDED (closes 24 hours after we asked) or NO_APPLICANTS. */
     private String ownerPrompt;
     /** Direct bookings in the viewer's own lists; null elsewhere. */

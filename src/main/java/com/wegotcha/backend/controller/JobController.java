@@ -595,7 +595,10 @@ public class JobController {
         boolean first = j.getStatus() != JobStatus.COMPLETED;
         if (first) {
             com.wegotcha.backend.service.JobCompletionService.requireStarted(j);
+            Double before = j.getHoursWorked();
             saveHours(j, body, client);
+            // New hours are a new answer: the client gets the full 24 hours to object to them.
+            if (!client && !java.util.Objects.equals(before, j.getHoursWorked())) j.setWorkerDoneAt(null);
         }
         if (first && !client) {
             if (j.getFlaggedAt() != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "Admin is checking this gig. Please wait.");
@@ -619,11 +622,11 @@ public class JobController {
         return toDto(j);
     }
 
-    /** An hourly gig needs its hours: the pay and the fee follow from them. An app from before this sends no body and counts one hour. */
+    /** An hourly gig needs its hours: the pay and the fee follow from them. The worker of an old app sends no body and is asked for them later. */
     private static void saveHours(JobPost j, com.wegotcha.backend.dto.CompleteGigRequest body, boolean client) {
-        if (body == null || j.getCompensationType() != CompensationType.HOURLY) return;
-        Double hours = body.hours() == null ? j.getHoursWorked() : body.hours();
-        requireHours(hours);
+        if (j.getCompensationType() != CompensationType.HOURLY || (body == null && !client)) return;
+        Double hours = body == null || body.hours() == null ? j.getHoursWorked() : body.hours();
+        com.wegotcha.backend.service.GigHappenedService.requireHours(hours);
         // The worker pays the fee for these hours, so the client may lower them but not raise them.
         if (client && j.getHoursWorked() != null && hours > j.getHoursWorked()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The worker wrote fewer hours than that. If the work took longer, tap Not finished yet so they can write the hours again.");
@@ -651,12 +654,7 @@ public class JobController {
             if (by == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the client or the worker can answer this");
             staff.log(viewer, BusinessKind.SERVICE, j.getTargetProviderId(), by, "Said \"" + j.getTitle() + "\" " + (body.happened() ? "happened" : "did not happen"));
         }
-        if (body.happened() && body.hours() != null && j.getCompensationType() == CompensationType.HOURLY) {
-            requireHours(body.hours());
-            // The worker pays the fee for these hours, so the client may lower them but not raise them.
-            if (!client || j.getHoursWorked() == null || body.hours() < j.getHoursWorked()) j.setHoursWorked(body.hours());
-        }
-        happenedService.answer(j, client, body.happened(), by);
+        happenedService.answer(j, client, body.happened(), body.hours(), by);
         return toDto(j);
     }
 
@@ -665,12 +663,6 @@ public class JobController {
     private boolean isHired(JobPost j, User viewer) {
         return j.getAcceptedApplicationId() != null && applicationRepo.findById(j.getAcceptedApplicationId())
             .filter(a -> a.getApplicant().getId().equals(viewer.getId())).isPresent();
-    }
-
-    private static void requireHours(Double hours) {
-        if (hours == null || !(hours >= 0.5 && hours <= 500)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Write how many hours the work took, from 0.5 to 500");
-        }
     }
 
     /** The client stops the gig from closing by itself; the worker is told. */
@@ -692,6 +684,7 @@ public class JobController {
         j.setNotFinishedAt(now);
         j.setWorkerDoneAt(null);
         j.setHoursWorked(null);
+        j.setHoursAskedAt(null);
         jobRepo.save(j);
         if (j.getAcceptedApplicationId() != null) {
             applicationRepo.findById(j.getAcceptedApplicationId()).ifPresent(chatNotificationService::postNotFinishedNotice);
@@ -727,8 +720,12 @@ public class JobController {
         if (j.getFirstDoneAt() != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "The worker said the work is done, so you can't cancel. If it is not done, tap Not finished yet.");
         if (j.waitsForAnswer()) throw new ResponseStatusException(HttpStatus.CONFLICT, "This gig is being checked, so you can't cancel it now");
         // The worker already travelled there, so they and an admin are told why. An app from before this sends no body.
-        boolean arrived = j.getArrivedAt() != null;
-        String reason = !arrived || body == null || body.getReason() == null ? "" : body.getReason().trim();
+        boolean arrived = j.getArrivedAt() != null, unused = j.startedUnused();
+        String reason = !(arrived || unused) || body == null || body.getReason() == null ? "" : body.getReason().trim();
+        // Apps from before this rule send a null reason here; only an empty one was really left out.
+        if (unused && body != null && body.getReason() != null && reason.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The start time passed. Write why you are cancelling.");
+        }
         if (arrived && body != null && reason.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The worker already arrived. Write why you are cancelling.");
         }
@@ -743,8 +740,12 @@ public class JobController {
         }
         
         j.setStatus(JobStatus.CANCELLED); 
+        j.setCancelledById(poster.getId());
         j.setUpdatedAt(ManilaTime.now());
         jobRepo.save(j);
+        if (unused && j.getAcceptedApplicationId() != null) {
+            applicationRepo.findById(j.getAcceptedApplicationId()).ifPresent(a -> happenedService.codeUnused(j, a, ManilaTime.now()));
+        }
         applicationRepo.findByJobId(id).forEach(a -> chatNotificationService.postGigCancelledNotice(a, reason));
         if (arrived) {
             publisher.publishEvent(new com.wegotcha.backend.service.AdminAlerts.Alert(poster.getId(), "Cancelled after arrival",
@@ -867,7 +868,7 @@ public class JobController {
         }
         // A gigster who withdraws after being accepted cancels the job; that is exactly the case
         // the client must be able to report, so allow CANCELLED once someone was accepted.
-        com.wegotcha.backend.service.ReportService.requireNoShowReportable(j);
+        com.wegotcha.backend.service.ReportService.requireNoShowReportable(j, u.getId());
         if (j.getReportId() != null) {
             throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.CONFLICT, "A report already exists for this gig");
@@ -936,6 +937,9 @@ public class JobController {
         if (alreadyInvited) {
             throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.BAD_REQUEST, "That gigster has already been invited or applied");
+        }
+        if (applicationRepo.countByJobIdAndApplicantIdAndStatusIn(jobId, gigsterId, List.of(ApplicationStatus.REJECTED, ApplicationStatus.CANCELLED)) >= 2) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This gigster already said no to this gig twice");
         }
         Application a = Application.builder()
             .job(j)
@@ -1137,7 +1141,7 @@ public class JobController {
         
         boolean seesPlace = canSeeVenue(j, viewer);
         boolean seesVenue = j.getLocationLat() != null && seesPlace;
-        return JobPostDTO.builder().id(j.getId()).title(j.getTitle()).description(j.getDescription())
+        JobPostDTO dto = JobPostDTO.builder().id(j.getId()).title(j.getTitle()).description(j.getDescription())
             .category(j.getCategory()).compensationType(j.getCompensationType()).amount(j.getAmount())
             .paymentMethods(j.getPaymentMethods()).barangay(j.getBarangay()).city(j.getCity()).landmark(seesPlace ? j.getLandmark() : "")
             .timing(j.getTiming())
@@ -1149,10 +1153,7 @@ public class JobController {
             .visibility(j.getVisibility() != null ? j.getVisibility() : GigVisibility.PUBLIC)
             .targetProviderId(j.getTargetProviderId())
             .targetGigsterId(j.getTargetGigsterId())
-            .declinedAt(j.getDeclinedAt()).arrivedAt(j.getArrivedAt()).notFinishedAt(j.getNotFinishedAt()).workerDoneAt(j.getWorkerDoneAt()).hoursWorked(j.getHoursWorked())
-            .saidDoneBefore(j.getFirstDoneAt() != null).adminChecking(j.getFlaggedAt() != null)
-            .happenedAsked(j.getStatus() == JobStatus.IN_PROGRESS && j.getArrivedAt() == null && j.getHappenedAsks() > 0)
-            .workerSaysHappened(j.getWorkerSaysHappened()).clientSaysHappened(j.getClientSaysHappened())
+            .declinedAt(j.getDeclinedAt())
             .orderItems(j.getOrderItems() != null ? j.getOrderItems() : List.of())
             .itemSubtotal(j.getItemSubtotal() != null ? j.getItemSubtotal() : 0.0)
             .serviceFee(j.getServiceFee() != null ? j.getServiceFee() : 0.0)
@@ -1169,6 +1170,8 @@ public class JobController {
             .distanceKm(viewer == null ? null
                 : GeoUtil.approxKm(viewer.getHomeLat(), viewer.getHomeLng(), j.getLocationLat(), j.getLocationLng()))
             .build();
+        com.wegotcha.backend.mapper.ApplicationMapper.progress(dto, j);
+        return dto;
     }
 
     private String ownerPrompt(JobPost j, User viewer) {

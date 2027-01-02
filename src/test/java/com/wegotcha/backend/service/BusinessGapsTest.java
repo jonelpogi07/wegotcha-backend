@@ -156,7 +156,7 @@ class BusinessGapsTest {
         says(worker, true);
         assertEquals(JobPost.HAPPENED_DISPUTE, gig.getFlagReason());
         assertNotNull(gig.getFlaggedAt());
-        happened.settle(gig, false); // let them continue: everything starts again
+        happened.settle(gig, false, null); // let them continue: everything starts again
         assertNull(gig.getFlaggedAt());
         happened.sweep(noon.plusDays(3));
         says(client, true);
