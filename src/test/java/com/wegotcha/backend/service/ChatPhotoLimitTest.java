@@ -105,6 +105,17 @@ class ChatPhotoLimitTest {
     }
 
     @Test
+    void aFailedUploadDoesNotUseUpThePlaceAndTheSameKeyWorksAgain() throws Exception {
+        when(cloudinary.uploadAs(any(), anyString()))
+                .thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY))
+                .thenReturn("https://res.cloudinary.com/x/a.jpg");
+        assertEquals(502, post(thread, "again").getResponse().getStatus());
+        assertEquals(0, photos.count());
+        assertEquals(200, post(thread, "again").getResponse().getStatus());
+        assertEquals(1, messages.findByThreadIdOrderByCreatedAtAscIdAsc(thread).size());
+    }
+
+    @Test
     void theEleventhInOneChatAndTheTwentyFirstAcrossChats() throws Exception {
         LocalDateTime today = ManilaTime.today().atStartOfDay();
         // Deleted photos still count for the day they were sent; yesterday's do not.

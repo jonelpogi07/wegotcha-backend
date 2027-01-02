@@ -25,8 +25,9 @@ class OrderFeedbackServiceTest {
     private final UserRepository userRepo = mock(UserRepository.class);
     private final ReportRepository reportRepo = mock(ReportRepository.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
+    private final ChatMessageRepository chat = mock(ChatMessageRepository.class);
     private final OrderFeedbackService service = new OrderFeedbackService(merchantRepo, reviewRepo,
-            userRepo, reportRepo, mock(ChatMessageRepository.class), currentUser, new ReportService(reportRepo, userRepo,
+            userRepo, reportRepo, chat, currentUser, new ReportService(reportRepo, userRepo,
             mock(JobPostRepository.class), mock(ApplicationRepository.class), mock(ChatMessageRepository.class),
             mock(ChatNotificationService.class), mock(MerchantRepository.class), mock(ServiceProviderRepository.class),
             mock(PropertyRepository.class), mock(com.wegotcha.backend.repository.StayBookingRepository.class), merchantRepo), com.wegotcha.backend.support.TestStaff.none());
@@ -136,6 +137,18 @@ class OrderFeedbackServiceTest {
         order.setPaymentSubmittedAt(null);
         order.setPaymentMethod(RiderPaymentMethod.COD);
         assertDoesNotThrow(() -> service.reportRider(5L, report()));
+    }
+
+    @Test
+    void theRiderReportKeepsThePhotosOfTheChat() {
+        order.setPaymentMethod(RiderPaymentMethod.COD);
+        when(chat.findTop10ByThreadIdOrderByCreatedAtDescIdDesc(ChatNotificationService.deliveryThreadId(5L))).thenReturn(java.util.List.of(
+                ChatMessage.builder().type("photo").body("Photo").data("{\"url\":\"https://res.cloudinary.com/x/a.jpg\"}").build()));
+        when(reportRepo.save(any(Report.class))).thenAnswer(i -> i.getArgument(0));
+        service.reportRider(5L, report());
+        ArgumentCaptor<Report> saved = ArgumentCaptor.forClass(Report.class);
+        verify(reportRepo).save(saved.capture());
+        assertEquals(java.util.List.of("https://res.cloudinary.com/x/a.jpg"), saved.getValue().getChatPhotos());
     }
 
     @Test

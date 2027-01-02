@@ -70,7 +70,12 @@ class ChatPhotoSweepTest {
         ChatPhoto kept = photo(missing, ended);
         ChatPhoto old = photo(missing, ManilaTime.now().minusDays(91));
 
+        ChatPhoto unsent = photos.save(ChatPhoto.builder().threadId(missing).userId(1L).clientKey(UUID.randomUUID().toString())
+                .publicId("gig-marketplace/chat/" + UUID.randomUUID()).createdAt(ManilaTime.now().minusHours(2)).build());
+
         cleanup.sweep();
+
+        assertTrue(photos.findById(unsent.getId()).isEmpty());
 
         for (ChatPhoto p : gone) {
             ChatPhoto now = photos.findById(p.getId()).orElseThrow();
