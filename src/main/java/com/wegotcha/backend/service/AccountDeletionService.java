@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -31,6 +32,9 @@ public class AccountDeletionService {
         MerchantOrderStatus.READY_FOR_PICKUP, MerchantOrderStatus.PICKED_UP);
     private static final List<StayStatus> ACTIVE_STAY_STATUSES = List.of(
         StayStatus.PENDING, StayStatus.AWAITING_PAYMENT, StayStatus.CONFIRMED, StayStatus.CHECKED_IN);
+    private static final List<MerchantOrderStatus> RIDER_ORDER_STATUSES = List.of(
+        MerchantOrderStatus.PENDING_PAYMENT, MerchantOrderStatus.PREPARING,
+        MerchantOrderStatus.READY_FOR_PICKUP, MerchantOrderStatus.PICKED_UP);
     private static final List<ReportStatus> OPEN_REPORT_STATUSES = List.of(ReportStatus.PENDING, ReportStatus.APPEALED);
 
     private final UserRepository userRepo;
@@ -57,6 +61,10 @@ public class AccountDeletionService {
     private final GoogleTokens googleTokens;
     private final com.wegotcha.backend.common.LoginThrottle throttle;
     private final PhotoUploadService photoUploads;
+    private final GigcoinTopupRequestRepository topupRepo;
+    private final PartnerRiderRepository riderRepo;
+    private final DeviceLoginRepository deviceLoginRepo;
+    private final PhoneCodeRepository phoneCodeRepo;
 
     @Transactional
     public void delete(User u, String password, boolean forfeitGigCoins) {
@@ -79,28 +87,20 @@ public class AccountDeletionService {
     }
 
     private void erase(User u, boolean forfeitGigCoins) {
+        LocalDateTime now = ManilaTime.now();
+        // Before the GigCoins question: nobody should give up coins for a deletion that cannot happen yet.
+        String hold = openMatter(u.getId());
+        if (hold == null && u.getPausedUntil() != null && u.getPausedUntil().isAfter(now)) {
+            hold = "Your account is paused. You can delete it after the pause ends.";
+        }
+        if (hold == null && reportRepo.existsDecidedAgainst(u.getId(), now.minusMonths(StrikeService.STRIKE_MONTHS))) {
+            hold = "A report about you was confirmed in the last 6 months, so your account can't be deleted yet. Contact support if you have a question.";
+        }
+        if (hold != null) throw new ResponseStatusException(HttpStatus.CONFLICT, hold);
         int coins = u.getGigCoins() == null ? 0 : u.getGigCoins();
         if (coins > 0 && !forfeitGigCoins) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "You still have " + coins + " GigCoins. Confirm that you give them up: they will not be paid back.");
-        }
-        if (jobRepo.existsByPosterIdAndStatusIn(u.getId(), ACTIVE_GIG_STATUSES)
-                || applicationRepo.existsAcceptedForUserInJobStatuses(u.getId(), ACTIVE_GIG_STATUSES)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "You have an active gig. Finish or cancel it before deleting your account.");
-        }
-        if (merchantOrderRepo.existsActiveForUser(u.getId(), ACTIVE_ORDER_STATUSES)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "You have an active order. Wait for it to be delivered or cancel it first.");
-        }
-        if (stayRepo.existsActiveForUser(u.getId(), ACTIVE_STAY_STATUSES)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "You have an active booking. Cancel or finish it before deleting your account.");
-        }
-        if (reportRepo.existsOpenForUser(u.getId(), OPEN_REPORT_STATUSES)
-                || appealRepo.existsByAppellantIdAndStatus(u.getId(), AppealStatus.PENDING)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "A report or appeal that involves you is still open. Wait for the admin decision.");
         }
 
         Long userId = u.getId();
@@ -112,7 +112,15 @@ public class AccountDeletionService {
         deactivateListings(userId);
         staff.forgetPerson(userId);
         idChecks.accountDeleted(u);
-        photoUploads.forgetPerson(userId, u.getProfileImage());
+        // These two links are cleared below; the files go with the rest, 30 days from now.
+        photoUploads.record(userId, u.getProfileImage());
+        photoUploads.record(userId, u.getGcashQrUrl());
+        riderRepo.findByUserId(userId).ifPresent(r -> {
+            r.setIsAvailable(false);
+            r.setLastLat(null);
+            r.setLastLng(null);
+            riderRepo.save(r);
+        });
         // Each user gets its own placeholder address so the unique email column never collides.
         u.setEmail("deleted-" + userId + "@deleted.invalid");
         u.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
@@ -140,7 +148,8 @@ public class AccountDeletionService {
         u.setAcceptedTermsVersion(null);
         u.setAcceptedTermsAt(null);
         u.setTokenVersion((u.getTokenVersion() == null ? 0 : u.getTokenVersion()) + 1);
-        u.setUpdatedAt(ManilaTime.now());
+        u.setDeletedAt(now);
+        u.setUpdatedAt(now);
         userRepo.save(u);
 
         for (PushSubscription s : pushRepo.findByUserId(userId)) {
@@ -150,7 +159,37 @@ public class AccountDeletionService {
         notificationMuteRepo.deleteByUserId(userId);
         favoriteRepo.deleteByUserId(userId);
         savedPinRepo.deleteByUserId(userId);
+        deviceLoginRepo.deleteByUserId(userId);
+        phoneCodeRepo.deleteByUserId(userId);
         adminAuditService.record("DELETE_ACCOUNT", "USER", userId, "account anonymized and disabled by the owner");
+    }
+
+    /** What is still open with this person, in words for them, or null. Holds the deletion, and later the erasing. */
+    public String openMatter(Long userId) {
+        if (jobRepo.existsByPosterIdAndStatusIn(userId, ACTIVE_GIG_STATUSES)
+                || applicationRepo.existsAcceptedForUserInJobStatuses(userId, ACTIVE_GIG_STATUSES)) {
+            return "You have an active gig. Finish or cancel it before deleting your account.";
+        }
+        if (merchantOrderRepo.existsActiveForUser(userId, ACTIVE_ORDER_STATUSES)) {
+            return "You have an active order. Wait for it to be delivered or cancel it first.";
+        }
+        if (merchantOrderRepo.existsForRiderUser(userId, RIDER_ORDER_STATUSES)) {
+            return "You have an active delivery. Finish it before deleting your account.";
+        }
+        if (stayRepo.existsActiveForUser(userId, ACTIVE_STAY_STATUSES)) {
+            return "You have an active booking. Cancel or finish it before deleting your account.";
+        }
+        if (reportRepo.existsOpenForUser(userId, OPEN_REPORT_STATUSES)
+                || appealRepo.existsByAppellantIdAndStatus(userId, AppealStatus.PENDING)) {
+            return "A report or appeal that involves you is still open. Wait for the admin decision.";
+        }
+        if (topupRepo.existsByUserIdAndStatus(userId, TopupStatus.PENDING)) {
+            return "Your GigCoin top-up is still being checked. Wait for the admin decision.";
+        }
+        if (merchantOrderRepo.existsToCheckForUser(userId)) {
+            return "An admin is still checking one of your orders. Wait for the decision.";
+        }
+        return null;
     }
 
     /** A disabled owner cannot serve customers, so their storefronts leave search and ordering. */

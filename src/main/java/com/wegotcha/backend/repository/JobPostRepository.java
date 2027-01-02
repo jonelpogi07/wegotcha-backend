@@ -29,9 +29,6 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
             "AND j.targetGigsterId IS NULL AND (j.sourceType IS NULL OR j.sourceType <> com.wegotcha.backend.domain.GigSourceType.SERVICE)")
     long countActiveGigs(@Param("posterId") Long posterId);
 
-    @Query("SELECT COUNT(j) > 0 FROM JobPost j JOIN j.images i WHERE i = :url")
-    boolean isImageInUse(@Param("url") String url);
-
     /** Hired work that starts in this window and where nobody has arrived yet. */
     @Query("SELECT j FROM JobPost j WHERE j.status = com.wegotcha.backend.domain.JobStatus.IN_PROGRESS AND j.acceptedApplicationId IS NOT NULL " +
             "AND j.arrivedAt IS NULL AND j.scheduledAt >= :from AND j.scheduledAt < :to")

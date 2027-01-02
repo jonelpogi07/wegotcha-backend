@@ -20,4 +20,6 @@ public interface DeviceLoginRepository extends JpaRepository<DeviceLogin, Long> 
     @Modifying @Transactional
     @Query("DELETE FROM DeviceLogin d WHERE d.lastUsedAt < :before")
     int deleteUnused(@Param("before") LocalDateTime before);
+
+    void deleteByUserId(Long userId);
 }

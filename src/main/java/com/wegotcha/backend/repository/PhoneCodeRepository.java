@@ -26,4 +26,6 @@ public interface PhoneCodeRepository extends JpaRepository<PhoneCode, Long> {
 
     @Query("SELECT COUNT(p) FROM PhoneCode p WHERE p.code IS NOT NULL AND p.sentAt IS NULL AND p.user.enabled = true")
     long countToSend();
+
+    void deleteByUserId(Long userId);
 }

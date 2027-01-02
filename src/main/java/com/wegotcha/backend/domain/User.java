@@ -84,6 +84,9 @@ public class User {
     private LocalDateTime lastSeenAt;
     /** Two confirmed no-shows: no new work, posts, bookings or orders until then. Running work goes on. */
     private LocalDateTime pausedUntil;
+    /** When they deleted the account; the rest of their data is erased 30 days later. */
+    private LocalDateTime deletedAt;
+    private LocalDateTime dataErasedAt;
     /** When an admin approved their ID; null means they cannot earn yet. */
     private LocalDateTime idVerifiedAt;
 

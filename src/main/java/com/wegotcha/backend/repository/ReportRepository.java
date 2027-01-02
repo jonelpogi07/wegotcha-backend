@@ -72,4 +72,8 @@ public interface ReportRepository extends JpaRepository<Report, Long>, JpaSpecif
     long countByTargetUserIdAndTypeAndStatusAndReportedAtAfterAndIdNot(Long targetUserId, com.wegotcha.backend.domain.ReportType type,
                                                                       ReportStatus status, java.time.LocalDateTime since, Long id);
 
+    /** Reports about this person that an admin confirmed. */
+    @Query("SELECT COUNT(r) > 0 FROM Report r WHERE r.targetUser.id = :userId AND r.reportedAt > :since AND r.status IN ("
+            + "com.wegotcha.backend.domain.ReportStatus.RESOLVED, com.wegotcha.backend.domain.ReportStatus.REFUNDED)")
+    boolean existsDecidedAgainst(@Param("userId") Long userId, @Param("since") java.time.LocalDateTime since);
 }

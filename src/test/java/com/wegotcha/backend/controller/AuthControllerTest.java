@@ -128,13 +128,13 @@ class AuthControllerTest {
         AuthController controller = controller(users, encoder);
         when(encoder.encode(anyString())).thenReturn("hash");
         RegisterRequest req = registerRequest();
-        req.setAcceptedTermsVersion("2026-12-31");
+        req.setAcceptedTermsVersion(com.wegotcha.backend.common.LegalConstants.PREVIOUS_LEGAL_VERSION);
 
         controller.register(req);
 
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
         verify(users).save(saved.capture());
-        assertEquals("2026-12-31", saved.getValue().getAcceptedTermsVersion());
+        assertEquals(com.wegotcha.backend.common.LegalConstants.PREVIOUS_LEGAL_VERSION, saved.getValue().getAcceptedTermsVersion());
     }
 
     @Test

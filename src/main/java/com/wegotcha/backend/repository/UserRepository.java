@@ -31,7 +31,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findFirstByEmailIgnoreCase(String email);
     Optional<User> findByGoogleSub(String googleSub);
     boolean existsByPhone(String phone);
-    boolean existsByProfileImage(String profileImage);
     boolean existsByPhoneAndIdNot(String phone, Long id);
     boolean existsByEmail(String email);
     boolean existsByEmailIgnoreCase(String email);
@@ -128,4 +127,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @org.springframework.data.jpa.repository.Modifying
     @org.springframework.data.jpa.repository.Query("update User u set u.lastSeenAt = :at where u.id = :id")
     void saveLastSeen(@org.springframework.data.repository.query.Param("id") Long id, @org.springframework.data.repository.query.Param("at") java.time.LocalDateTime at);
+
+    /** Deleted accounts whose 30 days are over. */
+    @Query("SELECT u.id FROM User u WHERE u.deletedAt <= :before AND u.dataErasedAt IS NULL ORDER BY u.id")
+    java.util.List<Long> findDeletedToErase(@Param("before") java.time.LocalDateTime before);
 }

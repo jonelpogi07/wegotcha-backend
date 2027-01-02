@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
 
-/** One gig, profile or review photo upload. Reserved before the upload; {@code url} is set once the photo is there. */
+/** One gig, profile or review photo upload, or (OTHER) a listing photo of a deleted account that must go. Reserved before the upload; {@code url} is set once the photo is there. */
 @Entity
 @Table(name = "photo_uploads",
         uniqueConstraints = @UniqueConstraint(name = "uk_photo_uploads_public_id", columnNames = "public_id"),
@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
         })
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class PhotoUpload {
-    public enum Kind { GIG, PROFILE, REVIEW }
+    public enum Kind { GIG, PROFILE, REVIEW, OTHER }
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

@@ -22,12 +22,30 @@ public interface PhotoUploadRepository extends JpaRepository<PhotoUpload, Long> 
     List<PhotoUpload> findByUserId(Long userId);
     boolean existsByPublicId(String publicId);
 
-    /** Deleted accounts that still have photos: in our records, on a gig or on a review. */
-    @Query("""
-            SELECT u.id FROM User u WHERE u.enabled = false AND u.email LIKE 'deleted-%@deleted.invalid' AND (
-                EXISTS (SELECT p.id FROM PhotoUpload p WHERE p.userId = u.id)
-                OR EXISTS (SELECT j.id FROM JobPost j WHERE j.poster = u AND j.images IS NOT EMPTY)
-                OR EXISTS (SELECT r.id FROM Review r WHERE r.reviewer = u AND r.photos IS NOT NULL))
-            """)
-    List<Long> findDeletedAccountsWithPhotos();
+    /** Erased accounts with photo files still to delete. */
+    @Query("SELECT DISTINCT p.userId FROM PhotoUpload p WHERE p.userId IN (SELECT u.id FROM User u WHERE u.dataErasedAt IS NOT NULL)")
+    List<Long> findErasedAccountsWithPhotos();
+
+    /** Any place, of anyone, that still shows or needs this photo. Payment proofs and report evidence count too. */
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM users WHERE profile_image = :url OR gcash_qr_url = :url)
+                OR EXISTS (SELECT 1 FROM job_post_images WHERE images = :url)
+                OR EXISTS (SELECT 1 FROM reviews WHERE :url = ANY(photos))
+                OR EXISTS (SELECT 1 FROM merchants WHERE banner_image = :url)
+                OR EXISTS (SELECT 1 FROM merchant_products WHERE image = :url)
+                OR EXISTS (SELECT 1 FROM service_providers WHERE thumbnail_image = :url)
+                OR EXISTS (SELECT 1 FROM service_packages WHERE image = :url)
+                OR EXISTS (SELECT 1 FROM gigster_services WHERE image = :url OR :url = ANY(photos))
+                OR EXISTS (SELECT 1 FROM properties WHERE thumbnail_image = :url)
+                OR EXISTS (SELECT 1 FROM property_photos WHERE photo_url = :url)
+                OR EXISTS (SELECT 1 FROM room_type_photos WHERE photo_url = :url)
+                OR EXISTS (SELECT 1 FROM partner_riders WHERE valid_id_url = :url)
+                OR EXISTS (SELECT 1 FROM merchant_orders WHERE :url IN (proof_url, not_there_photo_url, pickup_photo_url))
+                OR EXISTS (SELECT 1 FROM stay_bookings WHERE payment_proof_url = :url)
+                OR EXISTS (SELECT 1 FROM gigcoin_topup_requests WHERE proof_url = :url)
+                OR EXISTS (SELECT 1 FROM appeal_evidence WHERE url = :url)
+                OR EXISTS (SELECT 1 FROM reports WHERE :url = ANY(chat_photos))
+                OR EXISTS (SELECT 1 FROM system_settings WHERE :url IN (gcash_qr_url, display_qr_url))
+            """, nativeQuery = true)
+    boolean isInUse(@Param("url") String url);
 }

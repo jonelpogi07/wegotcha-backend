@@ -164,15 +164,25 @@ public interface MerchantOrderRepository extends JpaRepository<MerchantOrder, Lo
             + "ORDER BY CASE WHEN o.riderFeeReportedAt IS NULL THEN 1 ELSE 0 END, o.statusChangedAt ASC")
     List<MerchantOrder> findUnpaidRiderFees();
 
-    /** Orders an admin must look at: flagged, or a rider's delivery fee that is reported or late. Each order once. */
-    @Query("SELECT COUNT(o) FROM MerchantOrder o WHERE o.flaggedAt IS NOT NULL OR ("
+    String TO_CHECK = "(o.flaggedAt IS NOT NULL OR ("
             + "o.paymentMethod = com.wegotcha.backend.domain.RiderPaymentMethod.ONLINE_PAYMENT "
             + "AND o.riderFeePaidAt IS NULL "
             + "AND (o.riderFeeReportedAt IS NOT NULL OR o.riderFeeUnpaidFlaggedAt IS NOT NULL) "
             + "AND o.status IN (com.wegotcha.backend.domain.MerchantOrderStatus.READY_FOR_PICKUP, "
             + "com.wegotcha.backend.domain.MerchantOrderStatus.PICKED_UP, "
-            + "com.wegotcha.backend.domain.MerchantOrderStatus.DELIVERED))")
+            + "com.wegotcha.backend.domain.MerchantOrderStatus.DELIVERED)))";
+
+    /** Orders an admin must look at: flagged, or a rider's delivery fee that is reported or late. Each order once. */
+    @Query("SELECT COUNT(o) FROM MerchantOrder o WHERE " + TO_CHECK)
     long countToCheck();
+
+    /** Same, for the client, store owner or rider. LEFT JOIN: an order without a rider counts too. */
+    @Query("SELECT COUNT(o) > 0 FROM MerchantOrder o LEFT JOIN o.rider r LEFT JOIN r.user ru "
+            + "WHERE (o.client.id = :userId OR o.merchant.owner.id = :userId OR ru.id = :userId) AND " + TO_CHECK)
+    boolean existsToCheckForUser(@Param("userId") Long userId);
+
+    @Query("SELECT COUNT(o) > 0 FROM MerchantOrder o WHERE o.rider.user.id = :userId AND o.status IN :statuses")
+    boolean existsForRiderUser(@Param("userId") Long userId, @Param("statuses") Collection<MerchantOrderStatus> statuses);
 
     String ADMIN_WHERE = "WHERE o.status IN :statuses AND o.createdAt >= :from AND o.createdAt < :toExclusive "
             + "AND (:q = '%%' OR o.id = :id OR LOWER(m.name) LIKE :q ESCAPE '!' "

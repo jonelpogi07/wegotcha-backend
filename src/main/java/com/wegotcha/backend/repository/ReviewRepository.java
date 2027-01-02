@@ -45,9 +45,6 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     Page<Review> findPropertyReviews(@Param("propertyId") Long propertyId, Pageable pageable);
 
     List<Review> findByReviewerId(Long reviewerId);
-
-    @Query(value = "SELECT EXISTS (SELECT 1 FROM reviews WHERE :url = ANY(photos))", nativeQuery = true)
-    boolean isPhotoInUse(@Param("url") String url);
     Page<Review> findByRevieweeId(Long revieweeId, Pageable pageable);
     List<Review> findByWorkTypeAndWorkId(Review.WorkType workType, Long workId);
     Optional<Review> findByReviewerIdAndWorkTypeAndWorkId(Long reviewerId, Review.WorkType workType, Long workId);

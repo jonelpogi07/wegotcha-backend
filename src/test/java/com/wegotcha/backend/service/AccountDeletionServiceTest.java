@@ -34,10 +34,15 @@ class AccountDeletionServiceTest {
     private final IdCheckService idChecks = mock(IdCheckService.class);
     private final GoogleTokens google = mock(GoogleTokens.class);
     private final PhotoUploadService photos = mock(PhotoUploadService.class);
+    private final GigcoinTopupRequestRepository topups = mock(GigcoinTopupRequestRepository.class);
+    private final PartnerRiderRepository riders = mock(PartnerRiderRepository.class);
+    private final DeviceLoginRepository deviceLogins = mock(DeviceLoginRepository.class);
+    private final PhoneCodeRepository phoneCodes = mock(PhoneCodeRepository.class);
     private final SavedPinRepository savedPins = mock(SavedPinRepository.class);
     private final AccountDeletionService service = new AccountDeletionService(users, jobs, applications, orders,
         stays, reports, appeals, pushes, deviceTokens, mutes, encoder, audit, ledger, merchants, providers,
-        properties, gigsterServices, idChecks, com.wegotcha.backend.support.TestStaff.none(), mock(FavoriteRepository.class), savedPins, google, new com.wegotcha.backend.common.LoginThrottle(), photos);
+        properties, gigsterServices, idChecks, com.wegotcha.backend.support.TestStaff.none(), mock(FavoriteRepository.class), savedPins, google, new com.wegotcha.backend.common.LoginThrottle(), photos,
+        topups, riders, deviceLogins, phoneCodes);
 
     private User user(Long id) {
         return User.builder().id(id).email("u" + id + "@example.com").password("hash")
