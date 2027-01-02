@@ -216,6 +216,7 @@ class BusinessGaps2Test {
 
     @Test
     void aWorkerWhoWasNotPaidStopsTheCloseAndPaysNoFee() {
+        hourly(); // no hours written: admin can still settle it
         gig.setArrivedAt(ManilaTime.now().minusDays(4));
         gig.setWorkerDoneAt(ManilaTime.now().minusDays(2));
         as(worker);
@@ -225,7 +226,8 @@ class BusinessGaps2Test {
         autoComplete.closeDue();
         assertEquals(JobStatus.IN_PROGRESS, gig.getStatus());
         as(client);
-        assertEquals(409, refused(() -> jobs.complete(gig.getId(), null)));
+        assertEquals(409, refused(() -> jobs.complete(gig.getId(), new com.wegotcha.backend.dto.CompleteGigRequest(2.0))));
+        gig.setHoursWorked(null);
         confirm();
         assertEquals(JobStatus.COMPLETED, gig.getStatus());
         assertEquals(1000, coins(worker));
