@@ -46,6 +46,18 @@ public interface ReportRepository extends JpaRepository<Report, Long>, JpaSpecif
     @Query("SELECT COUNT(r) FROM Report r WHERE " + WAITING + " AND r.reportedAt <= :before")
     long countWaitingSince(@Param("before") java.time.LocalDateTime before);
 
+    /**
+     * A report that is still open, or can still be appealed, about these chats, this gig, this order,
+     * or this guest's stay (the stay problems are filed as reports on the property).
+     */
+    @Query("SELECT COUNT(r) > 0 FROM Report r WHERE (" + WAITING + " OR r.appealDeadline > :now) AND (r.chatThreadId IN :threadIds "
+            + "OR r.job.id = :jobId OR (r.targetKind = 'GIG' AND r.targetId = :jobId) "
+            + "OR (r.targetKind = 'MERCHANT_ORDER' AND r.targetId = :orderId) "
+            + "OR (r.targetKind = 'PROPERTY' AND r.targetId = :propertyId AND r.reporter.id = :guestId))")
+    boolean holdsChatPhotos(@Param("threadIds") Collection<Long> threadIds, @Param("jobId") Long jobId, @Param("orderId") Long orderId,
+                            @Param("propertyId") Long propertyId, @Param("guestId") Long guestId,
+                            @Param("now") java.time.LocalDateTime now);
+
     boolean existsByTypeAndReporterIdAndTargetUserIdAndStatusIn(
             ReportType type, Long reporterId, Long targetUserId, Collection<ReportStatus> statuses);
 

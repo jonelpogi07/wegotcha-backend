@@ -59,6 +59,13 @@ public class ChatNotificationService {
         return threadId != null && threadId <= -PICKUP_THREAD_BASE;
     }
 
+    /** The order behind any of its three chats, or null for another kind of thread. */
+    public static Long orderIdOf(long threadId) {
+        if (isDeliveryThread(threadId)) return -threadId - DELIVERY_THREAD_BASE;
+        if (isStoreThread(threadId)) return -threadId - STORE_THREAD_BASE;
+        return isPickupThread(threadId) ? -threadId - PICKUP_THREAD_BASE : null;
+    }
+
     public static boolean isStayThread(Long threadId) {
         return threadId != null && threadId <= -STAY_THREAD_BASE && threadId > -DELIVERY_THREAD_BASE;
     }

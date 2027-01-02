@@ -18,6 +18,11 @@ public interface ChatPhotoRepository extends JpaRepository<ChatPhoto, Long> {
 
     Optional<ChatPhoto> findByUserIdAndClientKey(Long userId, String clientKey);
     List<ChatPhoto> findByUserIdOrderByIdAsc(Long userId);
+    List<ChatPhoto> findByMessageIdIsNullAndCreatedAtBefore(LocalDateTime before);
+    List<ChatPhoto> findByThreadIdAndDeletedAtIsNullAndMessageIdIsNotNull(Long threadId);
+
+    @Query("SELECT DISTINCT p.threadId FROM ChatPhoto p WHERE p.deletedAt IS NULL AND p.messageId IS NOT NULL")
+    List<Long> findThreadIdsWithPhotos();
     long countByUserIdAndThreadIdAndCreatedAtGreaterThanEqual(Long userId, Long threadId, LocalDateTime since);
     long countByUserIdAndCreatedAtGreaterThanEqual(Long userId, LocalDateTime since);
     long countByCreatedAtGreaterThanEqual(LocalDateTime since);
