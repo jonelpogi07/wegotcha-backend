@@ -19,4 +19,15 @@ public interface PhotoUploadRepository extends JpaRepository<PhotoUpload, Long> 
     Optional<PhotoUpload> findFirstByUserIdAndUrl(Long userId, String url);
     List<PhotoUpload> findByUserIdAndUrlInAndDeletedAtIsNull(Long userId, Collection<String> urls);
     List<PhotoUpload> findByUserIdAndKindAndCreatedAtBeforeAndUrlIsNotNullAndDeletedAtIsNull(Long userId, PhotoUpload.Kind kind, LocalDateTime before);
+    List<PhotoUpload> findByUserId(Long userId);
+    boolean existsByPublicId(String publicId);
+
+    /** Deleted accounts that still have photos: in our records, on a gig or on a review. */
+    @Query("""
+            SELECT u.id FROM User u WHERE u.enabled = false AND u.email LIKE 'deleted-%@deleted.invalid' AND (
+                EXISTS (SELECT p.id FROM PhotoUpload p WHERE p.userId = u.id)
+                OR EXISTS (SELECT j.id FROM JobPost j WHERE j.poster = u AND j.images IS NOT EMPTY)
+                OR EXISTS (SELECT r.id FROM Review r WHERE r.reviewer = u AND r.photos IS NOT NULL))
+            """)
+    List<Long> findDeletedAccountsWithPhotos();
 }

@@ -56,6 +56,7 @@ public class AccountDeletionService {
     private final SavedPinRepository savedPinRepo;
     private final GoogleTokens googleTokens;
     private final com.wegotcha.backend.common.LoginThrottle throttle;
+    private final PhotoUploadService photoUploads;
 
     @Transactional
     public void delete(User u, String password, boolean forfeitGigCoins) {
@@ -111,6 +112,7 @@ public class AccountDeletionService {
         deactivateListings(userId);
         staff.forgetPerson(userId);
         idChecks.accountDeleted(u);
+        photoUploads.forgetPerson(userId, u.getProfileImage());
         // Each user gets its own placeholder address so the unique email column never collides.
         u.setEmail("deleted-" + userId + "@deleted.invalid");
         u.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));

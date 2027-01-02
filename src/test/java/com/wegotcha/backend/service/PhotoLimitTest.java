@@ -43,6 +43,9 @@ class PhotoLimitTest {
     @Autowired PhotoUploadRepository uploads;
     @Autowired SystemSettingsService settings;
     @Autowired JwtService jwt;
+    @Autowired ReviewRepository reviews;
+    @Autowired PhotoUploadService service;
+    @Autowired org.springframework.security.crypto.password.PasswordEncoder encoder;
     @MockBean CloudinaryService cloudinary;
 
     private User me;
@@ -362,5 +365,91 @@ class PhotoLimitTest {
                         .content("{\"" + field + "\":" + bad + "}"), admin).getResponse().getStatus(), field);
             }
         }
+    }
+
+    private void deleteAccount(User who) throws Exception {
+        who = users.findById(who.getId()).orElseThrow();
+        who.setPassword(encoder.encode("pw"));
+        users.save(who);
+        MvcResult r = send(delete("/api/v1/users/me").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"password\":\"pw\",\"forfeitGigCoins\":true}"), who);
+        assertEquals(204, r.getResponse().getStatus(), r.getResponse().getContentAsString());
+    }
+
+    private JobPost ended(User poster, List<String> images) {
+        return jobs.save(JobPost.builder().title("Old").status(JobStatus.COMPLETED).poster(poster).images(images)
+                .createdAt(LocalDateTime.of(2026, 12, 1, 8, 0)).updatedAt(LocalDateTime.of(2026, 12, 2, 8, 0)).build());
+    }
+
+    private Review review(User by, List<String> photos) {
+        return reviews.save(Review.builder().workType(Review.WorkType.STANDARD).workId(ThreadLocalRandom.current().nextLong(1L << 40))
+                .reviewer(by).revieweeId(1L).rating(4).comment("Good").photos(photos).build());
+    }
+
+    private static String unrecorded(String folder) { return link("gig-marketplace/" + folder + "/" + UUID.randomUUID()); }
+
+    private void assertGone(String url) throws Exception {
+        verify(cloudinary, timeout(5000)).deletePhoto(publicId(url));
+        for (int i = 0; i < 100 && uploads.existsByPublicId(publicId(url)); i++) Thread.sleep(50);
+        assertFalse(uploads.existsByPublicId(publicId(url)));
+    }
+
+    @Test
+    void aDeletedAccountLosesItsPhotosButKeepsItsGigsAndRatings() throws Exception {
+        String unsaved = uploaded("profile", me), face = uploaded("profile", me), gigPhoto = uploaded("gig", me), reviewPhoto = uploaded("review", me);
+        String oldGigPhoto = unrecorded("gigs"), shopPhoto = unrecorded("service-packages");
+        String shared = unrecorded("gigs");
+        User other = user(Role.USER);
+        String othersUnused = uploaded("gig", other);
+        ended(other, List.of(shared));
+        profile(face);
+        clearInvocations(cloudinary);
+        JobPost gig = ended(me, List.of(gigPhoto, shopPhoto, oldGigPhoto, othersUnused, shared));
+        Review review = review(me, List.of(reviewPhoto));
+
+        deleteAccount(me);
+
+        for (String url : List.of(face, gigPhoto, reviewPhoto, oldGigPhoto)) assertGone(url);
+        for (int i = 0; i < 100 && !uploads.findByUserId(me.getId()).stream().allMatch(p -> shared.equals(p.getUrl())); i++) Thread.sleep(50);
+        assertEquals(List.of(shared), uploads.findByUserId(me.getId()).stream().map(PhotoUpload::getUrl).toList());
+        for (String url : List.of(shared, othersUnused, shopPhoto)) assertKept(url);
+        JobPost after = jobs.findById(gig.getId()).orElseThrow();
+        assertTrue(jobs.isImageInUse(shopPhoto));
+        for (String url : List.of(gigPhoto, oldGigPhoto, othersUnused)) assertFalse(jobs.isImageInUse(url));
+        assertEquals(gig.getUpdatedAt(), after.getUpdatedAt());
+        Review kept = reviews.findById(review.getId()).orElseThrow();
+        assertNull(kept.getPhotos());
+        assertEquals("Good", kept.getComment());
+        assertEquals(4, kept.getRating());
+    }
+
+    @Test
+    void theSweepFinishesAFailedDeleteAndCoversAccountsDeletedEarlier() throws Exception {
+        String stuck = uploaded("gig", me);
+        doThrow(new IllegalStateException("down")).doNothing().when(cloudinary).deletePhoto(publicId(stuck));
+        deleteAccount(me);
+        verify(cloudinary, timeout(5000)).deletePhoto(publicId(stuck));
+        assertTrue(uploads.existsByPublicId(publicId(stuck)));
+
+        User earlier = user(Role.USER), active = user(Role.USER), suspended = user(Role.USER);
+        earlier.setEmail("deleted-" + earlier.getId() + "@deleted.invalid");
+        earlier.setEnabled(false);
+        suspended.setEnabled(false);
+        users.saveAll(List.of(earlier, suspended));
+        String old = unrecorded("gigs"), rated = unrecorded("reviews"), activePhoto = unrecorded("gigs"), suspendedPhoto = unrecorded("gigs");
+        ended(earlier, List.of(old));
+        review(earlier, List.of(rated));
+        ended(active, List.of(activePhoto));
+        ended(suspended, List.of(suspendedPhoto));
+
+        service.sweepDeletedAccounts();
+
+        for (int i = 0; i < 100 && uploads.existsByPublicId(publicId(stuck)); i++) Thread.sleep(50);
+        assertFalse(uploads.existsByPublicId(publicId(stuck)));
+        assertGone(old);
+        assertGone(rated);
+        assertKept(activePhoto);
+        assertKept(suspendedPhoto);
+        assertFalse(uploads.findDeletedAccountsWithPhotos().contains(earlier.getId()));
     }
 }
