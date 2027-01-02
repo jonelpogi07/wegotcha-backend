@@ -45,6 +45,7 @@ public class UserController {
     private final com.wegotcha.backend.service.BlockService blockService;
     private final com.wegotcha.backend.service.NotificationService notifications;
     private final com.wegotcha.backend.service.EmailSender emails;
+    private final org.springframework.context.ApplicationEventPublisher publisher;
 
     @GetMapping("/me")
     public UserDTO me() { return toMeDto(currentUser.get()); }
@@ -79,6 +80,7 @@ public class UserController {
         }
         if (req.getLastName() != null) u.setLastName(req.getLastName().trim());
         // phone is immutable after registration
+        String oldImage = u.getProfileImage();
         if (req.getBarangay() != null) u.setBarangay(req.getBarangay());
         if (req.getCity() != null) u.setCity(req.getCity());
         if (req.getProfileImage() != null) {
@@ -99,6 +101,10 @@ public class UserController {
         if (req.getIsNegotiable() != null) u.setIsNegotiable(req.getIsNegotiable());
         if (req.getShowActive() != null) u.setShowActive(req.getShowActive());
         userRepository.save(u);
+        if (!java.util.Objects.equals(oldImage, u.getProfileImage())) {
+            publisher.publishEvent(new com.wegotcha.backend.service.PhotosReplacedEvent(u.getId(),
+                com.wegotcha.backend.domain.PhotoUpload.Kind.PROFILE, oldImage == null ? List.of() : List.of(oldImage)));
+        }
         return toMeDto(u);
     }
 

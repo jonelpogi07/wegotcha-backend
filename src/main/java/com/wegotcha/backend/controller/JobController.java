@@ -197,6 +197,13 @@ public class JobController {
         validateImages(req.getImages());
         log.info("Creating gig with {} image(s)", req.getImages() != null ? req.getImages().size() : 0);
         PinDTO venue = Boolean.TRUE.equals(req.getNoVenue()) ? null : resolveVenuePin(req.getLocationLat(), req.getLocationLng(), u);
+        int maxActive = systemSettingsService.getMaxActiveGigs();
+        if (maxActive > 0) {
+            userRepo.findByIdForUpdate(u.getId()); // lock the poster, so two posts at once cannot both take the last place
+            if (jobRepo.countActiveGigs(u.getId()) >= maxActive) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "You've reached the limit for active gigs. Finish or cancel one to post another.");
+            }
+        }
 
         JobPost j = JobPost.builder()
             .title(req.getTitle()).description(req.getDescription()).category(req.getCategory())
@@ -470,7 +477,14 @@ public class JobController {
         j.setScheduledAt(req.getScheduledAt()); j.setEstimatedDuration(req.getEstimatedDuration());
         validateImages(req.getImages());
         log.info("Updating gig id={} with {} image(s)", id, req.getImages() != null ? req.getImages().size() : 0);
+        List<String> removed = j.getImages() == null ? new java.util.ArrayList<>() : new java.util.ArrayList<>(j.getImages());
+        if (req.getImages() != null) removed.removeAll(req.getImages());
+        removed.removeIf(Objects::isNull);
         j.setImages(req.getImages());
+        if (!removed.isEmpty()) {
+            publisher.publishEvent(new com.wegotcha.backend.service.PhotosReplacedEvent(currentUserObj.getId(),
+                    com.wegotcha.backend.domain.PhotoUpload.Kind.GIG, removed));
+        }
         // Older app versions send no color: keep the saved one.
         if (req.getCardColor() != null) j.setCardColor(req.getCardColor());
         if (req.getCardDesign() != null) j.setCardDesign(req.getCardDesign());

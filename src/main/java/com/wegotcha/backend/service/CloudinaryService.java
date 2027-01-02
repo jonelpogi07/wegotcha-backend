@@ -89,7 +89,7 @@ public class CloudinaryService {
                 "resource_type", "image",
                 "allowed_formats", "jpg,png,webp,gif")).get("secure_url");
         } catch (Exception e) {
-            log.error("Chat photo upload failed", e);
+            log.error("Photo upload failed", e);
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not upload the photo. Please try again.");
         }
     }

@@ -1,6 +1,9 @@
 package com.wegotcha.backend.controller;
 
+import com.wegotcha.backend.domain.PhotoUpload;
+import com.wegotcha.backend.common.CurrentUser;
 import com.wegotcha.backend.service.CloudinaryService;
+import com.wegotcha.backend.service.PhotoUploadService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -10,16 +13,16 @@ import org.springframework.web.multipart.MultipartFile;
 @RequiredArgsConstructor
 public class UploadController {
     private final CloudinaryService cloudinaryService;
+    private final PhotoUploadService photoUploads;
+    private final CurrentUser currentUser;
 
     @PostMapping("/profile")
     public java.util.Map<String,String> profile(@RequestParam("file") MultipartFile file) {
-        var r = cloudinaryService.upload(file, "gig-marketplace/profiles");
-        return java.util.Map.of("url", r.secureUrl());
+        return java.util.Map.of("url", photoUploads.upload(currentUser.get().getId(), PhotoUpload.Kind.PROFILE, file));
     }
     @PostMapping("/gig")
     public java.util.Map<String,String> gig(@RequestParam("file") MultipartFile file) {
-        var r = cloudinaryService.upload(file, "gig-marketplace/gigs");
-        return java.util.Map.of("url", r.secureUrl());
+        return java.util.Map.of("url", photoUploads.upload(currentUser.get().getId(), PhotoUpload.Kind.GIG, file));
     }
     @PostMapping("/merchant")
     public java.util.Map<String,String> merchant(@RequestParam("file") MultipartFile file) {

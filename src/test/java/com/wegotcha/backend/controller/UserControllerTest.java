@@ -24,7 +24,7 @@ class UserControllerTest {
     private final com.wegotcha.backend.service.NotificationService notifications = mock(com.wegotcha.backend.service.NotificationService.class);
     private final com.wegotcha.backend.service.EmailSender emails = mock(com.wegotcha.backend.service.EmailSender.class);
     private final UserController controller =
-        new UserController(currentUser, users, mock(ReviewRepository.class), services, org.mockito.Mockito.mock(com.wegotcha.backend.service.AccountExportService.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.AccountDeletionService.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), notifications, emails);
+        new UserController(currentUser, users, mock(ReviewRepository.class), services, org.mockito.Mockito.mock(com.wegotcha.backend.service.AccountExportService.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.AccountDeletionService.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), notifications, emails, org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
 
     private UpdateLocationRequest pin(Double lat, Double lng) {
         UpdateLocationRequest r = new UpdateLocationRequest();

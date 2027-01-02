@@ -110,6 +110,17 @@ public class SystemSettings {
     @Builder.Default
     private Integer inviteFriendCoins = 0;
 
+    /** Photo and gig limits per person. 0 means no limit. */
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    @Builder.Default
+    private Integer maxActiveGigs = 0;
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    @Builder.Default
+    private Integer gigPhotosPerDay = 0;
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    @Builder.Default
+    private Integer profilePhotosPerDay = 0;
+
     @Column(length = 1000)
     private String gcashQrUrl;
     @Column(length = 1000)

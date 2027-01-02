@@ -117,6 +117,9 @@ public class AdminController {
             if (request.getGigsterFeePercent() != null) settings.setGigsterFeePercent(request.getGigsterFeePercent());
             if (request.getInviteInviterCoins() != null) settings.setInviteInviterCoins(request.getInviteInviterCoins());
             if (request.getInviteFriendCoins() != null) settings.setInviteFriendCoins(request.getInviteFriendCoins());
+            if (request.getMaxActiveGigs() != null) settings.setMaxActiveGigs(request.getMaxActiveGigs());
+            if (request.getGigPhotosPerDay() != null) settings.setGigPhotosPerDay(request.getGigPhotosPerDay());
+            if (request.getProfilePhotosPerDay() != null) settings.setProfilePhotosPerDay(request.getProfilePhotosPerDay());
             if (request.getGcashQrUrl() != null) settings.setGcashQrUrl(request.getGcashQrUrl());
             if (request.getDisplayQrUrl() != null) settings.setDisplayQrUrl(request.getDisplayQrUrl());
             if (request.getGcashAccountName() != null) settings.setGcashAccountName(request.getGcashAccountName());
@@ -366,6 +369,9 @@ public class AdminController {
             .gigsterFeePercent(com.wegotcha.backend.service.ServiceFee.percent(settings.getGigsterFeePercent()))
             .inviteInviterCoins(settings.getInviteInviterCoins())
             .inviteFriendCoins(settings.getInviteFriendCoins())
+            .maxActiveGigs(settings.getMaxActiveGigs())
+            .gigPhotosPerDay(settings.getGigPhotosPerDay())
+            .profilePhotosPerDay(settings.getProfilePhotosPerDay())
             .gcashQrUrl(settings.getGcashQrUrl())
             .displayQrUrl(settings.getDisplayQrUrl())
             .gcashAccountName(settings.getGcashAccountName())

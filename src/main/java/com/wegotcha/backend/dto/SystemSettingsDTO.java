@@ -37,6 +37,9 @@ public class SystemSettingsDTO {
     int gigsterFeePercent;
     int inviteInviterCoins;
     int inviteFriendCoins;
+    int maxActiveGigs;
+    int gigPhotosPerDay;
+    int profilePhotosPerDay;
     String gcashQrUrl;
     String displayQrUrl;
     String gcashAccountName;

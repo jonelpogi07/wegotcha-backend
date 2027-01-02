@@ -58,6 +58,9 @@ public class SystemSettingsService {
     public int getStandardGigPostCost() { return getOrCreate().getStandardGigPostCost(); }
     public int getStandardScreeningUnlockCost() { return getOrCreate().getStandardScreeningUnlockCost(); }
     public int getMinGigRate() { return getOrCreate().getMinGigRate(); }
+    public int getMaxActiveGigs() { return getOrCreate().getMaxActiveGigs(); }
+    public int getGigPhotosPerDay() { return getOrCreate().getGigPhotosPerDay(); }
+    public int getProfilePhotosPerDay() { return getOrCreate().getProfilePhotosPerDay(); }
     public boolean isMerchantsEnabled() { return Boolean.TRUE.equals(getOrCreate().getMerchantsEnabled()); }
     public boolean isServicesEnabled() { return Boolean.TRUE.equals(getOrCreate().getServicesEnabled()); }
     public boolean isPropertiesEnabled() { return Boolean.TRUE.equals(getOrCreate().getPropertiesEnabled()); }

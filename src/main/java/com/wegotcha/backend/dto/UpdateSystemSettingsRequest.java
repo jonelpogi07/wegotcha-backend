@@ -56,6 +56,12 @@ public class UpdateSystemSettingsRequest {
     private Integer inviteInviterCoins;
     @Min(0) @Max(1000)
     private Integer inviteFriendCoins;
+    @Min(0) @Max(1000)
+    private Integer maxActiveGigs;
+    @Min(0) @Max(1000)
+    private Integer gigPhotosPerDay;
+    @Min(0) @Max(1000)
+    private Integer profilePhotosPerDay;
     @jakarta.validation.constraints.Size(max = 1000)
     private String gcashQrUrl;
     @jakarta.validation.constraints.Size(max = 1000)
