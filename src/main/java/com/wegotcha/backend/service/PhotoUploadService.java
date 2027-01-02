@@ -56,8 +56,8 @@ public class PhotoUploadService {
             return url;
         } catch (RuntimeException e) {
             // A failed try must not use up the limit. The upload may still have arrived, so try to delete it too.
+            delete(row.getPublicId()); // first: never throws, and the row delete fails if the database is down
             uploads.deleteById(row.getId());
-            delete(row.getPublicId());
             throw e;
         }
     }
