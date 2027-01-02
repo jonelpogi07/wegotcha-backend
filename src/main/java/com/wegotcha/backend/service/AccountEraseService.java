@@ -41,15 +41,18 @@ public class AccountEraseService {
     private static final String MY_ROOMS = "(SELECT r.id FROM room_types r JOIN properties p ON p.id = r.property_id WHERE p.owner_id = :u)";
 
     private static final List<String> ERASE = List.of(
-        // Gigs: the title, price and dates stay for the worker's records.
+        // Gigs: the title, price and dates stay for the worker's records. The gig page needs a description, so it is empty, not NULL.
         "DELETE FROM job_post_images WHERE job_post_id IN (SELECT id FROM job_posts WHERE poster_id = :u)",
         "UPDATE job_order_items SET notes = NULL WHERE job_id IN (SELECT id FROM job_posts WHERE poster_id = :u)",
-        "UPDATE job_posts SET description = NULL, landmark = NULL, barangay = NULL, city = NULL, location_lat = NULL, location_lng = NULL WHERE poster_id = :u",
+        "UPDATE job_posts SET description = '', landmark = NULL, barangay = NULL, city = NULL, location_lat = NULL, location_lng = NULL WHERE poster_id = :u",
         "UPDATE applications SET pitch = NULL WHERE applicant_id = :u",
         offerNotes("applicant_id = :u", "APPLICANT"),
         offerNotes("job_id IN (SELECT id FROM job_posts WHERE poster_id = :u)", "POSTER"),
         "UPDATE reviews SET comment = NULL, photos = NULL WHERE reviewer_id = :u",
         "DELETE FROM chat_messages WHERE sender_id = :u",
+        // "Accepted" and "Withdrew" lines of the chat hold the gigster's name.
+        "UPDATE chat_messages SET data = regexp_replace(data, '\"gigsterName\":\"([^\"\\\\]|\\\\.)*\"', '\"gigsterName\":\"Deleted user\"') "
+            + "WHERE type = 'marker' AND thread_id IN (SELECT id FROM applications WHERE applicant_id = :u)",
         // Orders and stays they made.
         "UPDATE merchant_order_items SET notes = NULL WHERE order_id IN (SELECT id FROM merchant_orders WHERE client_id = :u)",
         "UPDATE merchant_orders SET barangay = NULL, city = NULL, landmark = NULL, dropoff_lat = NULL, dropoff_lng = NULL, dropoff_label = NULL WHERE client_id = :u",
@@ -66,9 +69,25 @@ public class AccountEraseService {
         "DELETE FROM property_photos WHERE property_id IN (SELECT id FROM properties WHERE owner_id = :u)",
         "UPDATE properties SET name = 'Deleted stay', description = NULL, thumbnail_image = NULL, barangay = '', city = '', lat = NULL, lng = NULL WHERE owner_id = :u",
         "UPDATE partner_riders SET valid_id_url = NULL, plate_number = NULL, last_lat = NULL, last_lng = NULL, location_updated_at = NULL, admin_note = NULL WHERE user_id = :u",
-        // An alert about them can hold their name.
+        // An alert about them can hold their name. Found by what it is about, never by the name: others can have the same one.
         "DELETE FROM notifications WHERE user_id = :u OR actor_id = :u",
+        alerts("'remind-today', 'remind-tomorrow'", "job_posts j LEFT JOIN applications a ON a.id = j.accepted_application_id WHERE j.poster_id = :u OR a.applicant_id = :u", "j.id"),
+        alerts("'remind-stay-today', 'remind-stay-tomorrow'", "stay_bookings WHERE guest_id = :u", "id"),
+        alerts("'strike'", "reports WHERE target_user_id = :u", "id"),
+        alerts("'report-new'", "reports WHERE reporter_id = :u", "id"),
+        alerts("'appeal-new'", "appeals WHERE appellant_id = :u", "id"),
+        alerts("'topup-new'", "gigcoin_topup_requests WHERE user_id = :u", "id"),
+        alerts("'rider-new'", "partner_riders WHERE user_id = :u", "id"),
+        alerts("'store-new'", "merchants WHERE owner_id = :u", "id"),
+        alerts("'service-new'", "service_providers WHERE owner_id = :u", "id"),
+        alerts("'property-new'", "properties WHERE owner_id = :u", "id"),
         "DELETE FROM user_blocks WHERE blocker_id = :u OR blocked_id = :u");
+
+    /** Alert keys look like "kind:id" or "kind:id:more". */
+    private static String alerts(String kinds, String from, String id) {
+        return "DELETE FROM notifications WHERE split_part(event_key, ':', 1) IN (" + kinds + ") AND split_part(event_key, ':', 2) IN (SELECT CAST("
+            + id + " AS text) FROM " + from + ")";
+    }
 
     /** Takes the notes of one side out of the price talks; the prices stay. */
     private static String offerNotes(String where, String side) {

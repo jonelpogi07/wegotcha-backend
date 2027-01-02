@@ -5,14 +5,17 @@ import com.wegotcha.backend.common.UploadUrl;
 import com.wegotcha.backend.domain.*;
 import com.wegotcha.backend.repository.PhotoUploadRepository;
 import com.wegotcha.backend.repository.UserRepository;
+import com.wegotcha.backend.security.JwtService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -28,9 +31,11 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 /** What is left of a deleted account after 30 days, on a real database. No test transaction: each step commits. */
 @SpringBootTest
+@AutoConfigureMockMvc
 class AccountEraseTest {
     @Autowired AccountDeletionService accounts;
     @Autowired AccountEraseService erase;
@@ -40,6 +45,10 @@ class AccountEraseTest {
     @Autowired EntityManager em;
     @Autowired TransactionTemplate tx;
     @Autowired JdbcTemplate db;
+    @Autowired MockMvc http;
+    @Autowired JwtService jwt;
+    @Autowired StrikeService strikes;
+    @Autowired ChatNotificationService chatNotices;
     @MockBean CloudinaryService cloudinary;
 
     /** In every text of theirs that must go. */
@@ -146,6 +155,11 @@ class AccountEraseTest {
     void afterThirtyDaysNothingOfTheirsIsLeftAndNobodyElseLosesAnything() {
         String theirs = "theirs" + UUID.randomUUID().toString().replace("-", "");
         String face = mine("profiles"), qr = mine("rider-documents"), sharedWithOther = link("merchant-products"), chatPhotoReport = link("gigs");
+        User admin = user();
+        admin.setRole(Role.ADMIN);
+        users.save(admin);
+        other.setFirstName(theirs);
+        users.save(other);
         me.setFirstName(gone); me.setProfileImage(face); me.setGcashQrUrl(qr); me.setBio(gone); me.setPhone("09" + System.nanoTime() % 1_000_000_000L);
         users.save(me);
         // theirs: a store, a service, work, a stay, a rider account
@@ -165,7 +179,7 @@ class AccountEraseTest {
         JobPost myGig = save(JobPost.builder().title("Title kept").description(gone).landmark(gone).barangay(gone).city(gone).locationLat(1.0).locationLng(1.0)
             .status(JobStatus.COMPLETED).poster(me).amount(500.0).images(new ArrayList<>(List.of(mine("gigs")))).build());
         Application toMe = application(myGig, other, theirs, gone, theirs);
-        JobPost otherGig = save(JobPost.builder().title(theirs).description(theirs).barangay(theirs).status(JobStatus.COMPLETED).poster(other)
+        JobPost otherGig = save(JobPost.builder().isScreened(true).title(theirs).description(theirs).barangay(theirs).status(JobStatus.COMPLETED).poster(other)
             .images(new ArrayList<>(List.of(chatPhotoReport))).build());
         Application fromMe = application(otherGig, me, gone, theirs, gone);
         Review myReview = save(Review.builder().workType(Review.WorkType.STANDARD).workId(System.nanoTime()).reviewer(me).revieweeId(other.getId())
@@ -185,6 +199,20 @@ class AccountEraseTest {
         save(Notification.builder().user(other).type("GIG").title("t").body(theirs).build());
         save(UserBlock.builder().blocker(other).blocked(me).build());
         report(other, me, ReportStatus.REJECTED);
+        // Texts the server itself writes with a name in them
+        chatNotices.postWithdrawalNotice(fromMe.getId(), me, other, "t", "");
+        save(Notification.builder().user(other).type("GIG").title("t").body("with " + gone).eventKey("remind-today:" + myGig.getId() + ":x").build());
+        save(Notification.builder().user(other).type("GIG").title("t").body("for " + gone).eventKey("remind-tomorrow:" + gigIWorkedOn(gone).getId() + ":x").build());
+        save(Notification.builder().user(other).type("STAY").title("t").body(gone + " arrives").eventKey("remind-stay-today:" + myBooking.getId() + ":x").build());
+        for (int i = 0; i < 3; i++) {
+            Report noShow = save(Report.builder().reporter(other).targetUser(me).type(ReportType.GIG_REPORT).reason("No-show").status(ReportStatus.PENDING).build());
+            tx.executeWithoutResult(t -> strikes.confirm(em.find(Report.class, noShow.getId())));
+        }
+        db.update("UPDATE reports SET reported_at = ? WHERE target_user_id = ?", ManilaTime.now().minusMonths(7), me.getId());
+        db.update("UPDATE users SET paused_until = NULL WHERE id = ?", me.getId());
+        save(Report.builder().reporter(me).targetUser(other).type(ReportType.USER_REPORT).reason("Other").status(ReportStatus.RESOLVED).build());
+        save(GigcoinTopupRequest.builder().user(me).referenceNumber(UUID.randomUUID().toString()).amountPhp(50).gigcoinsAmount(50).paymentMethod("GCASH").status(TopupStatus.APPROVED).build());
+        for (String kind : List.of("strike", "store-new", "service-new", "property-new", "rider-new", "report-new", "topup-new")) awaitAlert(kind);
         assertEquals(17, find(gone).size(), "the marker must be in every table first: " + find(gone));
 
         delete(me);
@@ -220,6 +248,14 @@ class AccountEraseTest {
             String talk = db.queryForObject("SELECT CAST(offer_history AS text) FROM applications WHERE id = ?", String.class, a.getId());
             assertTrue(talk.contains(theirs) && talk.contains("450") && talk.contains("400"), talk);
         }
+        pagesStillOpen(other, List.of("/jobs/" + myGig.getId(), "/jobs/" + otherGig.getId(), "/jobs/mine", "/applications/mine", "/applications/job/" + otherGig.getId(),
+            "/merchant-orders/mine", "/merchant-orders/store", "/merchant-orders/" + mineThere.getId(), "/stays/mine", "/stays/property/" + otherStay.getId(),
+            "/stays/" + myBooking.getId(), "/chat/threads", "/chat/threads/" + toMe.getId() + "/messages", "/chat/threads/" + fromMe.getId() + "/messages",
+            "/users/" + other.getId() + "/reviews", "/merchants/" + otherStore.getId() + "/reviews", "/notifications", "/reports", "/favorites", "/blocks", "/users/me/export"));
+        pagesStillOpen(admin, List.of("/admin/overview", "/admin/gigs", "/admin/gigs/" + myGig.getId(), "/admin/applications", "/admin/users", "/admin/reports",
+            "/admin/merchants", "/admin/merchants/" + store.getId(), "/admin/service-providers", "/admin/service-providers/" + service.getId(),
+            "/admin/properties", "/admin/properties/" + property.getId(), "/admin/stays", "/admin/products"));
+        assertEquals("", db.queryForObject("SELECT description FROM job_posts WHERE id = ?", String.class, myGig.getId()));
         // Records stay.
         assertEquals("Title kept", db.queryForObject("SELECT title FROM job_posts WHERE id = ?", String.class, myGig.getId()));
         assertEquals(4, db.queryForObject("SELECT rating FROM reviews WHERE id = ?", Integer.class, myReview.getId()));
@@ -227,6 +263,34 @@ class AccountEraseTest {
         assertEquals(900.0, db.queryForObject("SELECT total_price FROM stay_bookings WHERE id = ?", Double.class, myBooking.getId()));
         assertEquals("Deleted store", db.queryForObject("SELECT name FROM merchants WHERE id = ?", String.class, store.getId()));
         assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM reports WHERE target_user_id = ? AND note = 'note kept'", Integer.class, me.getId()));
+    }
+
+    private JobPost gigIWorkedOn(String pitch) {
+        JobPost job = save(JobPost.builder().title("t").status(JobStatus.COMPLETED).poster(other).build());
+        Application mine = save(Application.builder().job(job).applicant(me).pitch(pitch).status(ApplicationStatus.ACCEPTED).build());
+        db.update("UPDATE job_posts SET accepted_application_id = ? WHERE id = ?", mine.getId(), job.getId());
+        return job;
+    }
+
+    /** These alerts are written on another thread. */
+    private void awaitAlert(String kind) {
+        for (int i = 0; i < 100; i++) {
+            if (db.queryForObject("SELECT COUNT(*) FROM notifications WHERE event_key LIKE ? AND actor_id IS NULL AND body LIKE ?", Integer.class, kind + ":%", "%" + gone + "%") > 0) return;
+            try { Thread.sleep(50); } catch (InterruptedException e) { throw new IllegalStateException(e); }
+        }
+        fail("no " + kind + " alert with the name");
+    }
+
+    private void pagesStillOpen(User who, List<String> paths) {
+        for (String path : paths) {
+            try {
+                var res = http.perform(get("/api/v1" + path).header("Authorization", "Bearer " + jwt.issue(who))).andReturn().getResponse();
+                assertEquals(200, res.getStatus(), path + " " + res.getContentAsString());
+                assertFalse(res.getContentAsString().contains(gone), path);
+            } catch (Exception e) {
+                throw new AssertionError(path, e);
+            }
+        }
     }
 
     private static String withoutTalks(String rows) { return rows.replaceAll("(?m)^applications.*\n", ""); }
@@ -244,7 +308,7 @@ class AccountEraseTest {
         db.update("UPDATE reports SET status = 'RESOLVED' WHERE id = ?", r.getId());
         erase.sweep();
         assertTrue(erased(me));
-        assertNull(db.queryForObject("SELECT description FROM job_posts WHERE id = ?", String.class, gig.getId()));
+        assertEquals("", db.queryForObject("SELECT description FROM job_posts WHERE id = ?", String.class, gig.getId()));
     }
 
     @Test
