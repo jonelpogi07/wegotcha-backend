@@ -22,7 +22,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
             "AND (m.type IS NULL OR m.type <> 'system') ORDER BY m.createdAt DESC, m.id DESC")
     List<ChatMessage> findVisibleLatest(@org.springframework.data.repository.query.Param("threadId") Long threadId, Pageable p);
     @org.springframework.data.jpa.repository.Query("SELECT CASE WHEN COUNT(m) > 0 THEN true ELSE false END FROM ChatMessage m " +
-            "WHERE m.threadId = :threadId AND (m.type IS NULL OR m.type IN ('text', 'marker'))")
+            "WHERE m.threadId = :threadId AND (m.type IS NULL OR m.type IN ('text', 'marker', 'photo'))")
     boolean hasConversation(@org.springframework.data.repository.query.Param("threadId") Long threadId);
     @org.springframework.data.jpa.repository.Query("SELECT m FROM ChatMessage m WHERE m.threadId = :threadId AND m.id > :afterId " +
             "AND (m.type IS NULL OR m.type <> 'system') ORDER BY m.id ASC")

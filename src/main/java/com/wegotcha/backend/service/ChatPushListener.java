@@ -20,7 +20,7 @@ public class ChatPushListener {
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onSent(ChatMessageSentEvent e) {
-        if (e.type() != null && !"text".equals(e.type())) return; // marker/system/report/appeal rows never push
+        if (e.type() != null && !"text".equals(e.type()) && !"photo".equals(e.type())) return; // marker/system/report/appeal rows never push
         if (e.recipientId() == null || e.recipientId().equals(e.senderId())) return;
         String body = preview(e.body());
         if (body.isEmpty()) return;

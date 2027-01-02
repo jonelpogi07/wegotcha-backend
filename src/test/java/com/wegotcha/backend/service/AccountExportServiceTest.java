@@ -18,7 +18,8 @@ class AccountExportServiceTest {
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final GigCoinTransactionRepository ledger = mock(GigCoinTransactionRepository.class);
     private final ChatMessageRepository chat = mock(ChatMessageRepository.class);
-    private final AccountExportService service = new AccountExportService(jobs, applications, reviews, ledger, chat, mock(FavoriteRepository.class), mock(SavedPinRepository.class), mock(InviteService.class));
+    private final AccountExportService service = new AccountExportService(jobs, applications, reviews, ledger, chat, mock(FavoriteRepository.class), mock(SavedPinRepository.class), mock(InviteService.class),
+        mock(com.wegotcha.backend.repository.ChatPhotoRepository.class));
 
     private final User me = User.builder().id(1L).email("me@example.com").password("secret-hash")
         .firstName("Me").lastName("User").tokenVersion(7).build();

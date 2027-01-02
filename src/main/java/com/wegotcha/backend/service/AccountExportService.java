@@ -25,6 +25,7 @@ public class AccountExportService {
     private final FavoriteRepository favoriteRepo;
     private final SavedPinRepository savedPinRepo;
     private final InviteService invites;
+    private final ChatPhotoRepository chatPhotoRepo;
 
     @Transactional(readOnly = true)
     public Map<String, Object> export(User u) {
@@ -105,6 +106,15 @@ public class AccountExportService {
             row.put("threadId", m.getThreadId());
             row.put("body", m.getBody());
             row.put("createdAt", m.getCreatedAt());
+            return row;
+        }).toList());
+
+        // From the photo records, so what staff sent under a business's name is listed for them.
+        out.put("chatPhotosSent", chatPhotoRepo.findByUserIdOrderByIdAsc(u.getId()).stream().filter(p -> p.getMessageId() != null).map(p -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("threadId", p.getThreadId());
+            row.put("url", p.getDeletedAt() == null ? p.getUrl() : null); // null once deleted
+            row.put("createdAt", p.getCreatedAt());
             return row;
         }).toList());
 

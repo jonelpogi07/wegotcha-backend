@@ -62,13 +62,36 @@ public class CloudinaryService {
 
     /** Throws unless the photo is really gone. */
     public void deletePrivate(String publicId) {
+        destroy(publicId, PRIVATE);
+    }
+
+    /** Same, for a photo shown by its link. */
+    public void deletePhoto(String publicId) {
+        destroy(publicId, "upload");
+    }
+
+    private void destroy(String publicId, String type) {
         Object result;
         try {
-            result = cloudinary.uploader().destroy(publicId, Map.of("type", PRIVATE, "invalidate", true)).get("result");
+            result = cloudinary.uploader().destroy(publicId, Map.of("type", type, "invalidate", true)).get("result");
         } catch (Exception e) {
             throw new IllegalStateException("Photo delete failed", e);
         }
         if (!"ok".equals(result) && !"not found".equals(result)) throw new IllegalStateException("Photo delete answered " + result);
+    }
+
+    /** Uploads under a name chosen before the upload, so a crash leaves nothing unknown behind. Returns the link. */
+    public String uploadAs(MultipartFile file, String publicId) {
+        byte[] bytes = readImage(file);
+        try {
+            return (String) cloudinary.uploader().upload(bytes, Map.of(
+                "public_id", publicId,
+                "resource_type", "image",
+                "allowed_formats", "jpg,png,webp,gif")).get("secure_url");
+        } catch (Exception e) {
+            log.error("Chat photo upload failed", e);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not upload the photo. Please try again.");
+        }
     }
 
     public UploadResult upload(MultipartFile file, String folder) {
@@ -90,7 +113,7 @@ public class CloudinaryService {
         }
     }
 
-    private static byte[] readImage(MultipartFile file) {
+    static byte[] readImage(MultipartFile file) {
         if (file == null || file.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File must not be empty");
         if (file.getSize() > MAX_SIZE) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File too large (max 8 MB)");
         String ct = file.getContentType();

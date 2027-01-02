@@ -34,7 +34,8 @@ class ChatControllerInboxTest {
     private final ChatController controller = new ChatController(msgRepo, appRepo, jobRepo, reportRepo, appealRepo,
             currentUser, mock(ReportService.class), new ObjectMapper(), stayRepo, mock(ApplicationAccessService.class),
             mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class),
-            mock(com.wegotcha.backend.service.OrderChatService.class), com.wegotcha.backend.support.TestStaff.none());
+            mock(com.wegotcha.backend.service.OrderChatService.class), com.wegotcha.backend.support.TestStaff.none(),
+            mock(com.wegotcha.backend.service.ChatPhotoService.class));
 
     private final User poster = User.builder().id(7L).firstName("Pia").build();
     private final User applicant = User.builder().id(8L).firstName("Ali").build();
@@ -140,6 +141,6 @@ class ChatControllerInboxTest {
             assertTrue(jpql.contains("(m.type IS NULL OR m.type <> 'system')"), name);
         }
         String has = ChatMessageRepository.class.getMethod("hasConversation", Long.class).getAnnotation(Query.class).value();
-        assertTrue(has.contains("m.type IS NULL OR m.type IN ('text', 'marker')"));
+        assertTrue(has.contains("m.type IS NULL OR m.type IN ('text', 'marker', 'photo')"));
     }
 }

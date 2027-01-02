@@ -36,6 +36,7 @@ public class ChatController {
     private final com.wegotcha.backend.service.BlockService blockService;
     private final com.wegotcha.backend.service.OrderChatService orderChat;
     private final com.wegotcha.backend.service.BusinessStaffService staff;
+    private final com.wegotcha.backend.service.ChatPhotoService photos;
 
     @GetMapping("/threads")
     public List<ChatThreadDTO> threads() {
@@ -328,6 +329,31 @@ public class ChatController {
     @org.springframework.transaction.annotation.Transactional
     public ChatMessageDTO send(@PathVariable Long threadId,
                                @jakarta.validation.Valid @RequestBody com.wegotcha.backend.dto.SendMessageRequest body) {
+        Writer w = writer(threadId);
+        ChatMessage m = post(w, ChatMessage.builder().threadId(threadId).body(body.getBody().trim()).build());
+        return sentDto(m, w.user().getId());
+    }
+
+    // Not transactional: the upload is slow. ChatPhotoService saves the message in its own transaction.
+    @PostMapping(value = "/threads/{threadId}/photos", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ChatMessageDTO sendPhoto(@PathVariable Long threadId,
+                                    @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+                                    @RequestParam("clientKey") String clientKey) {
+        // Report threads sit just below zero; they take text only.
+        if (threadId < 0 && threadId > -com.wegotcha.backend.service.ChatNotificationService.GIG_THREAD_BASE) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.FORBIDDEN, "Photos can't be sent here");
+        }
+        Writer w = writer(threadId);
+        ChatMessage m = photos.send(w.user().getId(), threadId, clientKey, file, data -> post(w,
+            ChatMessage.builder().threadId(threadId).type("photo").body("Photo").data(data).build()));
+        return sentDto(m, w.user().getId());
+    }
+
+    /** Someone allowed to write in a thread now. {@code me} is who they speak as; {@code recipient} can be null. */
+    private record Writer(User user, Application application, User me, User recipient) {}
+
+    private Writer writer(Long threadId) {
         User u = currentUser.requireNonAdmin();
         if (com.wegotcha.backend.service.ChatNotificationService.isGigThread(threadId)) {
             throw new org.springframework.web.server.ResponseStatusException(
@@ -358,25 +384,39 @@ public class ChatController {
                 "You cannot send messages to this user. Unblock them first.");
         }
 
-        ChatMessage m = ChatMessage.builder().threadId(threadId).sender(me).sentById(me == u ? null : u.getId()).body(body.getBody().trim()).build();
+        return new Writer(u, application, me, recipient);
+    }
+
+    /** Saves the message and announces it. Call inside a transaction. */
+    private ChatMessage post(Writer w, ChatMessage m) {
+        User me = w.me(), u = w.user(), recipient = w.recipient();
+        Long threadId = m.getThreadId();
+        m.setSender(me);
+        m.setSentById(me == u ? null : u.getId());
         msgRepo.save(m);
         if (recipient != null) {
             String name = ((me.getFirstName() != null ? me.getFirstName() : "") + " "
                 + (me.getLastName() != null ? me.getLastName() : "")).trim();
             List<User> to = new ArrayList<>(List.of(recipient));
-            to.addAll(staffBeside(threadId, application, recipient));
+            to.addAll(staffBeside(threadId, w.application(), recipient));
             for (User r : to) {
                 publisher.publishEvent(new com.wegotcha.backend.service.ChatMessageSentEvent(
                     threadId, m.getId(), u.getId(), name, r.getId(), m.getBody(), m.getType()));
             }
         }
+        return m;
+    }
+
+    private static ChatMessageDTO sentDto(ChatMessage m, Long senderId) {
         ChatMessageDTO d = new ChatMessageDTO();
-        d.setId(m.getId()); 
-        d.setThreadId(m.getThreadId()); 
-        d.setSenderId(u.getId());
-        d.setBody(m.getBody()); 
-        d.setCreatedAt(m.getCreatedAt()); 
-        d.setType("text");
+        d.setId(m.getId());
+        d.setThreadId(m.getThreadId());
+        d.setSenderId(senderId);
+        d.setBody(m.getBody());
+        d.setCreatedAt(m.getCreatedAt());
+        d.setReadAt(m.getReadAt());
+        d.setType(m.getType() != null ? m.getType() : "text");
+        d.setData(m.getData());
         return d;
     }
 
