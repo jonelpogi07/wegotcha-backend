@@ -22,7 +22,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Gig and profile photos: reserve a row under a lock, upload outside any transaction, and delete them once replaced.
+ * Gig, profile and review photos: reserve a row under a lock, then upload outside any transaction. Replaced gig and
+ * profile photos are deleted.
  * TransactionTemplate on purpose: an annotation is ignored when a class calls its own method.
  */
 @Slf4j
@@ -63,17 +64,21 @@ public class PhotoUploadService {
     }
 
     private PhotoUpload reserve(Long userId, PhotoUpload.Kind kind) {
-        boolean gig = kind == PhotoUpload.Kind.GIG;
-        int limit = gig ? settings.getGigPhotosPerDay() : settings.getProfilePhotosPerDay();
+        int limit = switch (kind) {
+            case GIG -> settings.getGigPhotosPerDay();
+            case PROFILE -> settings.getProfilePhotosPerDay();
+            case REVIEW -> settings.getReviewPhotosPerDay();
+        };
+        String name = kind.name().toLowerCase(java.util.Locale.ROOT);
         if (limit > 0) {
             uploads.lockReservations(userId);
             if (uploads.countByUserIdAndKindAndCreatedAtGreaterThanEqual(userId, kind, ManilaTime.today().atStartOfDay()) >= limit) {
                 throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                        "You've reached today's limit for " + (gig ? "gig" : "profile") + " photos. Please try again tomorrow.");
+                        "You've reached today's limit for " + name + " photos. Please try again tomorrow.");
             }
         }
         return uploads.save(PhotoUpload.builder().userId(userId).kind(kind).createdAt(ManilaTime.now())
-                .publicId("gig-marketplace/" + (gig ? "gigs/" : "profiles/") + UUID.randomUUID()).build());
+                .publicId("gig-marketplace/" + name + "s/" + UUID.randomUUID()).build());
     }
 
     // After the commit, on another thread. fallbackExecution: the profile save has no surrounding transaction.
@@ -93,7 +98,7 @@ public class PhotoUploadService {
                         .forEach(p -> candidates.put(p.getId(), p)));
             }
             for (PhotoUpload p : candidates.values()) {
-                if (p.getUrl().equals(profile) || jobs.isImageInUse(p.getUrl()) || !delete(p.getPublicId())) continue;
+                if (p.getKind() == PhotoUpload.Kind.REVIEW || p.getUrl().equals(profile) || jobs.isImageInUse(p.getUrl()) || !delete(p.getPublicId())) continue;
                 p.setDeletedAt(ManilaTime.now());
                 uploads.save(p);
             }

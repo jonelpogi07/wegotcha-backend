@@ -120,6 +120,9 @@ public class SystemSettings {
     @Column(nullable = false, columnDefinition = "integer default 0")
     @Builder.Default
     private Integer profilePhotosPerDay = 0;
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    @Builder.Default
+    private Integer reviewPhotosPerDay = 0;
 
     @Column(length = 1000)
     private String gcashQrUrl;

@@ -120,6 +120,7 @@ public class AdminController {
             if (request.getMaxActiveGigs() != null) settings.setMaxActiveGigs(request.getMaxActiveGigs());
             if (request.getGigPhotosPerDay() != null) settings.setGigPhotosPerDay(request.getGigPhotosPerDay());
             if (request.getProfilePhotosPerDay() != null) settings.setProfilePhotosPerDay(request.getProfilePhotosPerDay());
+            if (request.getReviewPhotosPerDay() != null) settings.setReviewPhotosPerDay(request.getReviewPhotosPerDay());
             if (request.getGcashQrUrl() != null) settings.setGcashQrUrl(request.getGcashQrUrl());
             if (request.getDisplayQrUrl() != null) settings.setDisplayQrUrl(request.getDisplayQrUrl());
             if (request.getGcashAccountName() != null) settings.setGcashAccountName(request.getGcashAccountName());
@@ -372,6 +373,7 @@ public class AdminController {
             .maxActiveGigs(settings.getMaxActiveGigs())
             .gigPhotosPerDay(settings.getGigPhotosPerDay())
             .profilePhotosPerDay(settings.getProfilePhotosPerDay())
+            .reviewPhotosPerDay(settings.getReviewPhotosPerDay())
             .gcashQrUrl(settings.getGcashQrUrl())
             .displayQrUrl(settings.getDisplayQrUrl())
             .gcashAccountName(settings.getGcashAccountName())

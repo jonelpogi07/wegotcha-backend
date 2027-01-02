@@ -62,6 +62,8 @@ public class UpdateSystemSettingsRequest {
     private Integer gigPhotosPerDay;
     @Min(0) @Max(1000)
     private Integer profilePhotosPerDay;
+    @Min(0) @Max(1000)
+    private Integer reviewPhotosPerDay;
     @jakarta.validation.constraints.Size(max = 1000)
     private String gcashQrUrl;
     @jakarta.validation.constraints.Size(max = 1000)

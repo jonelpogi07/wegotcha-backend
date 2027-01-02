@@ -48,6 +48,7 @@ public class SettingsController {
             .maxActiveGigs(s.getMaxActiveGigs())
             .gigPhotosPerDay(s.getGigPhotosPerDay())
             .profilePhotosPerDay(s.getProfilePhotosPerDay())
+            .reviewPhotosPerDay(s.getReviewPhotosPerDay())
             .gcashQrUrl(s.getGcashQrUrl())
             .displayQrUrl(s.getDisplayQrUrl())
             .gcashAccountName(s.getGcashAccountName())

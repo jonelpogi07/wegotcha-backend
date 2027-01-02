@@ -40,6 +40,7 @@ public class SystemSettingsDTO {
     int maxActiveGigs;
     int gigPhotosPerDay;
     int profilePhotosPerDay;
+    int reviewPhotosPerDay;
     String gcashQrUrl;
     String displayQrUrl;
     String gcashAccountName;

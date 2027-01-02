@@ -46,8 +46,7 @@ public class UploadController {
     }
     @PostMapping("/review")
     public java.util.Map<String,String> review(@RequestParam("file") MultipartFile file) {
-        var r = cloudinaryService.upload(file, "gig-marketplace/reviews");
-        return java.util.Map.of("url", r.secureUrl());
+        return java.util.Map.of("url", photoUploads.upload(currentUser.get().getId(), PhotoUpload.Kind.REVIEW, file));
     }
     @PostMapping("/topup")
     public java.util.Map<String,String> topup(@RequestParam("file") MultipartFile file) {

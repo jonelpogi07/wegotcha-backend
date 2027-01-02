@@ -69,6 +69,7 @@ class PhotoLimitTest {
             s.setMaxActiveGigs(gigs);
             s.setGigPhotosPerDay(gigPhotos);
             s.setProfilePhotosPerDay(profilePhotos);
+            s.setReviewPhotosPerDay(0);
             return s;
         });
     }
@@ -182,6 +183,26 @@ class PhotoLimitTest {
         refused(429, PROFILE_PHOTOS_FULL, upload("profile", me));
         uploaded("gig", user(Role.USER));
         verify(cloudinary, times(3)).uploadAs(any(), anyString());
+    }
+
+    @Test
+    void reviewPhotosHaveTheirOwnDailyLimit() throws Exception {
+        for (int i = 0; i < 3; i++) uploaded("review", me);
+        settings.update(s -> { s.setReviewPhotosPerDay(4); return s; });
+        String last = uploaded("review", me);
+        assertTrue(last.contains("gig-marketplace/reviews/"), last);
+        refused(429, "You've reached today's limit for review photos. Please try again tomorrow.", upload("review", me));
+        uploaded("gig", me);
+        uploaded("review", user(Role.USER));
+    }
+
+    @Test
+    void aReviewPhotoUsedInAGigIsNotDeletedWithIt() throws Exception {
+        String review = uploaded("review", me);
+        String old = uploaded("gig", me);
+        editGig(posted(List.of(review, old)), List.of());
+        assertDeleted(old);
+        assertKept(review);
     }
 
     @Test
@@ -324,7 +345,7 @@ class PhotoLimitTest {
     void theSettingsRoundTripAndRefuseOutOfRange() throws Exception {
         User admin = user(Role.ADMIN);
         MvcResult saved = send(patch("/api/v1/admin/settings").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"maxActiveGigs\":3,\"gigPhotosPerDay\":1000,\"profilePhotosPerDay\":1}"), admin);
+                .content("{\"maxActiveGigs\":3,\"gigPhotosPerDay\":1000,\"profilePhotosPerDay\":1,\"reviewPhotosPerDay\":7}"), admin);
         assertEquals(200, saved.getResponse().getStatus(), saved.getResponse().getContentAsString());
         for (String body : List.of(saved.getResponse().getContentAsString(),
                 send(get("/api/v1/admin/settings"), admin).getResponse().getContentAsString(),
@@ -333,8 +354,9 @@ class PhotoLimitTest {
             assertEquals(3, tree.get("maxActiveGigs").asInt(), body);
             assertEquals(1000, tree.get("gigPhotosPerDay").asInt(), body);
             assertEquals(1, tree.get("profilePhotosPerDay").asInt(), body);
+            assertEquals(7, tree.get("reviewPhotosPerDay").asInt(), body);
         }
-        for (String field : List.of("maxActiveGigs", "gigPhotosPerDay", "profilePhotosPerDay")) {
+        for (String field : List.of("maxActiveGigs", "gigPhotosPerDay", "profilePhotosPerDay", "reviewPhotosPerDay")) {
             for (int bad : new int[]{-1, 1001}) {
                 assertEquals(400, send(patch("/api/v1/admin/settings").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"" + field + "\":" + bad + "}"), admin).getResponse().getStatus(), field);
