@@ -36,6 +36,7 @@ public class ApplicationController {
     private final com.wegotcha.backend.repository.ServiceProviderRepository providerRepo;
     private final com.wegotcha.backend.service.BlockService blockService;
     private final com.wegotcha.backend.service.OpenFees openFees;
+    private final com.wegotcha.backend.service.ApplicationExits exits;
     private final org.springframework.context.ApplicationEventPublisher publisher;
 
     @GetMapping("/mine")
@@ -296,12 +297,18 @@ public class ApplicationController {
     private void hire(Application a, JobPost job, Double agreedPrice) {
         if (com.wegotcha.backend.common.CurrentUser.paused(job.getPoster())) throw conflict("This client can't hire right now");
         if (com.wegotcha.backend.common.CurrentUser.suspended(a.getApplicant())) throw conflict("This person can't take gigs right now");
+        if (a.getApplicant().getId().equals(job.getPoster().getId())) throw conflict("You can't be hired for your own gig");
         requireWorkerMayStart(a, job);
+        if (openFees.owed(a.getApplicant().getId()) > 0) {
+            if (!accessService.isPoster(a)) openFees.requireNothingOwed(a.getApplicant().getId());
+            lowBalance.refused(a.getApplicant(), "gigs", "A client tried to hire you");
+            throw conflict("This gigster can't take gigs right now");
+        }
         requireWorkerCanPayFee(a, job, agreedPrice != null ? agreedPrice : job.getAmount());
         a.setStatus(ApplicationStatus.ACCEPTED);
         if (agreedPrice != null) {
             job.setAmount(agreedPrice);
-            syncServiceFee(job);
+            com.wegotcha.backend.service.ApplicationExits.syncServiceFee(job);
         }
         a.setAgreedFromAmount(null);
         appRepo.save(a);
@@ -357,51 +364,6 @@ public class ApplicationController {
                         + required + ", and you have " + balance + ".");
     }
 
-    /**
-     * A direct booking has one provider or gigster: when they say no, close it, give the client their GigCoins back and tell them.
-     * Caller holds the gig lock. False for ordinary gigs, and when the client's own cancel got there first.
-     */
-    private boolean closeDeclinedBooking(Application a, JobPost job) {
-        boolean serviceBooking = job.getSourceType() == GigSourceType.SERVICE && job.getTargetProviderId() != null;
-        if ((!serviceBooking && !isGigsterBooking(job)) || jobRepo.findStatusById(job.getId()) != JobStatus.OPEN) return false;
-        int refund = com.wegotcha.backend.service.ServiceFee.postCost(job, settings);
-        if (refund > 0) {
-            User client = userRepo.findByIdForUpdate(job.getPoster().getId()).orElse(job.getPoster());
-            ledger.creditUser(client, refund, TransactionType.GIG_CANCEL_REFUND,
-                "Declined booking refund for gig #" + job.getId(), job, "system");
-        }
-        job.setStatus(JobStatus.CANCELLED);
-        job.setDeclinedAt(ManilaTime.now());
-        job.setUpdatedAt(ManilaTime.now());
-        jobRepo.save(job);
-        chatNotificationService.postBookingDeclinedNotice(a, refund);
-        return true;
-    }
-
-    /** Provider service jobs keep a saved service fee that must match the agreed rate. */
-    private static void syncServiceFee(JobPost job) {
-        if (job.getSourceType() != GigSourceType.SERVICE || job.getTargetProviderId() == null) return;
-        int percent = com.wegotcha.backend.service.ServiceFee.percent(job.getPlatformFeePercent());
-        double amount = job.getAmount() == null ? 0 : job.getAmount();
-        job.setPlatformFeePercent(percent);
-        job.setPlatformFee((double) com.wegotcha.backend.service.ServiceFee.amount(amount, percent));
-    }
-
-    /** Reverts the gig budget to the pre-quotation amount when a quotation offer dies while the gig is still open. */
-    private boolean restoreBudgetIfQuotationOfferDied(Application app, JobPost job) {
-        if (app.getAgreedFromAmount() == null
-                || job.getStatus() != JobStatus.OPEN
-                || job.getAcceptedApplicationId() != null) {
-            return false;
-        }
-        job.setAmount(app.getAgreedFromAmount());
-        syncServiceFee(job);
-        job.setUpdatedAt(ManilaTime.now());
-        jobRepo.save(job);
-        app.setAgreedFromAmount(null);
-        return true;
-    }
-
     @Transactional
     @PostMapping("/{id}/decline")
     public ApplicationDTO decline(@PathVariable Long id) {
@@ -412,9 +374,9 @@ public class ApplicationController {
         if (a.getStatus() == ApplicationStatus.ACCEPTED || ended(a)) throw conflict("This application can no longer be declined");
         a.setStatus(ApplicationStatus.REJECTED);
         a.closeOffer(OfferEntry.Status.REJECTED);
-        restoreBudgetIfQuotationOfferDied(a, job);
+        exits.restoreBudget(a, job);
         appRepo.save(a);
-        decrementApplicantCount(job);
+        exits.decrementApplicantCount(job);
         return toDto(a);
     }
 
@@ -429,23 +391,19 @@ public class ApplicationController {
         if (ended(a) || now == JobStatus.COMPLETED || now == JobStatus.CANCELLED) {
             throw conflict(now == JobStatus.COMPLETED ? "This gig is already completed" : "This application is already closed");
         }
+        if (wasAccepted && job.waitsForAnswer()) throw conflict("This gig is being checked, so you can't leave it now");
         // Same rule as the client who cancels after the arrival. An app from before this sends no body.
         boolean arrived = wasAccepted && job.getArrivedAt() != null;
         String reason = !arrived || body == null || body.getReason() == null ? "" : body.getReason().trim();
         if (arrived && body != null && reason.isEmpty()) throw badRequest("You already arrived. Write why you are leaving.");
         if (reason.length() > 300) throw badRequest("The reason must be 300 characters or fewer");
-        a.setStatus(ApplicationStatus.CANCELLED);
-        // Declining the poster's counteroffer rejects it; otherwise the gigster withdraws their own price.
-        a.closeOffer(a.getOfferStatus() == OfferStatus.PENDING_APPLICANT ? OfferEntry.Status.REJECTED : OfferEntry.Status.WITHDRAWN);
-        boolean budgetRestored = restoreBudgetIfQuotationOfferDied(a, job);
-        appRepo.save(a);
-
-        // Decrement applicant count on the job when applicant cancels
-        decrementApplicantCount(job);
-        boolean closed = !wasAccepted && closeDeclinedBooking(a, job);
-        if (budgetRestored && !closed) chatNotificationService.postOfferEndedNotice(a, false);
-
-        if (wasAccepted) {
+        if (!wasAccepted) {
+            exits.withdrawOpen(a, job);
+        } else {
+            a.setStatus(ApplicationStatus.CANCELLED);
+            a.closeOffer(OfferEntry.Status.WITHDRAWN);
+            appRepo.save(a);
+            exits.decrementApplicantCount(job);
             // Mark the gig as cancelled (by the gigster). Do NOT reopen for other applicants.
             // The client can report the gigster; an admin decides
             // (StrikeService). Keep acceptedApplicationId so the
@@ -518,11 +476,11 @@ public class ApplicationController {
             JobPost job = jobRepo.findByIdForUpdate(gig.getId()).orElse(gig);
             // The gig was read before the lock: if the client cancelled meanwhile, never write the old copy back.
             boolean open = jobRepo.findStatusById(gig.getId()) == JobStatus.OPEN;
-            boolean budgetRestored = open && restoreBudgetIfQuotationOfferDied(a, job);
+            boolean budgetRestored = open && exits.restoreBudget(a, job);
             a.setStatus(ApplicationStatus.REJECTED);
             appRepo.save(a);
-            if (open) decrementApplicantCount(job);
-            if (!closeDeclinedBooking(a, job) && budgetRestored) chatNotificationService.postOfferEndedNotice(a, true);
+            if (open) exits.decrementApplicantCount(job);
+            if (!exits.closeDeclinedBooking(a, job) && budgetRestored) chatNotificationService.postOfferEndedNotice(a, true);
         } else {
             throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.BAD_REQUEST, "response must be 'accept' or 'decline'");
@@ -582,11 +540,5 @@ public class ApplicationController {
         }
     }
 
-    private void decrementApplicantCount(JobPost job) {
-        if (job.getApplicantCount() != null && job.getApplicantCount() > 0) {
-            job.setApplicantCount(job.getApplicantCount() - 1);
-            jobRepo.save(job);
-        }
-    }
 
 }

@@ -21,7 +21,7 @@ class AdminReminderServiceTest {
     private final MerchantOrderRepository orders = mock(MerchantOrderRepository.class);
     private final UserRepository users = mock(UserRepository.class);
     private final NotificationService notifications = mock(NotificationService.class);
-    private final AdminReminderService service = new AdminReminderService(reports, topups, ids, orders, mock(PhoneCodeRepository.class),
+    private final AdminReminderService service = new AdminReminderService(reports, topups, ids, orders, org.mockito.Mockito.mock(com.wegotcha.backend.repository.StayBookingRepository.class), org.mockito.Mockito.mock(com.wegotcha.backend.repository.JobPostRepository.class), mock(PhoneCodeRepository.class),
         mock(MerchantRepository.class), mock(ServiceProviderRepository.class), mock(PropertyRepository.class),
         mock(PartnerRiderRepository.class), users, notifications);
     private final User admin = User.builder().id(1L).enabled(true).build(), stopped = User.builder().id(2L).enabled(false).build();

@@ -29,6 +29,7 @@ public interface ApplicationRepository extends JpaRepository<Application, Long>,
     boolean existsByJobIdAndApplicantIdAndStatusIn(Long jobId, Long applicantId, Collection<ApplicationStatus> statuses);
     boolean existsByJobIdAndApplicantId(Long jobId, Long applicantId);
     long countByJobId(Long jobId);
+    long countByJobIdAndApplicantIdAndStatusIn(Long jobId, Long applicantId, Collection<ApplicationStatus> statuses);
     long countByJobIdAndStatusNot(Long jobId, com.wegotcha.backend.domain.ApplicationStatus status);
     long countByJobIdAndStatusNotIn(Long jobId, Collection<ApplicationStatus> statuses);
     Optional<Application> findFirstByJobIdAndApplicantIdAndStatusInOrderByCreatedAtDesc(

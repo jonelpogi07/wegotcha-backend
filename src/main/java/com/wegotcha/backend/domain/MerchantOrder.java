@@ -102,6 +102,11 @@ public class MerchantOrder {
     private String pickupPhotoUrl;
     @Builder.Default
     private Integer notReceivedCount = 0;
+    /** The payment the store refused the first time; the client may send another one over it. */
+    @Column(length = 100)
+    private String firstReferenceNumber;
+    @Column(length = 1000)
+    private String firstProofUrl;
     /** The rider is at the client's pin and nobody answers. Cleared when the rider leaves the pin. */
     private LocalDateTime waitStartedAt;
     /** The last time the rider's phone showed them at the pin. */
@@ -121,6 +126,11 @@ public class MerchantOrder {
     private LocalDateTime createdAt = ManilaTime.now();
     @Builder.Default
     private LocalDateTime updatedAt = ManilaTime.now();
+
+    /** The client sent proof, the store said the money did not arrive, and no new proof came. Nobody knows who is right. */
+    public boolean paymentRefused() {
+        return notReceivedCount != null && notReceivedCount > 0 && paymentSubmittedAt == null && paymentConfirmedAt == null;
+    }
 
     @PreUpdate
     void touch() { updatedAt = ManilaTime.now(); }

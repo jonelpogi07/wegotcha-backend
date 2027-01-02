@@ -128,7 +128,7 @@ class AdminPropertyControllerTest {
         when(stays.adminSearch(eq(StayStatus.CONFIRMED), eq(3L), any(), any(), eq("gina"), any(Pageable.class)))
                 .thenReturn(page);
 
-        Page<AdminStayDTO> result = controller.stays(StayStatus.CONFIRMED, 3L, null, null, "gina", 0, 20);
+        Page<AdminStayDTO> result = controller.stays(StayStatus.CONFIRMED, 3L, false, null, null, "gina", 0, 20);
 
         assertEquals(1, result.getTotalElements());
         AdminStayDTO dto = result.getContent().get(0);

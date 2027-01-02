@@ -26,7 +26,7 @@ public class AccountDeletionService {
 
     // "Active" means the work is not finished: open or running.
     private static final List<JobStatus> ACTIVE_GIG_STATUSES = List.of(JobStatus.OPEN, JobStatus.IN_PROGRESS);
-    private static final List<MerchantOrderStatus> ACTIVE_ORDER_STATUSES = List.of(
+    public static final List<MerchantOrderStatus> ACTIVE_ORDER_STATUSES = List.of(
         MerchantOrderStatus.PENDING_MERCHANT, MerchantOrderStatus.SEARCHING_RIDER,
         MerchantOrderStatus.PENDING_PAYMENT, MerchantOrderStatus.PREPARING,
         MerchantOrderStatus.READY_FOR_PICKUP, MerchantOrderStatus.PICKED_UP);
@@ -65,6 +65,7 @@ public class AccountDeletionService {
     private final PartnerRiderRepository riderRepo;
     private final DeviceLoginRepository deviceLoginRepo;
     private final PhoneCodeRepository phoneCodeRepo;
+    private final OwedFeeRepository owedFees;
 
     @Transactional
     public void delete(User u, String password, boolean forfeitGigCoins) {
@@ -188,6 +189,16 @@ public class AccountDeletionService {
         }
         if (merchantOrderRepo.existsToCheckForUser(userId)) {
             return "An admin is still checking one of your orders. Wait for the decision.";
+        }
+        if (stayRepo.existsFlaggedForUser(userId)) {
+            return "An admin is still checking one of your stays. Wait for the decision.";
+        }
+        if (jobRepo.existsFlaggedForUser(userId)) {
+            return "An admin is still checking one of your gigs. Wait for the decision.";
+        }
+        long owed = owedFees.sumByUserId(userId);
+        if (owed > 0) {
+            return "You still owe " + owed + " GigCoins in system fees. Top up to pay them first.";
         }
         return null;
     }

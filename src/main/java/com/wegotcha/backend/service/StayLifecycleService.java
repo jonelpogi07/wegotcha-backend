@@ -39,6 +39,8 @@ public class StayLifecycleService {
     private final StayAutoCompleteStep completionStep;
     private final com.wegotcha.backend.repository.ReportRepository reportRepo;
     private final BusinessStaffService staff;
+    private final OpenFees openFees;
+    private final org.springframework.context.ApplicationEventPublisher publisher;
 
     /** One entry point for both sides: the guest cancels their booking, the owner cancels with a reason. */
     @Transactional
@@ -72,6 +74,9 @@ public class StayLifecycleService {
         }
         if (!accepted(booking)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a confirmed stay can be cancelled");
+        }
+        if (booking.getStatus() == StayStatus.CONFIRMED && over(booking)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This stay is over, so you can't cancel it. Tell us if the guest stayed");
         }
         cancelBooking(booking, owner, reason.trim(), false);
         Property property = booking.getProperty();
@@ -134,6 +139,8 @@ public class StayLifecycleService {
         User host = booking.getProperty().getOwner();
         if (CurrentUser.paused(host) && !isOwner(booking, by)) throw new ResponseStatusException(HttpStatus.CONFLICT, "This property can't take bookings right now");
         CurrentUser.requireNotPaused(host);
+        if (isOwner(booking, by)) openFees.requireNothingOwed(host.getId());
+        else if (openFees.owed(host.getId()) > 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "This property can't take bookings right now");
         booking.setDownpaymentAmount(StayDownpayment.amount(booking)); // a counter may have changed the total
         if (booking.getDownpaymentAmount() > 0) {
             booking.setStatus(StayStatus.AWAITING_PAYMENT);
@@ -356,11 +363,95 @@ public class StayLifecycleService {
         if (ManilaTime.now().isBefore(from)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You can mark a no-show from " + NO_SHOW_TIME.format(from) + ". The guest may still be on the way.");
         }
+        markNoShow(booking);
+    }
+
+    private static boolean over(StayBooking b) { return !ManilaTime.today().isBefore(b.getCheckOut()); }
+
+    private void markNoShow(StayBooking booking) {
         booking.setStatus(StayStatus.NO_SHOW);
         booking.setDownpaymentRefund(StayDownpayment.refund(booking, true));
         booking.setUpdatedAt(ManilaTime.now());
+        if (over(booking)) booking.setSaidNoGuestAt(ManilaTime.now());
         bookingRepo.save(booking);
-        chatNotifications.postStayNotice(booking, "The property marked this stay as a no-show.", booking.getGuest());
+        chatNotifications.postStayNotice(booking, "The property marked this stay as a no-show. If you were there, open your stays and tap I was there.", booking.getGuest());
+        if (!over(booking)) return;
+        Long hostId = booking.getProperty().getOwner().getId();
+        long said = bookingRepo.countSaidNoGuest(hostId, ManilaTime.now().minusDays(NO_GUEST_DAYS));
+        if (said >= NO_GUEST_ALERT) {
+            publisher.publishEvent(new AdminAlerts.Alert(hostId, "Check this host", "said " + said + " times in 30 days that a guest never came.",
+                    "/admin?tab=users", "no-guest:" + hostId + ":" + booking.getId()));
+        }
+    }
+
+    private static final int NO_GUEST_ALERT = 3, NO_GUEST_DAYS = 30;
+
+    /** The host answers "Did your guest stay?" after a check-out without a used code. */
+    @Transactional
+    public void answerStayed(User owner, Long bookingId, boolean stayed) {
+        StayBooking booking = locked(bookingId);
+        requireHost(booking, owner, false, stayed ? "Said the guest stayed:" : "Marked as no-show:");
+        if (stayed && booking.getStatus() == StayStatus.COMPLETED) return;
+        if (booking.getStatus() != StayStatus.CONFIRMED || !over(booking)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "There is nothing to answer for this stay");
+        }
+        if (!stayed) {
+            markNoShow(booking);
+            return;
+        }
+        completionStep.finish(booking);
+        chatNotifications.postStayNotice(booking, "The host said you stayed, so your stay is completed. You can leave a review.", booking.getGuest());
+    }
+
+    /** From the day after the check-in day the guest may have been there, even without a used code. */
+    static boolean started(StayBooking b) {
+        return b.getStatus() == StayStatus.CHECKED_IN || (b.getStatus() == StayStatus.CONFIRMED && b.getCheckIn().isBefore(ManilaTime.today()));
+    }
+
+    @Transactional
+    public void stopForSuspension(Long bookingId, Long suspendedId) {
+        StayBooking booking = locked(bookingId);
+        if (started(booking)) {
+            if (booking.getFlaggedAt() == null) booking.flag(StayBooking.SUSPENDED);
+            bookingRepo.save(booking);
+            return;
+        }
+        if (booking.getStatus() != StayStatus.PENDING && !accepted(booking)) return;
+        cancelBooking(booking, null, SuspensionService.WHY, false);
+        boolean hostSuspended = booking.getProperty().getOwner().getId().equals(suspendedId);
+        chatNotifications.postStayNotice(booking, "Stay cancelled. " + SuspensionService.WHY + refundNote(booking, !hostSuspended),
+                hostSuspended ? booking.getGuest() : booking.getProperty().getOwner());
+    }
+
+    /** What an admin answers on a marked stay. CHECKED only takes the mark away. */
+    public enum Settle { CHECKED, STAYED, NOT_STAYED }
+
+    @Transactional
+    public void settle(Long bookingId, Settle answer) {
+        StayBooking booking = locked(bookingId);
+        if (booking.getFlaggedAt() == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "This stay was already checked");
+        boolean refundDue = StayBooking.REFUND_DUE.equals(booking.getFlagReason());
+        if (answer == Settle.CHECKED) {
+            if (StayBooking.GUEST_SAYS_STAYED.equals(booking.getFlagReason())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Choose if the guest stayed or not");
+            booking.setFlaggedAt(null);
+            bookingRepo.save(booking);
+            return;
+        }
+        if (refundDue) throw new ResponseStatusException(HttpStatus.CONFLICT, "This stay only waits for a refund check");
+        booking.setFlaggedAt(null);
+        if (answer == Settle.STAYED) {
+            booking.setDownpaymentRefund(null);
+            completionStep.finish(booking);
+            chatNotifications.postStayNotice(booking, "Admin checked stay #" + bookingId + " and closed it as completed.", null);
+            return;
+        }
+        if (booking.getStatus() != StayStatus.NO_SHOW) {
+            booking.setStatus(StayStatus.NO_SHOW);
+            booking.setDownpaymentRefund(StayDownpayment.refund(booking, true));
+        }
+        booking.setUpdatedAt(ManilaTime.now());
+        bookingRepo.save(booking);
+        chatNotifications.postAdminSettledStay(booking, "Admin checked stay #" + bookingId + ". It stays closed as a no-show.");
     }
 
     /** The host marked a no-show but the guest says they came. Only an admin can tell who is right, so nothing moves by itself. */
@@ -371,9 +462,8 @@ public class StayLifecycleService {
         if (booking.getStatus() != StayStatus.NO_SHOW) throw new ResponseStatusException(HttpStatus.CONFLICT, "This stay was not marked as a no-show");
         if (booking.getNoShowDisputedAt() != null) return;
         booking.setNoShowDisputedAt(ManilaTime.now());
+        booking.flag(StayBooking.GUEST_SAYS_STAYED);
         bookingRepo.save(booking);
-        reportRepo.save(StayAutoCompleteStep.hostReport(booking, "Stay #" + booking.getId() + ": the host marked a no-show, but the guest says they were there."
-                + (booking.getDownpaymentAmount() > 0 ? " Downpayment: " + StayDownpayment.pesos(booking.getDownpaymentAmount()) + "." : "")));
         chatNotifications.postStayNotice(booking, "The guest says they were there. Admin was told and will contact you both.", booking.getProperty().getOwner());
     }
 
@@ -424,6 +514,21 @@ public class StayLifecycleService {
             }
         }
         return completed;
+    }
+
+    /** Asks only in the daytime, like the gig questions. */
+    @Scheduled(fixedRate = 3_600_000)
+    public void askHostsDue() { askHosts(ManilaTime.now()); }
+
+    void askHosts(LocalDateTime now) {
+        if (now.getHour() < 7 || now.getHour() >= 21) return;
+        for (Long id : bookingRepo.findToAskHostIds(now.toLocalDate(), now.minusDays(1))) {
+            try {
+                completionStep.askHost(id, now);
+            } catch (RuntimeException e) {
+                log.error("Asking the host of stay #{} failed; continuing with the rest", id, e);
+            }
+        }
     }
 
     /** Cancels pending requests nobody answered within 24 hours, or for today within 2 hours. Returns how many it expired. */

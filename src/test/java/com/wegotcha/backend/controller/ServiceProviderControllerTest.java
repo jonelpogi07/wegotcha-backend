@@ -28,7 +28,7 @@ class ServiceProviderControllerTest {
     private final ServiceProviderRepository repo = mock(ServiceProviderRepository.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
     private final ServiceProviderController controller = new ServiceProviderController(
-            repo, mock(ServicePackageRepository.class), currentUser, mock(SystemSettingsService.class), mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none());
+            repo, mock(ServicePackageRepository.class), currentUser, mock(SystemSettingsService.class), mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), org.mockito.Mockito.mock(com.wegotcha.backend.repository.JobPostRepository.class), org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
 
     @Test
     void ownerCannotSetGigPostCostOnCreate() throws Exception {

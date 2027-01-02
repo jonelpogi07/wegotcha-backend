@@ -52,6 +52,8 @@ public class StayBookingDTO {
     private String cancelReason;
     private Boolean cancelledByOwner;
     private java.time.LocalDateTime noShowDisputedAt;
+    /** Check-out passed without a used code, so the host is asked if the guest stayed. */
+    private Boolean askedIfStayed;
     /** GUEST, OWNER or ADMIN when status is CANCELLED, else null. */
     private String cancelledBy;
     private Long threadId;

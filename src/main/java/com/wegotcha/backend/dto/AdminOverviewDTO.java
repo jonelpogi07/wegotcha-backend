@@ -58,6 +58,8 @@ public class AdminOverviewDTO {
     private Long pendingDisputes;
     private Long pendingComplaints;
     private Long ordersToCheck;
+    private Long staysToCheck;
+    private Long gigsToCheck;
     private Long pendingIdChecks;
     private Long pendingPhoneChecks;
     private Long pendingTopups;

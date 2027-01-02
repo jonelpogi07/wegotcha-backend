@@ -71,6 +71,7 @@ public class JobController {
     private final com.wegotcha.backend.service.BlockService blockService;
     private final com.wegotcha.backend.service.BusinessStaffService staff;
     private final com.wegotcha.backend.service.OpenFees openFees;
+    private final com.wegotcha.backend.service.GigHappenedService happenedService;
 
     @GetMapping
     public Page<JobPostDTO> search(
@@ -241,6 +242,7 @@ public class JobController {
         }
         staff.refuseOwnWorkplace(BusinessKind.SERVICE, provider.getId(), currentUser.requireNonAdmin());
         requireNotBlocked(currentUser.requireNonAdmin().getId(), provider.getOwner().getId());
+        requireFewBookings(currentUser.requireNonAdmin());
         Map<Long, ServicePackage> packagesById = provider.getPackages().stream()
             .collect(Collectors.toMap(ServicePackage::getId, item -> item));
         Set<Long> selectedIds = new java.util.HashSet<>();
@@ -327,6 +329,7 @@ public class JobController {
         if (req.getGigsterId().equals(poster.getId())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You cannot book yourself");
         }
+        requireFewBookings(poster);
         // Lock the gigster row so two fast taps cannot both pass the duplicate check below.
         User gigster = userRepo.findByIdForUpdate(req.getGigsterId()).orElseThrow();
         requireNotBlocked(poster.getId(), gigster.getId());
@@ -421,6 +424,11 @@ public class JobController {
         return toDto(job);
     }
 
+    private void requireFewBookings(User client) {
+        userRepo.findByIdForUpdate(client.getId());
+        SystemSettingsService.requireFewWaiting(systemSettingsService.getMaxWaitingBookings(), jobRepo.countWaitingBookings(client.getId()), "bookings");
+    }
+
     private ApplicationDTO toApplicationDto(Application a) {
         ApplicationDTO dto = ApplicationMapper.toDto(a);
         dto.getApplicant().setSkills(GigsterServiceMapper.skillNames(
@@ -467,6 +475,7 @@ public class JobController {
         if (req.getCategory() == JobCategory.ERRANDS_DELIVERY) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ERRANDS_MSG);
         }
+        String detailsBefore = details(j);
         j.setTitle(req.getTitle()); j.setDescription(req.getDescription()); j.setCategory(req.getCategory());
         if (!fixedPrice) {
             j.setCompensationType(req.getCompensationType()); j.setIsNegotiable(req.getIsNegotiable());
@@ -492,15 +501,27 @@ public class JobController {
         j.keepOpen();
         j.setUpdatedAt(ManilaTime.now());
         jobRepo.save(j);
-        if (priceChanged || timeChanged) {
+        boolean detailsChanged = !detailsBefore.equals(details(j));
+        if (priceChanged || timeChanged || detailsChanged) {
             String what = (priceChanged ? "New price: ₱" + String.format(java.util.Locale.US, "%,.0f", j.getAmount())
                     + (j.getCompensationType() == CompensationType.HOURLY ? " an hour." : ".") : "")
                 + (priceChanged && timeChanged ? " " : "")
                 + (timeChanged ? "New time: " + (j.getScheduledAt() == null ? (j.getTiming() == JobTiming.URGENT ? "today" : "any day")
-                    : j.getScheduledAt().format(CHANGED_TIME)) + "." : "");
+                    : j.getScheduledAt().format(CHANGED_TIME)) + "." : "")
+                + (detailsChanged ? (priceChanged || timeChanged ? " " : "") + "Open it to read the new details." : "");
             applied.forEach(a -> chatNotificationService.postGigChangedNotice(a, what));
         }
         return toDto(j);
+    }
+
+    /** Everything an applicant agreed to besides the price and the time. */
+    private static String details(JobPost j) {
+        java.util.function.Function<String, String> text = s -> s == null ? "" : s.trim();
+        return String.join("\n", text.apply(j.getTitle()), text.apply(j.getDescription()), String.valueOf(j.getCategory()),
+            text.apply(j.getBarangay()), text.apply(j.getCity()), text.apply(j.getLandmark()), j.getLocationLat() + "," + j.getLocationLng(),
+            String.valueOf(j.getEstimatedDuration()), String.valueOf(Boolean.TRUE.equals(j.getIsNegotiable())),
+            String.valueOf(j.getPaymentMethods() == null ? List.of() : j.getPaymentMethods().stream().map(String::valueOf).sorted().toList()),
+            String.valueOf(j.getImages() == null ? List.of() : j.getImages()));
     }
 
     private static final java.time.format.DateTimeFormatter CHANGED_TIME = java.time.format.DateTimeFormatter.ofPattern("MMM d, h:mm a", java.util.Locale.ENGLISH);
@@ -577,8 +598,10 @@ public class JobController {
             saveHours(j, body, client);
         }
         if (first && !client) {
+            if (j.getFlaggedAt() != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "Admin is checking this gig. Please wait.");
             if (j.getWorkerDoneAt() == null) {
                 j.setWorkerDoneAt(ManilaTime.now());
+                if (j.getFirstDoneAt() == null) j.setFirstDoneAt(j.getWorkerDoneAt());
                 if (j.getAcceptedApplicationId() != null) {
                     User by = actor;
                     applicationRepo.findById(j.getAcceptedApplicationId()).ifPresent(a -> chatNotificationService.postWorkerDoneNotice(a, by));
@@ -600,9 +623,7 @@ public class JobController {
     private static void saveHours(JobPost j, com.wegotcha.backend.dto.CompleteGigRequest body, boolean client) {
         if (body == null || j.getCompensationType() != CompensationType.HOURLY) return;
         Double hours = body.hours() == null ? j.getHoursWorked() : body.hours();
-        if (hours == null || !(hours >= 0.5 && hours <= 500)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Write how many hours the work took, from 0.5 to 500");
-        }
+        requireHours(hours);
         // The worker pays the fee for these hours, so the client may lower them but not raise them.
         if (client && j.getHoursWorked() != null && hours > j.getHoursWorked()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The worker wrote fewer hours than that. If the work took longer, tap Not finished yet so they can write the hours again.");
@@ -612,6 +633,44 @@ public class JobController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The worker arrived less than " + sinceArrival + (sinceArrival == 1 ? " hour" : " hours") + " ago. If the work took longer, ask them to tap The work is done and write the hours first.");
         }
         j.setHoursWorked(hours);
+    }
+
+    /** After this many, the next one goes to an admin. */
+    private static final int NOT_FINISHED_TIMES = 2;
+
+    /** Nobody used the arrival code: the client or the worker says if the gig happened. Hours are for hourly gigs. */
+    @Transactional
+    @PostMapping("/{id}/happened")
+    public JobPostDTO happened(@PathVariable Long id, @Valid @RequestBody HappenedRequest body) {
+        JobPost j = jobRepo.findByIdForUpdate(id).orElseThrow();
+        User viewer = currentUser.requireNonAdmin();
+        boolean client = j.getPoster().getId().equals(viewer.getId());
+        User by = viewer;
+        if (!client && !isHired(j, viewer)) {
+            by = staff.serviceOwner(viewer, j); // the client sees the business, not who pressed the button
+            if (by == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the client or the worker can answer this");
+            staff.log(viewer, BusinessKind.SERVICE, j.getTargetProviderId(), by, "Said \"" + j.getTitle() + "\" " + (body.happened() ? "happened" : "did not happen"));
+        }
+        if (body.happened() && body.hours() != null && j.getCompensationType() == CompensationType.HOURLY) {
+            requireHours(body.hours());
+            // The worker pays the fee for these hours, so the client may lower them but not raise them.
+            if (!client || j.getHoursWorked() == null || body.hours() < j.getHoursWorked()) j.setHoursWorked(body.hours());
+        }
+        happenedService.answer(j, client, body.happened(), by);
+        return toDto(j);
+    }
+
+    public record HappenedRequest(@jakarta.validation.constraints.NotNull Boolean happened, Double hours) {}
+
+    private boolean isHired(JobPost j, User viewer) {
+        return j.getAcceptedApplicationId() != null && applicationRepo.findById(j.getAcceptedApplicationId())
+            .filter(a -> a.getApplicant().getId().equals(viewer.getId())).isPresent();
+    }
+
+    private static void requireHours(Double hours) {
+        if (hours == null || !(hours >= 0.5 && hours <= 500)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Write how many hours the work took, from 0.5 to 500");
+        }
     }
 
     /** The client stops the gig from closing by itself; the worker is told. */
@@ -624,7 +683,13 @@ public class JobController {
         }
         requireStatus(j, "This gig is already closed", JobStatus.IN_PROGRESS);
         if (j.getArrivedAt() == null) throw new ResponseStatusException(HttpStatus.CONFLICT, "The work has not started yet");
-        j.setNotFinishedAt(ManilaTime.now());
+        java.time.LocalDateTime now = ManilaTime.now();
+        if (j.getFlaggedAt() != null) return toDto(j);
+        // A second tap on the same answer is not another "not finished".
+        if (j.getWorkerDoneAt() == null && j.getNotFinishedAt() != null && j.getNotFinishedAt().isAfter(now.minusDays(1))) return toDto(j);
+        j.setNotFinishedCount(j.getNotFinishedCount() + 1);
+        if (j.getNotFinishedCount() > NOT_FINISHED_TIMES) j.flag(JobPost.NOT_FINISHED);
+        j.setNotFinishedAt(now);
         j.setWorkerDoneAt(null);
         j.setHoursWorked(null);
         jobRepo.save(j);
@@ -659,6 +724,8 @@ public class JobController {
                 org.springframework.http.HttpStatus.FORBIDDEN, "Only the poster can cancel this gig");
         }
         requireStatus(j, "This gig can no longer be cancelled", JobStatus.OPEN, JobStatus.IN_PROGRESS);
+        if (j.getFirstDoneAt() != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "The worker said the work is done, so you can't cancel. If it is not done, tap Not finished yet.");
+        if (j.waitsForAnswer()) throw new ResponseStatusException(HttpStatus.CONFLICT, "This gig is being checked, so you can't cancel it now");
         // The worker already travelled there, so they and an admin are told why. An app from before this sends no body.
         boolean arrived = j.getArrivedAt() != null;
         String reason = !arrived || body == null || body.getReason() == null ? "" : body.getReason().trim();
@@ -694,6 +761,7 @@ public class JobController {
     if (!canView(j)) {
         throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
+    if (j.getPoster() != null && j.getPoster().getId().equals(u.getId())) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can't apply to your own gig");
     if (j.getPoster() != null) requireNotBlocked(u.getId(), j.getPoster().getId());
     requireStatus(j, "This gig is no longer open", JobStatus.OPEN);
     if (j.getPoster() != null && CurrentUser.suspended(j.getPoster())) throw new ResponseStatusException(HttpStatus.CONFLICT, "This gig is no longer open");
@@ -707,6 +775,9 @@ public class JobController {
     if (existing != null) {
         return toApplicationDto(existing);
     }
+        if (applicationRepo.countByJobIdAndApplicantIdAndStatusIn(id, u.getId(), List.of(ApplicationStatus.REJECTED, ApplicationStatus.CANCELLED)) >= 2) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "You already applied to this gig twice, so you can't apply again");
+        }
         CurrentUser.requireIdVerified(u);
         CurrentUser.requireNotPaused(u);
         Application a = Application.builder().job(j).applicant(u)
@@ -1079,6 +1150,9 @@ public class JobController {
             .targetProviderId(j.getTargetProviderId())
             .targetGigsterId(j.getTargetGigsterId())
             .declinedAt(j.getDeclinedAt()).arrivedAt(j.getArrivedAt()).notFinishedAt(j.getNotFinishedAt()).workerDoneAt(j.getWorkerDoneAt()).hoursWorked(j.getHoursWorked())
+            .saidDoneBefore(j.getFirstDoneAt() != null).adminChecking(j.getFlaggedAt() != null)
+            .happenedAsked(j.getStatus() == JobStatus.IN_PROGRESS && j.getArrivedAt() == null && j.getHappenedAsks() > 0)
+            .workerSaysHappened(j.getWorkerSaysHappened()).clientSaysHappened(j.getClientSaysHappened())
             .orderItems(j.getOrderItems() != null ? j.getOrderItems() : List.of())
             .itemSubtotal(j.getItemSubtotal() != null ? j.getItemSubtotal() : 0.0)
             .serviceFee(j.getServiceFee() != null ? j.getServiceFee() : 0.0)

@@ -58,6 +58,17 @@ public class SystemSettingsService {
     public int getStandardGigPostCost() { return getOrCreate().getStandardGigPostCost(); }
     public int getStandardScreeningUnlockCost() { return getOrCreate().getStandardScreeningUnlockCost(); }
     public int getMinGigRate() { return getOrCreate().getMinGigRate(); }
+    /** 0 = no limit. 429, not 409: the booking screens read a 409 as "the last room went". Callers lock the client first, so two fast taps cannot both pass. */
+    public static void requireFewWaiting(int max, long waiting, String what) {
+        if (max > 0 && waiting >= max) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS,
+                "You have too many " + what + " waiting for an answer. Wait for a reply or cancel one first.");
+        }
+    }
+
+    public int getMaxWaitingOrders() { return getOrCreate().getMaxWaitingOrders(); }
+    public int getMaxWaitingStays() { return getOrCreate().getMaxWaitingStays(); }
+    public int getMaxWaitingBookings() { return getOrCreate().getMaxWaitingBookings(); }
     public int getMaxActiveGigs() { return getOrCreate().getMaxActiveGigs(); }
     public int getGigPhotosPerDay() { return getOrCreate().getGigPhotosPerDay(); }
     public int getProfilePhotosPerDay() { return getOrCreate().getProfilePhotosPerDay(); }

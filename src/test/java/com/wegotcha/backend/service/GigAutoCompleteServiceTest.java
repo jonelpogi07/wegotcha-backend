@@ -17,7 +17,7 @@ class GigAutoCompleteServiceTest {
     private final ApplicationRepository applications = mock(ApplicationRepository.class);
     private final JobCompletionService completion = mock(JobCompletionService.class);
     private final ChatNotificationService notices = mock(ChatNotificationService.class);
-    private final GigAutoCompleteService service = new GigAutoCompleteService(jobs, applications, completion, notices, mock(PlatformTransactionManager.class));
+    private final GigAutoCompleteService service = new GigAutoCompleteService(jobs, applications, new GigHappenedService(jobs, applications, completion, notices, org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class)), notices, mock(PlatformTransactionManager.class));
 
     private JobPost gig(long id) {
         JobPost j = JobPost.builder().id(id).status(JobStatus.IN_PROGRESS).acceptedApplicationId(id + 100)
@@ -34,7 +34,7 @@ class GigAutoCompleteServiceTest {
         doThrow(new IllegalStateException("boom")).when(completion).complete(bad, null);
         service.closeDue();
         verify(completion).complete(good, null);
-        verify(notices, times(1)).postGigAutoCompletedNotice(any(), eq(false));
+        verify(notices, times(1)).postGigAutoCompletedNotice(any(), eq(false), eq(false));
     }
 
     @Test

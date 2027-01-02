@@ -114,6 +114,18 @@ public class SystemSettings {
     @Column(nullable = false, columnDefinition = "integer default 0")
     @Builder.Default
     private Integer maxActiveGigs = 0;
+    /** What one client may have waiting for an answer at the same time; 0 means no limit. */
+    @Column(nullable = false, columnDefinition = "integer default 5")
+    @Builder.Default
+    private Integer maxWaitingBookings = 5;
+    /** What one client may have waiting for an answer at the same time; 0 means no limit. */
+    @Column(nullable = false, columnDefinition = "integer default 3")
+    @Builder.Default
+    private Integer maxWaitingStays = 3;
+    /** What one client may have waiting for an answer at the same time; 0 means no limit. */
+    @Column(nullable = false, columnDefinition = "integer default 3")
+    @Builder.Default
+    private Integer maxWaitingOrders = 3;
     @Column(nullable = false, columnDefinition = "integer default 0")
     @Builder.Default
     private Integer gigPhotosPerDay = 0;

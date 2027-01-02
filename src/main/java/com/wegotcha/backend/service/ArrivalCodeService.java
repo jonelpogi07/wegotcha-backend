@@ -130,6 +130,7 @@ public class ArrivalCodeService {
         if (j.getArrivedAt() != null) return;
         if (j.getStatus() != JobStatus.IN_PROGRESS) throw conflict("This gig is no longer in progress");
         j.setArrivedAt(ManilaTime.now());
+        j.setSaidHappenedAt(null); // the code settles it
         jobRepo.save(j);
         User caller = currentUser.requireNonAdmin();
         if (staff.serviceOwner(caller, j) != null) {

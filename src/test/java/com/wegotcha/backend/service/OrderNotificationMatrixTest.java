@@ -30,7 +30,7 @@ class OrderNotificationMatrixTest {
     private final RiderDispatchNotifier dispatch = mock(RiderDispatchNotifier.class);
     private final MerchantOrderService service = new MerchantOrderService(orderRepo, mock(MerchantRepository.class), currentUser,
         settings, mock(DeliveryFeeCalculator.class), riders, mock(CodPolicy.class), mock(GigCoinLedgerService.class), userRepo,
-        mock(BlockService.class), notifications, mock(LowBalanceNotifier.class), dispatch, mock(ReviewRepository.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.repository.MerchantProductRepository.class), mock(OpenFees.class));
+        mock(BlockService.class), notifications, mock(LowBalanceNotifier.class), dispatch, mock(ReviewRepository.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.repository.MerchantProductRepository.class), mock(OpenFees.class), new com.wegotcha.backend.service.RiderDropRules(org.mockito.Mockito.mock(com.wegotcha.backend.repository.RiderDropRepository.class)));
 
     private final User owner = User.builder().id(5L).role(Role.USER).build();
     private final User client = User.builder().id(9L).role(Role.USER).build();

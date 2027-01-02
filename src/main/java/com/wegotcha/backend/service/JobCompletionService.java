@@ -2,9 +2,7 @@ package com.wegotcha.backend.service;
 
 import com.wegotcha.backend.common.ManilaTime;
 import com.wegotcha.backend.domain.*;
-import com.wegotcha.backend.exception.InsufficientGigCoinsException;
 import com.wegotcha.backend.repository.*;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,7 +10,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 /** The one place a gig becomes COMPLETED: counters and completion fee. */
 @Service
-@Slf4j
 public class JobCompletionService {
     private final JobPostRepository jobRepo;
     private final UserRepository userRepo;
@@ -49,6 +46,7 @@ public class JobCompletionService {
         if (job.getStatus() == JobStatus.COMPLETED) return;
         requireStarted(job);
         job.setStatus(JobStatus.COMPLETED);
+        job.setFlaggedAt(null);
         job.setUpdatedAt(ManilaTime.now());
         jobRepo.save(job);
         incrementCompletedGigs(job);
@@ -103,22 +101,8 @@ public class JobCompletionService {
                 if (deduction > 0) {
                     User owner = userRepo.findByIdForUpdate(merchant.getOwner().getId()).orElse(null);
                     if (owner != null) {
-                        try {
-                            gigCoinLedgerService.debitUser(owner, deduction,
-                                TransactionType.COMPLETION_DEDUCTION_MERCHANT,
-                                "Service fee for gig #" + job.getId() + " (" + merchant.getName() + ")",
-                                job, "system");
-                        } catch (InsufficientGigCoinsException e) {
-                            int available = owner.getGigCoins() == null ? 0 : owner.getGigCoins();
-                            if (available > 0) {
-                                gigCoinLedgerService.debitUser(owner, available,
-                                    TransactionType.COMPLETION_DEDUCTION_MERCHANT,
-                                    "Service fee (partial - insufficient balance) for gig #" + job.getId(),
-                                    job, "system");
-                            }
-                            log.warn("Owner {} of merchant {} had insufficient GigCoins ({}) for completion deduction of {} on gig {}",
-                                owner.getId(), merchant.getId(), available, deduction, job.getId());
-                        }
+                        gigCoinLedgerService.chargeFee(owner, deduction, TransactionType.COMPLETION_DEDUCTION_MERCHANT,
+                            "Service fee for gig #" + job.getId() + " (" + merchant.getName() + ")", job, "/top-up");
                     }
                 }
             }
@@ -135,22 +119,8 @@ public class JobCompletionService {
                 if (deduction > 0) {
                     User owner = userRepo.findByIdForUpdate(provider.getOwner().getId()).orElse(null);
                     if (owner != null) {
-                        try {
-                            gigCoinLedgerService.debitUser(owner, deduction,
-                                TransactionType.COMPLETION_DEDUCTION_SERVICE,
-                                "Service fee for gig #" + job.getId() + " (" + provider.getName() + ")",
-                                job, "system");
-                        } catch (InsufficientGigCoinsException e) {
-                            int available = owner.getGigCoins() == null ? 0 : owner.getGigCoins();
-                            if (available > 0) {
-                                gigCoinLedgerService.debitUser(owner, available,
-                                    TransactionType.COMPLETION_DEDUCTION_SERVICE,
-                                    "Service fee (partial - insufficient balance) for gig #" + job.getId(),
-                                    job, "system");
-                            }
-                            log.warn("Owner {} of service provider {} had insufficient GigCoins ({}) for completion deduction of {} on gig {}",
-                                owner.getId(), provider.getId(), available, deduction, job.getId());
-                        }
+                        gigCoinLedgerService.chargeFee(owner, deduction, TransactionType.COMPLETION_DEDUCTION_SERVICE,
+                            "Service fee for gig #" + job.getId() + " (" + provider.getName() + ")", job, "/top-up");
                     }
                 }
             }
@@ -170,16 +140,7 @@ public class JobCompletionService {
         int fee = ServiceFee.gigster(job, settingsService.getOrCreate());
         User gigster = fee > 0 ? userRepo.findByIdForUpdate(gigsterId).orElse(null) : null;
         if (gigster == null) return;
-        int available = gigster.getGigCoins() == null ? 0 : gigster.getGigCoins();
-        int charge = Math.min(fee, available);
-        if (charge > 0) {
-            gigCoinLedgerService.debitUser(gigster, charge, TransactionType.COMPLETION_DEDUCTION_GIGSTER_BOOKING,
-                "Gigster fee for gig #" + job.getId() + (charge < fee ? " (partial - insufficient balance)" : ""),
-                job, "system");
-        }
-        if (charge < fee) {
-            log.warn("Gigster {} had insufficient GigCoins ({}) for fee of {} on gig {}",
-                gigster.getId(), available, fee, job.getId());
-        }
+        gigCoinLedgerService.chargeFee(gigster, fee, TransactionType.COMPLETION_DEDUCTION_GIGSTER_BOOKING,
+            "Gigster fee for gig #" + job.getId(), job, "/top-up");
     }
 }

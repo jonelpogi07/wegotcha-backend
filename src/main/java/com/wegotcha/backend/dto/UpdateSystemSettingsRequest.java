@@ -57,6 +57,12 @@ public class UpdateSystemSettingsRequest {
     @Min(0) @Max(1000)
     private Integer inviteFriendCoins;
     @Min(0) @Max(1000)
+    private Integer maxWaitingOrders;
+    @Min(0) @Max(1000)
+    private Integer maxWaitingStays;
+    @Min(0) @Max(1000)
+    private Integer maxWaitingBookings;
+    @Min(0) @Max(1000)
     private Integer maxActiveGigs;
     @Min(0) @Max(1000)
     private Integer gigPhotosPerDay;

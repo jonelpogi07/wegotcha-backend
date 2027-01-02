@@ -297,20 +297,81 @@ public class ChatNotificationService {
 
     /** Nobody closed it for 3 days after the arrival, or the client did not object for 24 hours after the worker said it is done. */
     @Transactional
-    public void postGigAutoCompletedNotice(Application application, boolean workerDone) {
+    public void postGigAutoCompletedNotice(Application application, boolean workerDone, boolean saidHappened) {
         JobPost job = application.getJob();
         String body = "\"" + jobTitle(job) + "\" was closed as completed because "
-            + (workerDone ? "the client did not object for 24 hours." : "nobody closed it for 3 days.") + " Open it to leave a rating.";
+            + (saidHappened ? "one of you said it happened and the other did not say no within 24 hours."
+                : workerDone ? "the client did not object for 24 hours." : "nobody closed it for 3 days.") + " Open it to leave a rating.";
         String key = "gig-completed:" + application.getId();
         notifications.notify(poster(job), null, NotificationType.GIG, "Gig completed", body, "/jobs/" + jobId(job), key);
         notifications.notify(application.getApplicant(), null, NotificationType.GIG, "Gig completed", body, "/jobs/" + jobId(job), key);
         alertProviderStaff(application, null, NotificationType.GIG, "Booking completed", body, key);
     }
 
+    /** Nobody used the arrival code. The count is in the key: the second question is a new one. */
+    @Transactional
+    public void postDidItHappen(Application a) {
+        JobPost job = a.getJob();
+        String body = "The arrival code for \"" + jobTitle(job) + "\" was never used. Open the gig and tell us: did it happen?";
+        toBoth(a, "Did this gig happen?", body, "gig-happened:" + a.getId() + ":" + job.getHappenedAskedAt());
+    }
+
+    @Transactional
+    public void postSaidItHappened(Application a, User by, boolean client) {
+        JobPost job = a.getJob();
+        String body = fullName(by) + " says \"" + jobTitle(job) + "\" happened. If it did not, open it and tap No within 24 hours. After that it counts as completed.";
+        String key = "gig-said-happened:" + a.getId() + ":" + job.getSaidHappenedAt();
+        notifications.notify(client ? a.getApplicant() : poster(job), by, NotificationType.GIG, "Did this gig happen?", body, "/jobs/" + jobId(job), key);
+        if (client) alertProviderStaff(a, by, NotificationType.GIG, "Did this gig happen?", body, key);
+    }
+
+    @Transactional
+    public void postHappenedDispute(Application a) {
+        toBoth(a, "Admin is checking this gig", "You two gave different answers about \"" + jobTitle(a.getJob()) + "\". Admin was told and will decide.",
+            "gig-dispute:" + a.getId() + ":" + a.getJob().getFlaggedAt());
+    }
+
+    @Transactional
+    public void postAdminSettledGig(Application a, String body) {
+        toBoth(a, "Admin checked your gig", body, "gig-settled:" + a.getId() + ":" + ManilaTime.now());
+    }
+
+    @Transactional
+    public void postAdminCancelledGig(JobPost job, String reason) {
+        notifications.notify(poster(job), null, NotificationType.GIG, "Gig cancelled", "\"" + jobTitle(job) + "\" was cancelled. Reason: " + reason,
+            "/jobs/" + jobId(job), "gig-cancelled-poster:" + jobId(job));
+    }
+
+    private void toBoth(Application a, String title, String body, String key) {
+        String link = "/jobs/" + jobId(a.getJob());
+        notifications.notify(poster(a.getJob()), null, NotificationType.GIG, title, body, link, key);
+        notifications.notify(a.getApplicant(), null, NotificationType.GIG, title, body, link, key);
+        alertProviderStaff(a, null, NotificationType.GIG, title, body, key);
+    }
+
+    @Transactional
+    public void postAdminSettledStay(StayBooking b, String body) {
+        String link = "/messages/" + stayThreadId(b.getId()), key = "stay-settled:" + b.getId();
+        notifications.notify(b.getGuest(), null, NotificationType.STAY, "Admin checked your stay", body, link, key);
+        notifications.notify(b.getProperty().getOwner(), null, NotificationType.STAY, "Admin checked your stay", body, link, key);
+    }
+
+    /** Check-out passed and the guest's code was never used. */
+    @Transactional
+    public void postDidGuestStay(StayBooking b, int fee, boolean last) {
+        Property p = b.getProperty();
+        String body = fullName(b.getGuest()) + "'s check-in code for stay #" + b.getId() + " was never used. Open your stays and tell us: did the guest stay?"
+            + (last ? " If you don't answer by tomorrow, we count this as yes and charge the fee of " + fee + " GigCoins." : "");
+        String key = "stay-asked:" + b.getId() + ":" + b.getCheckInAsks();
+        notifications.notify(p.getOwner(), b.getGuest(), NotificationType.STAY, "Did your guest stay?", body, "/explore?tab=properties&pill=incoming", key);
+        staff.alertStaff(BusinessKind.PROPERTY, p.getId(), b.getGuest(), NotificationType.STAY, "Did your guest stay?", body, key);
+    }
+
     @Transactional
     public void postNotFinishedNotice(Application application) {
         JobPost job = application.getJob();
-        String body = fullName(poster(job)) + " says \"" + jobTitle(job) + "\" is not finished yet.";
+        String body = fullName(poster(job)) + " says \"" + jobTitle(job) + "\" is not finished yet."
+            + (job.getFlaggedAt() == null ? "" : " This is the third time, so admin will decide.");
         String key = "gig-not-finished:" + application.getId() + ":" + job.getNotFinishedAt();
         notifications.notify(application.getApplicant(), poster(job), NotificationType.GIG, "Work not finished", body, "/jobs/" + jobId(job), key);
         alertProviderStaff(application, poster(job), NotificationType.GIG, "Work not finished", body, key);

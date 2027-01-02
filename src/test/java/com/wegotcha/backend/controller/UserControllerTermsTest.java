@@ -22,7 +22,7 @@ class UserControllerTermsTest {
     private final CurrentUser currentUser = mock(CurrentUser.class);
     private final UserRepository users = mock(UserRepository.class);
     private final GigsterServiceRepository services = mock(GigsterServiceRepository.class);
-    private final UserController controller = new UserController(currentUser, users,
+    private final UserController controller = new UserController(org.mockito.Mockito.mock(com.wegotcha.backend.service.OpenFees.class), currentUser, users,
         mock(com.wegotcha.backend.repository.ReviewRepository.class), services,
         mock(AccountExportService.class), mock(AccountDeletionService.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), mock(com.wegotcha.backend.service.NotificationService.class), mock(com.wegotcha.backend.service.EmailSender.class), mock(org.springframework.context.ApplicationEventPublisher.class));
 

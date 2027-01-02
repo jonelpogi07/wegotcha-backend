@@ -28,6 +28,8 @@ class GigCoinLedgerServiceTest {
     @Mock UserRepository userRepo;
     @Mock GigCoinTransactionRepository txRepo;
     @Mock NotificationService notifications;
+    @Mock com.wegotcha.backend.repository.OwedFeeRepository owedFees;
+    @Mock com.wegotcha.backend.repository.JobPostRepository jobRepo;
     @InjectMocks GigCoinLedgerService ledger;
 
     private User withCoins(int coins) {

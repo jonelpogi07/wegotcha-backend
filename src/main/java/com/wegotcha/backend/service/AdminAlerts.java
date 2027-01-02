@@ -40,6 +40,26 @@ public class AdminAlerts {
     void changed(Object o) {
         if (o instanceof PartnerRider r && r.getStatus() == PartnerRiderStatus.PENDING_ADMIN) rider(r);
         else if (o instanceof Property p && !Boolean.TRUE.equals(p.getIsVerified()) && Boolean.TRUE.equals(p.getIsActive())) property(p);
+        else if (o instanceof StayBooking b && b.getFlaggedAt() != null) stay(b);
+        else if (o instanceof JobPost j && j.getFlaggedAt() != null) gig(j);
+    }
+
+    /** The time is in the key, so a later save of a marked record stays quiet and a new mark is told. */
+    private void stay(StayBooking b) {
+        String id = " stay #" + b.getId();
+        send(b.getGuest(), "Stay to check", switch (b.getFlagReason()) {
+            case StayBooking.REFUND_DUE -> "should get the downpayment back for" + id + ".";
+            case StayBooking.GUEST_SAYS_STAYED -> "says they were at" + id + ", but the host says no.";
+            default -> "is a guest in" + id + " and one side was suspended.";
+        }, "stays&show=check", "stay-check:" + b.getId() + ":" + b.getFlaggedAt().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+    }
+
+    private void gig(JobPost j) {
+        send(j.getPoster(), "Gig to check", switch (j.getFlagReason()) {
+            case JobPost.NOT_FINISHED -> "said 3 times that \"" + j.getTitle() + "\" is not finished.";
+            case JobPost.HAPPENED_DISPUTE -> "and the worker do not agree if \"" + j.getTitle() + "\" happened.";
+            default -> "posted \"" + j.getTitle() + "\", which had started when one side was suspended.";
+        }, "gigs&show=check", "gig-check:" + j.getId() + ":" + j.getFlaggedAt().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
     }
 
     /** Reports about a person or a listing have their own page; gig and chat reports are disputes. */

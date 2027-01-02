@@ -16,6 +16,8 @@ import java.util.Optional;
 
 public interface MerchantRepository extends JpaRepository<Merchant, Long> {
     Optional<Merchant> findByOwnerId(Long ownerId);
+    /** Without a store its owner closed. */
+    Optional<Merchant> findByOwnerIdAndClosedAtIsNull(Long ownerId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT m FROM Merchant m WHERE m.id = :id")

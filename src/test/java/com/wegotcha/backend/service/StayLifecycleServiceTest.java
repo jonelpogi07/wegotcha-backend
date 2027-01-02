@@ -26,7 +26,7 @@ class StayLifecycleServiceTest {
     private final jakarta.persistence.EntityManager em = mock(jakarta.persistence.EntityManager.class);
     private final com.wegotcha.backend.repository.ReportRepository reports = mock(com.wegotcha.backend.repository.ReportRepository.class);
     private final StayAutoCompleteStep step = new StayAutoCompleteStep(bookingRepo, userRepo, ledger, chat, em, reports);
-    private final StayLifecycleService service = new StayLifecycleService(bookingRepo, chat, step, reports, com.wegotcha.backend.support.TestStaff.none());
+    private final StayLifecycleService service = new StayLifecycleService(bookingRepo, chat, step, reports, com.wegotcha.backend.support.TestStaff.none(), org.mockito.Mockito.mock(com.wegotcha.backend.service.OpenFees.class), org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
 
     private static final LocalDate TODAY = ManilaTime.today();
     private final User owner = User.builder().id(7L).firstName("Olive").build();
@@ -59,7 +59,7 @@ class StayLifecycleServiceTest {
         assertNotNull(booking.getCancelledAt());
         assertSame(guest, booking.getCancelledBy());
         verify(chat).postStayNotice(eq(booking), contains("cancelled"), eq(owner));
-        verify(ledger, never()).debitUser(any(), anyInt(), any(), any(), any(), any());
+        verify(ledger, never()).chargeFee(any(), anyInt(), any(), any(), any(), any());
     }
 
     @Test
@@ -132,13 +132,13 @@ class StayLifecycleServiceTest {
         booking.setCheckOut(TODAY.plusDays(1));
         balance(50);
         assertStatus(HttpStatus.CONFLICT, () -> service.complete(owner, 12L));
-        verify(ledger, never()).debitUser(any(), anyInt(), any(), any(), any(), any());
+        verify(ledger, never()).chargeFee(any(), anyInt(), any(), any(), any(), any());
 
         booking.setCheckOut(TODAY);
         service.complete(owner, 12L);
         assertEquals(StayStatus.COMPLETED, booking.getStatus());
         assertNotNull(booking.getCompletedAt());
-        verify(ledger).debitUser(eq(owner), eq(10), eq(TransactionType.COMPLETION_DEDUCTION_STAY), anyString(), isNull(), eq("system"));
+        verify(ledger).chargeFee(eq(owner), eq(10), eq(TransactionType.COMPLETION_DEDUCTION_STAY), anyString(), isNull(), anyString());
     }
 
     private void checkedInAndDue() {
@@ -160,7 +160,7 @@ class StayLifecycleServiceTest {
         service.complete(owner, 12L); // second press sees COMPLETED on the locked row
         assertFalse(step.autoComplete(12L, 3));
 
-        verify(ledger, times(1)).debitUser(any(), anyInt(), any(), any(), any(), any());
+        verify(ledger, times(1)).chargeFee(any(), anyInt(), any(), any(), any(), any());
         assertEquals(StayStatus.COMPLETED, booking.getStatus());
     }
 
@@ -170,13 +170,13 @@ class StayLifecycleServiceTest {
         balance(500);
         booking.setTotalPrice(900.0); // total after an accepted counter
         service.complete(owner, 12L);
-        verify(ledger).debitUser(eq(owner), eq(90), eq(TransactionType.COMPLETION_DEDUCTION_STAY), anyString(), isNull(), eq("system"));
+        verify(ledger).chargeFee(eq(owner), eq(90), eq(TransactionType.COMPLETION_DEDUCTION_STAY), anyString(), isNull(), anyString());
 
         booking.setStatus(StayStatus.CHECKED_IN);
         booking.setTotalPrice(905.0);
         property.setCompletionFeePercent(15); // 135.75 -> 136
         service.complete(owner, 12L);
-        verify(ledger).debitUser(eq(owner), eq(136), eq(TransactionType.COMPLETION_DEDUCTION_STAY), anyString(), isNull(), eq("system"));
+        verify(ledger).chargeFee(eq(owner), eq(136), eq(TransactionType.COMPLETION_DEDUCTION_STAY), anyString(), isNull(), anyString());
     }
 
     @Test
@@ -184,33 +184,7 @@ class StayLifecycleServiceTest {
         checkedInAndDue();
         balance(10);
         service.complete(owner, 12L);
-        verify(ledger, times(1)).debitUser(eq(owner), eq(10), eq(TransactionType.COMPLETION_DEDUCTION_STAY), anyString(), isNull(), eq("system"));
-    }
-
-    @Test
-    void shortBalanceDebitsOnlyTheBalanceAndNeverThrowsInsideTheTransaction() {
-        checkedInAndDue();
-        balance(3);
-
-        service.complete(owner, 12L);
-
-        assertEquals(StayStatus.COMPLETED, booking.getStatus());
-        verify(ledger, times(1)).debitUser(eq(owner), eq(3), eq(TransactionType.COMPLETION_DEDUCTION_STAY), anyString(), isNull(), eq("system"));
-        verify(ledger, never()).debitUser(any(), eq(10), any(), any(), any(), any());
-    }
-
-    @Test
-    void emptyOrNullBalanceChargesNothingButStillCompletes() {
-        checkedInAndDue();
-        balance(0);
-        service.complete(owner, 12L);
-        assertEquals(StayStatus.COMPLETED, booking.getStatus());
-
-        booking.setStatus(StayStatus.CHECKED_IN);
-        balance(null);
-        service.complete(owner, 12L);
-        assertEquals(StayStatus.COMPLETED, booking.getStatus());
-        verify(ledger, never()).debitUser(any(), anyInt(), any(), any(), any(), any());
+        verify(ledger, times(1)).chargeFee(eq(owner), eq(10), eq(TransactionType.COMPLETION_DEDUCTION_STAY), anyString(), isNull(), anyString());
     }
 
     @Test
@@ -224,16 +198,6 @@ class StayLifecycleServiceTest {
     }
 
     @Test
-    void feeIsChargedAgainstTheBalanceRefreshedUnderLock() {
-        checkedInAndDue();
-        balance(50); // stale managed value
-        doAnswer(i -> { owner.setGigCoins(3); return null; }).when(em)
-                .refresh(owner, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
-        service.complete(owner, 12L);
-        verify(ledger).debitUser(eq(owner), eq(3), eq(TransactionType.COMPLETION_DEDUCTION_STAY), anyString(), isNull(), eq("system"));
-    }
-
-    @Test
     void completeLocksFirstAndNeverUsesPlainFindById() {
         checkedInAndDue();
         balance(50);
@@ -243,7 +207,7 @@ class StayLifecycleServiceTest {
         order.verify(bookingRepo).findByIdForUpdate(12L);
         order.verify(bookingRepo).save(booking);
         order.verify(userRepo).findByIdForUpdate(7L);
-        order.verify(ledger).debitUser(any(), anyInt(), any(), any(), any(), any());
+        order.verify(ledger).chargeFee(any(), anyInt(), any(), any(), any(), any());
         verify(bookingRepo, never()).findById(any());
     }
 
@@ -259,7 +223,7 @@ class StayLifecycleServiceTest {
         InOrder order = inOrder(bookingRepo, ledger, chat);
         order.verify(bookingRepo).findByIdForUpdate(12L);
         order.verify(bookingRepo).save(booking);
-        order.verify(ledger).debitUser(eq(owner), eq(10), eq(TransactionType.COMPLETION_DEDUCTION_STAY), anyString(), isNull(), eq("system"));
+        order.verify(ledger).chargeFee(eq(owner), eq(10), eq(TransactionType.COMPLETION_DEDUCTION_STAY), anyString(), isNull(), anyString());
         order.verify(chat).postStayNotice(eq(booking), contains("automatically"), isNull());
         verify(bookingRepo, never()).findById(any());
     }
@@ -271,7 +235,7 @@ class StayLifecycleServiceTest {
             assertFalse(step.autoComplete(12L, 3));
             assertEquals(closed, booking.getStatus());
         }
-        verify(ledger, never()).debitUser(any(), anyInt(), any(), any(), any(), any());
+        verify(ledger, never()).chargeFee(any(), anyInt(), any(), any(), any(), any());
         verifyNoInteractions(chat);
         verify(bookingRepo, never()).save(any());
     }
@@ -279,7 +243,7 @@ class StayLifecycleServiceTest {
     @Test
     void schedulerRunsOneStepPerIdAndNeverLoadsEntities() {
         StayAutoCompleteStep mockStep = mock(StayAutoCompleteStep.class);
-        StayLifecycleService scheduler = new StayLifecycleService(bookingRepo, chat, mockStep, reports, com.wegotcha.backend.support.TestStaff.none());
+        StayLifecycleService scheduler = new StayLifecycleService(bookingRepo, chat, mockStep, reports, com.wegotcha.backend.support.TestStaff.none(), org.mockito.Mockito.mock(com.wegotcha.backend.service.OpenFees.class), org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
         when(bookingRepo.findDueForAutoCompleteIds(TODAY.minusDays(3))).thenReturn(List.of(1L, 2L, 3L));
         when(mockStep.autoComplete(anyLong(), anyInt())).thenReturn(true);
         when(mockStep.autoComplete(eq(2L), anyInt())).thenReturn(false); // already closed under the lock
@@ -296,7 +260,7 @@ class StayLifecycleServiceTest {
     @Test
     void oneFailingStayDoesNotStopTheBatch() {
         StayAutoCompleteStep mockStep = mock(StayAutoCompleteStep.class);
-        StayLifecycleService scheduler = new StayLifecycleService(bookingRepo, chat, mockStep, reports, com.wegotcha.backend.support.TestStaff.none());
+        StayLifecycleService scheduler = new StayLifecycleService(bookingRepo, chat, mockStep, reports, com.wegotcha.backend.support.TestStaff.none(), org.mockito.Mockito.mock(com.wegotcha.backend.service.OpenFees.class), org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
         when(bookingRepo.findDueForAutoCompleteIds(TODAY.minusDays(3))).thenReturn(List.of(1L, 2L, 3L));
         when(mockStep.autoComplete(anyLong(), anyInt())).thenReturn(true);
         when(mockStep.autoComplete(eq(2L), anyInt())).thenThrow(new IllegalStateException("chat down"));
@@ -330,7 +294,7 @@ class StayLifecycleServiceTest {
         service.noShow(owner, 12L);
 
         assertEquals(StayStatus.NO_SHOW, booking.getStatus());
-        verify(ledger, never()).debitUser(any(), anyInt(), any(), any(), any(), any());
+        verify(ledger, never()).chargeFee(any(), anyInt(), any(), any(), any(), any());
     }
 
     @Test
@@ -343,7 +307,7 @@ class StayLifecycleServiceTest {
         assertEquals(1, service.autoCompleteDue());
 
         assertEquals(StayStatus.COMPLETED, booking.getStatus());
-        verify(ledger).debitUser(eq(owner), eq(10), eq(TransactionType.COMPLETION_DEDUCTION_STAY), anyString(), isNull(), eq("system"));
+        verify(ledger).chargeFee(eq(owner), eq(10), eq(TransactionType.COMPLETION_DEDUCTION_STAY), anyString(), isNull(), anyString());
         verify(chat).postStayNotice(eq(booking), contains("automatically"), isNull());
     }
 
@@ -473,7 +437,7 @@ class StayLifecycleServiceTest {
     @Test
     void oneFailingExpiryDoesNotStopTheBatch() {
         StayAutoCompleteStep mockStep = mock(StayAutoCompleteStep.class);
-        StayLifecycleService scheduler = new StayLifecycleService(bookingRepo, chat, mockStep, reports, com.wegotcha.backend.support.TestStaff.none());
+        StayLifecycleService scheduler = new StayLifecycleService(bookingRepo, chat, mockStep, reports, com.wegotcha.backend.support.TestStaff.none(), org.mockito.Mockito.mock(com.wegotcha.backend.service.OpenFees.class), org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
         when(bookingRepo.findExpiredPendingIds(any(), any(), any())).thenReturn(List.of(12L, 13L));
         when(mockStep.expirePending(12L)).thenThrow(new IllegalStateException("chat down"));
         when(mockStep.expirePending(13L)).thenReturn(true);
@@ -655,7 +619,7 @@ class StayLifecycleServiceTest {
         booking.setServiceFee(15.0);
         balance(50);
         assertTrue(step.autoComplete(12L, 3));
-        verify(ledger).debitUser(eq(owner), eq(15), eq(TransactionType.COMPLETION_DEDUCTION_STAY), anyString(), isNull(), eq("system"));
+        verify(ledger).chargeFee(eq(owner), eq(15), eq(TransactionType.COMPLETION_DEDUCTION_STAY), anyString(), isNull(), anyString());
     }
 
     @Test
@@ -669,12 +633,12 @@ class StayLifecycleServiceTest {
     }
 
     @Test
-    void aStayNobodyCheckedInToClosesWithoutAFee() {
+    void aStayNobodyCheckedInToWaitsForTheHostsAnswer() {
         booking.setCheckOut(TODAY.minusDays(4));
         balance(50);
-        assertTrue(step.autoComplete(12L, 3));
-        assertEquals(StayStatus.CANCELLED, booking.getStatus());
-        verify(ledger, never()).debitUser(any(), anyInt(), any(), any(), any(), any());
+        assertFalse(step.autoComplete(12L, 3));
+        assertEquals(StayStatus.CONFIRMED, booking.getStatus());
+        verify(ledger, never()).chargeFee(any(), anyInt(), any(), any(), any(), any());
     }
 
     @Test
@@ -820,11 +784,6 @@ class StayLifecycleServiceTest {
         booking.setCheckIn(TODAY.minusDays(1));
         service.noShow(owner, 12L);
         assertEquals(0.0, booking.getDownpaymentRefund());
-
-        secured();
-        step.autoComplete(12L, 3);
-        assertEquals(StayStatus.CANCELLED, booking.getStatus());
-        assertEquals(0.0, booking.getDownpaymentRefund());
     }
 
     @Test
@@ -886,8 +845,27 @@ class StayLifecycleServiceTest {
         assertStatus(HttpStatus.FORBIDDEN, () -> service.disputeNoShow(owner, 12L));
         service.disputeNoShow(guest, 12L);
         service.disputeNoShow(guest, 12L);
-        verify(reports, times(1)).save(argThat(r -> r.getTargetUser() == owner && r.getReporter() == guest));
+        assertEquals(StayBooking.GUEST_SAYS_STAYED, booking.getFlagReason());
+        verify(reports, never()).save(any());
         assertEquals(StayStatus.NO_SHOW, booking.getStatus()); // the admin decides
+    }
+
+    @Test
+    void aHostWhoNeverAnswersThreeQuestionsIsChargedOnTheFourthDay() {
+        booking.setCheckIn(TODAY.minusDays(3));
+        booking.setCheckOut(TODAY.minusDays(1));
+        java.time.LocalDateTime t = TODAY.atTime(12, 0);
+        for (int day = 0; day < 3; day++) {
+            step.askHost(12L, t.plusDays(day));
+            step.askHost(12L, t.plusDays(day).plusHours(2)); // one question a day
+            assertEquals(day + 1, booking.getCheckInAsks());
+            assertEquals(StayStatus.CONFIRMED, booking.getStatus());
+            verify(chat, times(day + 1)).postDidGuestStay(eq(booking), eq(10), anyBoolean());
+        }
+        verify(chat, times(1)).postDidGuestStay(booking, 10, true);
+        step.askHost(12L, t.plusDays(3));
+        assertEquals(StayStatus.COMPLETED, booking.getStatus());
+        verify(ledger).chargeFee(eq(owner), eq(10), any(), anyString(), any(), anyString());
     }
 
     @Test

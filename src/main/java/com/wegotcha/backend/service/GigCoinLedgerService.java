@@ -13,12 +13,42 @@ public class GigCoinLedgerService {
     private final UserRepository userRepo;
     private final GigCoinTransactionRepository txRepo;
     private final NotificationService notifications;
+    private final OwedFeeRepository owedFees;
+    private final JobPostRepository jobRepo;
 
     @Transactional
     public int creditUser(User user, int amount, TransactionType type, String description, JobPost job, String actor) {
         int updated = change(user, amount);
         record(user, null, null, type, amount, updated, description, job, actor);
-        return updated;
+        return collectOwed(user, updated);
+    }
+
+    /** New GigCoins pay old fees first. The credit above holds the wallet row, so nobody else collects at the same time. */
+    private int collectOwed(User user, int balance) {
+        for (OwedFee owed : owedFees.findByUserIdOrderByIdAsc(user.getId())) {
+            int take = Math.min(balance, owed.getAmount());
+            if (take <= 0) break;
+            balance = debitUser(user, take, owed.getType(), owed.getDescription() + " (owed)", jobRepo.findById(owed.getJobId() == null ? 0L : owed.getJobId()).orElse(null), "system");
+            if (take == owed.getAmount()) {
+                owedFees.delete(owed);
+            } else {
+                owed.setAmount(owed.getAmount() - take);
+                owedFees.save(owed);
+            }
+        }
+        return balance;
+    }
+
+    /** Takes a system fee for work that is already done, so a low balance never blocks it: the missing part is owed. The caller holds the user lock. */
+    @Transactional
+    public void chargeFee(User user, int fee, TransactionType type, String description, JobPost job, String link) {
+        int take = Math.min(fee, Math.max(0, userRepo.gigCoinsOf(user.getId())));
+        if (take > 0) debitUser(user, take, type, description + (take < fee ? " (partial - insufficient balance)" : ""), job, "system", link);
+        if (take == fee) return;
+        owedFees.save(OwedFee.builder().userId(user.getId()).amount(fee - take).type(type).description(description).jobId(job == null ? null : job.getId()).build());
+        notifications.notify(user, null, NotificationType.WALLET, "You owe GigCoins",
+            "Your balance did not cover a system fee, so you owe " + owedFees.sumByUserId(user.getId())
+                + " GigCoins. Your next GigCoins pay it first. You can't take new paid work until then.", "/top-up", null);
     }
 
     /** Callers may take what is left after a refusal, so the refusal must not undo their work. */

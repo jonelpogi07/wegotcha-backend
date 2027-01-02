@@ -42,7 +42,7 @@ class AccountDeletionServiceTest {
     private final AccountDeletionService service = new AccountDeletionService(users, jobs, applications, orders,
         stays, reports, appeals, pushes, deviceTokens, mutes, encoder, audit, ledger, merchants, providers,
         properties, gigsterServices, idChecks, com.wegotcha.backend.support.TestStaff.none(), mock(FavoriteRepository.class), savedPins, google, new com.wegotcha.backend.common.LoginThrottle(), photos,
-        topups, riders, deviceLogins, phoneCodes);
+        topups, riders, deviceLogins, phoneCodes, org.mockito.Mockito.mock(com.wegotcha.backend.repository.OwedFeeRepository.class));
 
     private User user(Long id) {
         return User.builder().id(id).email("u" + id + "@example.com").password("hash")

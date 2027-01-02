@@ -35,7 +35,7 @@ class MerchantControllerTest {
     private final com.wegotcha.backend.service.PartnerRiderService riders = mock(com.wegotcha.backend.service.PartnerRiderService.class);
     private final CurrentUser currentUser = mock(CurrentUser.class);
     private final MerchantController controller = new MerchantController(
-        repo, mock(MerchantProductRepository.class), currentUser, mock(SystemSettingsService.class), mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), riders);
+        repo, mock(MerchantProductRepository.class), currentUser, mock(SystemSettingsService.class), mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), riders, org.mockito.Mockito.mock(com.wegotcha.backend.repository.MerchantOrderRepository.class), org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
     private final User owner = User.builder().id(5L).idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now()).build();
 
     MerchantControllerTest() {

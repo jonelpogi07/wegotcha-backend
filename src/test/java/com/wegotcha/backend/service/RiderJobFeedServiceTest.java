@@ -30,7 +30,7 @@ class RiderJobFeedServiceTest {
     private final CurrentUser currentUser = mock(CurrentUser.class);
     private final RoadDistanceService roads = mock(RoadDistanceService.class);
     private final BlockService blocks = mock(BlockService.class);
-    private final RiderJobFeedService service = new RiderJobFeedService(merchantRepo, riders, currentUser, com.wegotcha.backend.support.TestStaff.none(), TestSettings.defaults(), mock(com.wegotcha.backend.repository.MerchantProductRepository.class), roads, blocks);
+    private final RiderJobFeedService service = new RiderJobFeedService(merchantRepo, riders, currentUser, com.wegotcha.backend.support.TestStaff.none(), TestSettings.defaults(), mock(com.wegotcha.backend.repository.MerchantProductRepository.class), roads, blocks, new com.wegotcha.backend.service.RiderDropRules(org.mockito.Mockito.mock(com.wegotcha.backend.repository.RiderDropRepository.class)));
 
     // Rider stands at 14.5000, 121.0000. One degree of latitude is about 111 km.
     private static final double LAT = 14.5, LNG = 121.0;

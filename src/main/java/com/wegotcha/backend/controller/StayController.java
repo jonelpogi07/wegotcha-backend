@@ -165,6 +165,13 @@ public class StayController {
         return reloaded(id);
     }
 
+    /** The host's answer after a check-out without a used code. */
+    @PostMapping("/{id}/guest-stayed")
+    public StayBookingDTO guestStayed(@PathVariable Long id, @RequestParam boolean stayed) {
+        lifecycleService.answerStayed(currentUser.requireNonAdmin(), id, stayed);
+        return reloaded(id);
+    }
+
     @PostMapping("/{id}/complete")
     public StayBookingDTO complete(@PathVariable Long id) {
         lifecycleService.complete(currentUser.requireNonAdmin(), id);

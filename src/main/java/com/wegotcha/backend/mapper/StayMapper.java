@@ -73,6 +73,7 @@ public final class StayMapper {
                 .hostGcashQrUrl(pays ? p.getOwner().getGcashQrUrl() : null)
                 .cancelReason(b.getCancelReason())
                 .noShowDisputedAt(b.getNoShowDisputedAt())
+                .askedIfStayed(b.getStatus() == StayStatus.CONFIRMED && !com.wegotcha.backend.common.ManilaTime.today().isBefore(b.getCheckOut()))
                 .cancelledBy(cancelledBy(b))
                 .cancelledByOwner(b.getCancelledBy() != null && b.getCancelledBy().getId().equals(ownerId))
                 .threadId(ChatNotificationService.stayThreadId(b.getId()))

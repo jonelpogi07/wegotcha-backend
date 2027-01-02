@@ -41,7 +41,7 @@ class JobCompletionServiceTest {
     void legacyMerchantGigChargesFixedDeduction() {
         JobPost j = gig();
         svc.complete(j, null);
-        verify(ledger).debitUser(eq(owner), eq(3), eq(TransactionType.COMPLETION_DEDUCTION_MERCHANT), anyString(), eq(j), eq("system"));
+        verify(ledger).chargeFee(eq(owner), eq(3), eq(TransactionType.COMPLETION_DEDUCTION_MERCHANT), anyString(), eq(j), anyString());
     }
 
     private JobPost serviceGig(Integer percent, double amount) {
@@ -57,14 +57,14 @@ class JobCompletionServiceTest {
     void serviceGigChargesPercentOfAmountRoundedUp() {
         JobPost j = serviceGig(15, 333.0); // 49.95 -> 50
         svc.complete(j, null);
-        verify(ledger).debitUser(eq(owner), eq(50), eq(TransactionType.COMPLETION_DEDUCTION_SERVICE), anyString(), eq(j), eq("system"));
+        verify(ledger).chargeFee(eq(owner), eq(50), eq(TransactionType.COMPLETION_DEDUCTION_SERVICE), anyString(), eq(j), anyString());
     }
 
     @Test
     void partialGigsterBookingFeeNotifiesTheGigsterThroughTheRealLedger() {
         NotificationService notifications = mock(NotificationService.class);
         JobCompletionService real = new JobCompletionService(jobs, users, merchants, providers,
-            new GigCoinLedgerService(users, mock(GigCoinTransactionRepository.class), notifications), settings, mock(ApplicationRepository.class));
+            new GigCoinLedgerService(users, mock(GigCoinTransactionRepository.class), notifications, org.mockito.Mockito.mock(com.wegotcha.backend.repository.OwedFeeRepository.class), org.mockito.Mockito.mock(com.wegotcha.backend.repository.JobPostRepository.class)), settings, mock(ApplicationRepository.class));
         JobPost j = booking(10); // fee is 80, balance 10
         WalletStub.withCoins(users, users.findByIdForUpdate(11L).orElseThrow());
 
@@ -80,14 +80,14 @@ class JobCompletionServiceTest {
         j.setPlatformFeePercent(10);
         j.setPlatformFee(46.0);
         svc.complete(j, null);
-        verify(ledger).debitUser(eq(owner), eq(46), eq(TransactionType.COMPLETION_DEDUCTION_SERVICE), anyString(), eq(j), eq("system"));
+        verify(ledger).chargeFee(eq(owner), eq(46), eq(TransactionType.COMPLETION_DEDUCTION_SERVICE), anyString(), eq(j), anyString());
     }
 
     @Test
     void serviceGigDefaultsToTenPercent() {
         JobPost j = serviceGig(null, 500.0);
         svc.complete(j, null);
-        verify(ledger).debitUser(eq(owner), eq(50), eq(TransactionType.COMPLETION_DEDUCTION_SERVICE), anyString(), eq(j), eq("system"));
+        verify(ledger).chargeFee(eq(owner), eq(50), eq(TransactionType.COMPLETION_DEDUCTION_SERVICE), anyString(), eq(j), anyString());
     }
 
     private JobPost booking(int gigsterCoins) {
@@ -106,8 +106,8 @@ class JobCompletionServiceTest {
         User gigster = users.findByIdForUpdate(11L).get();
         svc.complete(j, null);
         svc.complete(j, null);
-        verify(ledger, times(1)).debitUser(any(), anyInt(), any(), anyString(), any(), anyString());
-        verify(ledger).debitUser(eq(gigster), eq(80), eq(TransactionType.COMPLETION_DEDUCTION_GIGSTER_BOOKING), anyString(), eq(j), eq("system"));
+        verify(ledger, times(1)).chargeFee(any(), anyInt(), any(), anyString(), any(), anyString());
+        verify(ledger).chargeFee(eq(gigster), eq(80), eq(TransactionType.COMPLETION_DEDUCTION_GIGSTER_BOOKING), anyString(), eq(j), anyString());
     }
 
     @Test
@@ -118,16 +118,16 @@ class JobCompletionServiceTest {
         when(applications.findFirstByJobIdAndStatus(72L, ApplicationStatus.ACCEPTED))
             .thenReturn(Optional.of(Application.builder().applicant(gigster).build()));
         svc.complete(j, null);
-        verify(ledger).debitUser(eq(gigster), eq(80), any(), anyString(), eq(j), eq("system"));
+        verify(ledger).chargeFee(eq(gigster), eq(80), any(), anyString(), eq(j), anyString());
         assertEquals(1, gigster.getCompletedGigs());
         assertEquals(1, client.getCompletedGigs());
     }
 
     @Test
-    void gigsterBookingWithShortBalanceChargesTheBalanceOnly() {
+    void gigsterBookingWithShortBalanceStillCompletesAndTheLedgerKeepsTheRest() {
         JobPost j = booking(10);
         svc.complete(j, null);
-        verify(ledger).debitUser(any(), eq(10), eq(TransactionType.COMPLETION_DEDUCTION_GIGSTER_BOOKING), anyString(), eq(j), eq("system"));
+        verify(ledger).chargeFee(any(), eq(80), eq(TransactionType.COMPLETION_DEDUCTION_GIGSTER_BOOKING), anyString(), eq(j), anyString());
     }
 
     @Test
@@ -135,7 +135,7 @@ class JobCompletionServiceTest {
         JobPost j = gig();
         svc.complete(j, null);
         svc.complete(j, null);
-        verify(ledger, times(1)).debitUser(any(), anyInt(), any(), anyString(), any(), anyString());
+        verify(ledger, times(1)).chargeFee(any(), anyInt(), any(), anyString(), any(), anyString());
     }
 
     @Test

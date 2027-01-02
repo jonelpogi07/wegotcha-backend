@@ -115,6 +115,39 @@ public class JobPost {
     private LocalDateTime workerDoneAt;
     /** Hourly gigs: the hours given when the work was done. Empty counts as one hour. */
     private Double hoursWorked;
+    /** The first time the worker said the work is done; never emptied. From here the client can no longer cancel. */
+    private LocalDateTime firstDoneAt;
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    @Builder.Default
+    private Integer notFinishedCount = 0;
+
+    /** An admin must decide on this gig; it does not close by itself until then. The reason stays on record. */
+    private LocalDateTime flaggedAt;
+    @Column(length = 40)
+    private String flagReason;
+    /** The arrival code was never used: how often both people were asked if the gig happened, and when last. */
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    @Builder.Default
+    private Integer happenedAsks = 0;
+    private LocalDateTime happenedAskedAt;
+    private Boolean workerSaysHappened;
+    private Boolean clientSaysHappened;
+    /** The first "yes, it happened". The other person has 24 hours from here to say no. */
+    private LocalDateTime saidHappenedAt;
+    /** The gig closed without the code being used and without a yes. */
+    private LocalDateTime codeUnusedAt;
+
+    public static final String NOT_FINISHED = "NOT_FINISHED", HAPPENED_DISPUTE = "HAPPENED_DISPUTE", SUSPENDED = "SUSPENDED";
+
+    public void flag(String reason) {
+        flaggedAt = ManilaTime.now();
+        flagReason = reason;
+    }
+
+    /** Someone said it happened, or an admin is deciding: nobody can walk away from it now. */
+    public boolean waitsForAnswer() {
+        return status == JobStatus.IN_PROGRESS && (saidHappenedAt != null || flaggedAt != null);
+    }
 
     /** Set when the gig ends. Empty on gigs that ended before these were saved. */
     private LocalDateTime completedAt;

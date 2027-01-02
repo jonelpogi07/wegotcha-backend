@@ -45,6 +45,9 @@ public class MerchantOrderDTO {
     private String landmark;
     private String referenceNumber;
     private String proofUrl;
+    /** Admin only: the payment the store refused the first time. */
+    private String firstReferenceNumber;
+    private String firstProofUrl;
     private MerchantOrderStatus status;
     private String declineReason;
     private LocalDateTime merchantDeadline;

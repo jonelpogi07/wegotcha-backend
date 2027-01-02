@@ -34,6 +34,14 @@ public interface MerchantOrderRepository extends JpaRepository<MerchantOrder, Lo
     boolean existsActiveForUser(@Param("userId") Long userId,
                                 @Param("statuses") Collection<MerchantOrderStatus> statuses);
 
+    @Query("SELECT o.id FROM MerchantOrder o LEFT JOIN o.rider r LEFT JOIN r.user ru WHERE (o.client.id = :userId OR o.merchant.owner.id = :userId OR ru.id = :userId) "
+            + "AND o.status NOT IN (com.wegotcha.backend.domain.MerchantOrderStatus.DELIVERED, com.wegotcha.backend.domain.MerchantOrderStatus.REJECTED_BY_MERCHANT, "
+            + "com.wegotcha.backend.domain.MerchantOrderStatus.CANCELLED, com.wegotcha.backend.domain.MerchantOrderStatus.EXPIRED) ORDER BY o.id")
+    List<Long> findOpenIdsForUser(@Param("userId") Long userId);
+
+    boolean existsByMerchantId(Long merchantId);
+    boolean existsByMerchantIdAndStatusIn(Long merchantId, Collection<MerchantOrderStatus> statuses);
+
     Page<MerchantOrder> findByClientIdOrderByCreatedAtDesc(Long clientId, Pageable p);
     Page<MerchantOrder> findByClientIdAndRiderIsNotNullOrderByCreatedAtDesc(Long clientId, Pageable p);
     Page<MerchantOrder> findByRiderUserIdOrderByCreatedAtDesc(Long riderUserId, Pageable p);

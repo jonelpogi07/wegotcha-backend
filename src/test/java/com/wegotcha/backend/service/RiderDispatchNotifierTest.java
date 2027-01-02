@@ -15,7 +15,7 @@ class RiderDispatchNotifierTest {
     private final PartnerRiderRepository riders = mock(PartnerRiderRepository.class);
     private final NotificationService notifications = mock(NotificationService.class);
     private final BlockService blocks = mock(BlockService.class);
-    private final RiderDispatchNotifier notifier = new RiderDispatchNotifier(riders, notifications, com.wegotcha.backend.support.TestStaff.none(), TestSettings.defaults(), blocks);
+    private final RiderDispatchNotifier notifier = new RiderDispatchNotifier(riders, notifications, com.wegotcha.backend.support.TestStaff.none(), TestSettings.defaults(), blocks, new com.wegotcha.backend.service.RiderDropRules(org.mockito.Mockito.mock(com.wegotcha.backend.repository.RiderDropRepository.class)));
 
     private PartnerRider riderAt(long userId, double lat) {
         return PartnerRider.builder().id(userId).user(User.builder().id(userId).build()).lastLat(lat).lastLng(121.0).build();

@@ -91,6 +91,30 @@ public class StayBooking {
     private LocalDateTime completedAt;
     /** The guest answered a no-show with "I was there"; once per stay. */
     private LocalDateTime noShowDisputedAt;
+    /** An admin must look at this stay; empty again once they did. The reason stays on record. */
+    private LocalDateTime flaggedAt;
+    @Column(length = 40)
+    private String flagReason;
+    /** After check-out without a used code: how often the host was asked if the guest came, and when last. */
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    @Builder.Default
+    private Integer checkInAsks = 0;
+    private LocalDateTime checkInAskedAt;
+    /** The host answered that the guest never came, after check-out. */
+    private LocalDateTime saidNoGuestAt;
+
+    public static final String REFUND_DUE = "REFUND_DUE", GUEST_SAYS_STAYED = "GUEST_SAYS_STAYED", SUSPENDED = "SUSPENDED";
+
+    /** Every ending of a stay sets this, so money that must go back always reaches the admin list. */
+    public void setDownpaymentRefund(Double pesos) {
+        downpaymentRefund = pesos;
+        if (pesos != null && pesos > 0) flag(REFUND_DUE);
+    }
+
+    public void flag(String reason) {
+        flaggedAt = ManilaTime.now();
+        flagReason = reason;
+    }
     @Builder.Default
     private LocalDateTime createdAt = ManilaTime.now();
     @Builder.Default

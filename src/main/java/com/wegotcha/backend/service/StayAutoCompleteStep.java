@@ -7,8 +7,6 @@ import com.wegotcha.backend.repository.UserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,7 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class StayAutoCompleteStep {
-    private static final Logger log = LoggerFactory.getLogger(StayAutoCompleteStep.class);
 
     private final StayBookingRepository bookingRepo;
     private final UserRepository userRepo;
@@ -33,24 +30,30 @@ public class StayAutoCompleteStep {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean autoComplete(Long bookingId, int daysAfterCheckout) {
         StayBooking booking = bookingRepo.findByIdForUpdate(bookingId).orElse(null);
-        if (booking == null
-                || (booking.getStatus() != StayStatus.CONFIRMED && booking.getStatus() != StayStatus.CHECKED_IN)) {
-            return false;
-        }
-        if (booking.getStatus() == StayStatus.CONFIRMED) { // the guest's code was never used, so there was no stay to charge for
-            booking.setStatus(StayStatus.CANCELLED);
-            booking.setCancelReason("Nobody checked in");
-            booking.setDownpaymentRefund(StayDownpayment.refund(booking, true));
-            booking.setCancelledAt(ManilaTime.now());
-            booking.setUpdatedAt(ManilaTime.now());
-            bookingRepo.save(booking);
-            chatNotifications.postStayNotice(booking, "Stay closed because nobody checked in.", null);
-            return true;
-        }
+        if (booking == null || booking.getStatus() != StayStatus.CHECKED_IN || booking.getFlaggedAt() != null) return false;
         finish(booking);
         chatNotifications.postStayNotice(booking, "Stay completed automatically " + daysAfterCheckout
                 + " days after check-out.", null);
         return true;
+    }
+
+    static final int ASKS = 3;
+
+    /** The guest's code was never used: the host is asked on three days, and silence after the last one counts as yes. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void askHost(Long bookingId, java.time.LocalDateTime now) {
+        StayBooking booking = bookingRepo.findByIdForUpdate(bookingId).orElse(null);
+        if (booking == null || booking.getStatus() != StayStatus.CONFIRMED || booking.getFlaggedAt() != null) return;
+        if (booking.getCheckInAskedAt() != null && booking.getCheckInAskedAt().isAfter(now.minusDays(1))) return;
+        if (booking.getCheckInAsks() >= ASKS) {
+            finish(booking);
+            chatNotifications.postStayNotice(booking, "Stay #" + bookingId + " counts as completed because the host did not say that the guest never came.", null);
+            return;
+        }
+        booking.setCheckInAsks(booking.getCheckInAsks() + 1);
+        booking.setCheckInAskedAt(now);
+        bookingRepo.save(booking);
+        chatNotifications.postDidGuestStay(booking, fee(booking), booking.getCheckInAsks() == ASKS);
     }
 
     /** Cancels a pending request nobody answered yet. Returns false if it is no longer pending. */
@@ -124,30 +127,22 @@ public class StayAutoCompleteStep {
         chargeCompletion(booking);
     }
 
-    private void chargeCompletion(StayBooking booking) {
+    private static int fee(StayBooking booking) {
         int percent = ServiceFee.percent(booking.getProperty().getCompletionFeePercent());
         double savedFee = booking.getServiceFee() == null ? 0 : booking.getServiceFee();
-        int fee = savedFee > 0
+        return savedFee > 0
             ? (int) savedFee
             : (booking.getTotalPrice() == null ? 0 : ServiceFee.amount(booking.getTotalPrice(), percent));
+    }
+
+    private void chargeCompletion(StayBooking booking) {
+        int fee = fee(booking);
         if (fee <= 0) return;
         User owner = userRepo.findByIdForUpdate(booking.getProperty().getOwner().getId()).orElse(null);
         if (owner == null) return;
         // open-in-view may have handed back a stale managed owner; re-read the committed row under the lock.
         entityManager.refresh(owner, LockModeType.PESSIMISTIC_WRITE);
-        // Same as gig completion: take what is there and still complete. Never ask the ledger for more than the
-        // balance, because its exception would mark the shared transaction rollback-only.
-        int balance = owner.getGigCoins() == null ? 0 : owner.getGigCoins();
-        int charge = Math.min(fee, balance);
-        if (charge < fee) {
-            log.warn("Stay #{} completion fee {} exceeds owner {} balance {}; charging the balance only",
-                    booking.getId(), fee, owner.getId(), balance);
-        }
-        if (charge > 0) {
-            gigCoinLedgerService.debitUser(owner, charge, TransactionType.COMPLETION_DEDUCTION_STAY,
-                    "Service fee for stay #" + booking.getId() + " (" + booking.getProperty().getName() + ")"
-                            + (charge < fee ? " (partial - insufficient balance)" : ""),
-                    null, "system");
-        }
+        gigCoinLedgerService.chargeFee(owner, fee, TransactionType.COMPLETION_DEDUCTION_STAY,
+                "Service fee for stay #" + booking.getId() + " (" + booking.getProperty().getName() + ")", null, "/top-up");
     }
 }

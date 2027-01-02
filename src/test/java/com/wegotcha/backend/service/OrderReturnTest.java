@@ -32,7 +32,7 @@ class OrderReturnTest {
     private final MerchantOrderService service = new MerchantOrderService(orders, mock(MerchantRepository.class), currentUser,
         settings, mock(DeliveryFeeCalculator.class), riders, mock(CodPolicy.class), ledger, users, mock(BlockService.class),
         notifications, mock(LowBalanceNotifier.class), dispatch, mock(ReviewRepository.class),
-        com.wegotcha.backend.support.TestStaff.none(), mock(MerchantProductRepository.class), mock(OpenFees.class));
+        com.wegotcha.backend.support.TestStaff.none(), mock(MerchantProductRepository.class), mock(OpenFees.class), new com.wegotcha.backend.service.RiderDropRules(org.mockito.Mockito.mock(com.wegotcha.backend.repository.RiderDropRepository.class)));
     private final RiderOrderReleaserImpl tracker = new RiderOrderReleaserImpl(orders, dispatch, notifications,
         com.wegotcha.backend.support.TestStaff.none());
 

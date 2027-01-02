@@ -8,6 +8,9 @@ import lombok.*;
  */
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor
 public class AdminGigDTO extends JobPostDTO {
+    /** NOT_FINISHED, HAPPENED_DISPUTE or SUSPENDED while an admin must decide, else null. */
+    private String flagReason;
+    private java.time.LocalDateTime flaggedAt;
     private String posterName;
     private String posterEmail;
     private String posterPhone;

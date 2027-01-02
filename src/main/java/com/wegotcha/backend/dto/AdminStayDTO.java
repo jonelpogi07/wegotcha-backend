@@ -37,4 +37,7 @@ public class AdminStayDTO {
     /** GUEST, OWNER or ADMIN when status is CANCELLED, else null. */
     private String cancelledBy;
     private LocalDateTime createdAt;
+    /** REFUND_DUE, GUEST_SAYS_STAYED or SUSPENDED while an admin must look, else null. */
+    private String flagReason;
+    private LocalDateTime flaggedAt;
 }

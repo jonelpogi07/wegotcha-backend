@@ -74,7 +74,7 @@ class JobControllerTest {
             jobRepository, userRepository, applicationRepository, reportRepository, reviewRepository,
             currentUser, notifications, merchantRepository, merchantProductRepository,
             serviceProviderRepository, servicePackageRepository, gigsterServices(),
-            mock(SystemSettingsService.class), mock(GigCoinLedgerService.class), mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class));
+            mock(SystemSettingsService.class), mock(GigCoinLedgerService.class), mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.GigHappenedService.class));
         User gigster = User.builder().id(15L).firstName("Kai").lastName("Santos").idVerifiedAt(com.wegotcha.backend.common.ManilaTime.now()).build();
         JobPost job = JobPost.builder().id(8L).title("Garden cleanup").build();
         when(currentUser.requireNonAdmin()).thenReturn(gigster);
@@ -178,7 +178,7 @@ class JobControllerTest {
             jobRepository, userRepository, applicationRepository, mock(ReportRepository.class),
             mock(ReviewRepository.class), currentUser, mock(ChatNotificationService.class),
             merchantRepository, mock(MerchantProductRepository.class), mock(ServiceProviderRepository.class),
-            mock(ServicePackageRepository.class), gigsterServices(), mock(SystemSettingsService.class), ledger, mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class));
+            mock(ServicePackageRepository.class), gigsterServices(), mock(SystemSettingsService.class), ledger, mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.GigHappenedService.class));
 
         var firstResponse = controller.screen(8L);
         var secondResponse = controller.screen(8L);
@@ -215,7 +215,7 @@ class JobControllerTest {
             mock(ReviewRepository.class), currentUser, mock(ChatNotificationService.class),
             mock(MerchantRepository.class), mock(MerchantProductRepository.class),
             mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class), gigsterServices(),
-            mock(SystemSettingsService.class), ledger, mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class));
+            mock(SystemSettingsService.class), ledger, mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.GigHappenedService.class));
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> controller.screen(8L));
 
@@ -253,7 +253,7 @@ class JobControllerTest {
             jobRepository, userRepository, applicationRepository, mock(ReportRepository.class),
             mock(ReviewRepository.class), currentUser, notifications, mock(MerchantRepository.class),
             mock(MerchantProductRepository.class), serviceProviderRepository, mock(ServicePackageRepository.class),
-            gigsterServices(), settings, ledger, mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class));
+            gigsterServices(), settings, ledger, mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.GigHappenedService.class));
         CreateServiceGigRequest request = new CreateServiceGigRequest();
         request.setProviderId(12L);
         request.setPackageIds(java.util.List.of(75L));
@@ -307,7 +307,7 @@ class JobControllerTest {
             mock(ApplicationRepository.class), mock(ReportRepository.class), mock(ReviewRepository.class), currentUser,
             mock(ChatNotificationService.class), mock(MerchantRepository.class), mock(MerchantProductRepository.class),
             providers, mock(ServicePackageRepository.class), gigsterServices(), settings, ledger,
-            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class));
+            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.GigHappenedService.class));
         CreateServiceGigRequest request = new CreateServiceGigRequest();
         request.setProviderId(12L);
         request.setPackageIds(java.util.List.of(75L));
@@ -498,7 +498,7 @@ class JobControllerTest {
             currentUser, mock(ChatNotificationService.class), mock(MerchantRepository.class), mock(MerchantProductRepository.class),
             mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class), services,
             feeSettings(), mock(GigCoinLedgerService.class),
-            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class));
+            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.GigHappenedService.class));
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
             () -> controller.createFromGigster(booking(5L)));
@@ -606,7 +606,7 @@ class JobControllerTest {
             mock(MerchantProductRepository.class), providers, mock(ServicePackageRepository.class), gigsterServices(),
             mock(SystemSettingsService.class), mock(GigCoinLedgerService.class), mock(com.wegotcha.backend.service.LowBalanceNotifier.class),
             mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class),
-            blocks, com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class));
+            blocks, com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.GigHappenedService.class));
         User viewer = User.builder().id(9L).build();
         when(currentUser.getOrNull()).thenReturn(viewer);
         for (long id = 1; id <= 5; id++) {
@@ -735,7 +735,7 @@ class JobControllerTest {
             mock(MerchantRepository.class), mock(MerchantProductRepository.class),
             mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class), services,
             feeSettings(), mock(GigCoinLedgerService.class),
-            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class));
+            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.GigHappenedService.class));
 
         controller.createFromGigster(booking(5L));
 
@@ -928,7 +928,7 @@ class JobControllerTest {
             mock(ApplicationRepository.class), mock(ReportRepository.class), mock(ReviewRepository.class), cu,
             mock(ChatNotificationService.class), mock(MerchantRepository.class), mock(MerchantProductRepository.class),
             providers, mock(ServicePackageRepository.class), gigsterServices(), settings, mock(GigCoinLedgerService.class),
-            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class));
+            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.GigHappenedService.class));
         CreateServiceGigRequest r = new CreateServiceGigRequest();
         r.setProviderId(12L);
         r.setPackageIds(List.of(75L));
@@ -955,7 +955,7 @@ class JobControllerTest {
             mock(ReportRepository.class), mock(ReviewRepository.class), cu, mock(ChatNotificationService.class),
             mock(MerchantRepository.class), mock(MerchantProductRepository.class), mock(ServiceProviderRepository.class),
             mock(ServicePackageRepository.class), services, mock(SystemSettingsService.class),
-            mock(GigCoinLedgerService.class), mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class));
+            mock(GigCoinLedgerService.class), mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.GigHappenedService.class));
         var r = booking(5L);
         r.setTiming(JobTiming.SCHEDULED);
         r.setScheduledAt(com.wegotcha.backend.common.ManilaTime.now().minusDays(1));
@@ -1195,7 +1195,7 @@ class JobControllerTest {
             cu, chat, mock(MerchantRepository.class), mock(MerchantProductRepository.class),
             mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class), gigsterServices(),
             mock(SystemSettingsService.class), mock(GigCoinLedgerService.class),
-            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class)).cancel(9L, null);
+            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.GigHappenedService.class)).cancel(9L, null);
 
         verify(chat).postGigCancelledNotice(hired, "");
     }
@@ -1217,7 +1217,7 @@ class JobControllerTest {
             cu, mock(ChatNotificationService.class), mock(MerchantRepository.class), mock(MerchantProductRepository.class),
             mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class), gigsterServices(),
             mock(SystemSettingsService.class), ledger,
-            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class)).cancel(9L, null);
+            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.GigHappenedService.class)).cancel(9L, null);
         return ledger;
     }
 
@@ -1364,7 +1364,7 @@ class JobControllerTest {
             currentUser, mock(ChatNotificationService.class), mock(MerchantRepository.class), mock(MerchantProductRepository.class),
             mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class), gigsterServices(),
             settings, mock(GigCoinLedgerService.class),  mock(com.wegotcha.backend.service.LowBalanceNotifier.class),
-            new com.wegotcha.backend.service.JobCompletionService(jobRepository, userRepository, mock(MerchantRepository.class), mock(ServiceProviderRepository.class), mock(GigCoinLedgerService.class), settings, mock(ApplicationRepository.class)), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class));
+            new com.wegotcha.backend.service.JobCompletionService(jobRepository, userRepository, mock(MerchantRepository.class), mock(ServiceProviderRepository.class), mock(GigCoinLedgerService.class), settings, mock(ApplicationRepository.class)), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.GigHappenedService.class));
     }
 
     private JobController controller(JobPostRepository jobRepository, ServiceProviderRepository serviceProviderRepository,
@@ -1383,7 +1383,7 @@ class JobControllerTest {
             mock(ServicePackageRepository.class),
             gigsterServices(),
             mock(SystemSettingsService.class),
-            mock(GigCoinLedgerService.class), mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class));
+            mock(GigCoinLedgerService.class), mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.GigHappenedService.class));
     }
 
     private static GigsterServiceRepository gigsterServices() {
@@ -1428,7 +1428,7 @@ class JobControllerTest {
             cu, mock(ChatNotificationService.class), mock(MerchantRepository.class), mock(MerchantProductRepository.class),
             mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class), gigsterServices(),
             mock(SystemSettingsService.class), mock(GigCoinLedgerService.class),
-            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), blocks, com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class));
+            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), blocks, com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.GigHappenedService.class));
     }
 
     private static SystemSettingsService feeSettings() {
@@ -1464,7 +1464,7 @@ class JobControllerTest {
             mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class), services,
             feeSettings(), mock(GigCoinLedgerService.class), lowBalance,
             mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class),
-            mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), openFees);
+            mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), openFees, org.mockito.Mockito.mock(com.wegotcha.backend.service.GigHappenedService.class));
         try {
             controller.createFromGigster(booking(5L));
             return 200;
@@ -1539,7 +1539,7 @@ class JobControllerTest {
             mock(MerchantRepository.class), mock(MerchantProductRepository.class), providers,
             mock(ServicePackageRepository.class), gigsterServices(), settings, mock(GigCoinLedgerService.class), lowBalance,
             mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class),
-            mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), openFees);
+            mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), openFees, org.mockito.Mockito.mock(com.wegotcha.backend.service.GigHappenedService.class));
         CreateServiceGigRequest request = new CreateServiceGigRequest();
         request.setProviderId(12L);
         request.setPackageIds(java.util.List.of(75L));
@@ -1670,7 +1670,7 @@ class JobControllerTest {
             cu, chat, mock(MerchantRepository.class), mock(MerchantProductRepository.class),
             mock(ServiceProviderRepository.class), mock(ServicePackageRepository.class), gigsterServices(),
             mock(SystemSettingsService.class), mock(GigCoinLedgerService.class),
-            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class));
+            mock(com.wegotcha.backend.service.LowBalanceNotifier.class), mock(com.wegotcha.backend.service.JobCompletionService.class), mock(org.springframework.context.ApplicationEventPublisher.class), mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.OpenFees.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.GigHappenedService.class));
 
         c.complete(9L, null);
         job.setStatus(JobStatus.COMPLETED);

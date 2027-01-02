@@ -40,7 +40,7 @@ public interface PhotoUploadRepository extends JpaRepository<PhotoUpload, Long> 
                 OR EXISTS (SELECT 1 FROM property_photos WHERE photo_url = :url)
                 OR EXISTS (SELECT 1 FROM room_type_photos WHERE photo_url = :url)
                 OR EXISTS (SELECT 1 FROM partner_riders WHERE valid_id_url = :url)
-                OR EXISTS (SELECT 1 FROM merchant_orders WHERE :url IN (proof_url, not_there_photo_url, pickup_photo_url))
+                OR EXISTS (SELECT 1 FROM merchant_orders WHERE :url IN (proof_url, first_proof_url, not_there_photo_url, pickup_photo_url))
                 OR EXISTS (SELECT 1 FROM stay_bookings WHERE payment_proof_url = :url)
                 OR EXISTS (SELECT 1 FROM gigcoin_topup_requests WHERE proof_url = :url)
                 OR EXISTS (SELECT 1 FROM appeal_evidence WHERE url = :url)

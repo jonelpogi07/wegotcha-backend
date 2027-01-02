@@ -173,14 +173,10 @@ class RiderOrderTimeoutServiceTest {
         MerchantOrder m = unpaid(ManilaTime.now().minusSeconds(1));
         m.setNotReceivedCount(1);
         when(merchantRepo.findUnpaidPastDeadlineForUpdate(any())).thenReturn(List.of(m));
-        User admin = User.builder().id(99L).build();
-        when(userRepo.findByRole(Role.ADMIN)).thenReturn(List.of(admin));
         service.cancelUnpaid();
-        assertEquals("PAYMENT_DISPUTE", m.getFlagReason());
-        assertNotNull(m.getFlaggedAt());
+        verify(merchantOrders).toAdminAsDispute(m);
         assertEquals("The payment couldn't be verified.", m.getDeclineReason());
         // Nobody may be told "did not pay": the client says they did.
-        verify(notifications).notify(eq(admin), any(), any(), eq("Payment problem"), contains("did not receive it"), any(), eq("order-payment-dispute:50"));
         verify(notifications).notify(eq(client), any(), any(), eq("Order cancelled"), contains("Admin was notified"), any(), any());
         verify(notifications, never()).notify(any(), any(), any(), any(), contains("not pay in time"), any(), any());
         verify(notifications, never()).notify(any(), any(), any(), any(), contains("not paid in time"), any(), any());

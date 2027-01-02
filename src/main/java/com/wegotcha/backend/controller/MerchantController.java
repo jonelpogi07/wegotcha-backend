@@ -40,6 +40,8 @@ public class MerchantController {
     private final com.wegotcha.backend.service.BlockService blockService;
     private final com.wegotcha.backend.service.BusinessStaffService staff;
     private final com.wegotcha.backend.service.PartnerRiderService riders;
+    private final com.wegotcha.backend.repository.MerchantOrderRepository orderRepo;
+    private final org.springframework.context.ApplicationEventPublisher publisher;
 
     @GetMapping
     public Page<MerchantDTO> search(
@@ -70,7 +72,7 @@ public class MerchantController {
     @GetMapping("/me")
     public MerchantDTO mine() {
         Long ownerId = currentUser.requireNonAdmin().getId();
-        return merchantRepo.findWithProductsById(merchantRepo.findByOwnerId(ownerId)
+        return merchantRepo.findWithProductsById(merchantRepo.findByOwnerIdAndClosedAtIsNull(ownerId)
                 .map(Merchant::getId).orElse(-1L))
             .map(merchant -> MerchantMapper.toDto(merchant, true, true))
             .orElse(null);
@@ -96,7 +98,10 @@ public class MerchantController {
     public MerchantDTO create(@Valid @RequestBody CreateMerchantRequest request) {
         User owner = currentUser.requireNonAdmin();
         CurrentUser.requireIdVerified(owner);
-        if (merchantRepo.findByOwnerId(owner.getId()).isPresent()) {
+        // One store per owner: a store they closed is opened again, so its reviews and orders stay.
+        Merchant merchant = merchantRepo.findByOwnerId(owner.getId()).orElseGet(() -> Merchant.builder().owner(owner).build());
+        boolean again = merchant.getClosedAt() != null;
+        if (merchant.getId() != null && !again) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have a merchant profile");
         }
         requirePrepTimeOrder(request.getPrepTimeMin(), request.getPrepTimeMax());
@@ -105,23 +110,28 @@ public class MerchantController {
         GeoUtil.requireValidPin(request.getLat(), request.getLng(), false);
         UploadUrl.requireUploadUrl(request.getBannerImage(), false);
         List<MerchantCategory> categories = request.getCategories();
-        Merchant merchant = Merchant.builder()
-                .owner(owner)
-                .name(request.getName().trim())
-                .tagline(request.getTagline())
-                .bannerImage(request.getBannerImage())
-                .categories(new LinkedHashSet<>(categories))
-                .barangay(request.getBarangay().trim())
-                .city(request.getCity().trim())
-                .isOpen(request.getIsOpen() != null ? request.getIsOpen() : true)
-                .prepTimeMin(request.getPrepTimeMin() != null ? request.getPrepTimeMin() : 15)
-                .prepTimeMax(request.getPrepTimeMax() != null ? request.getPrepTimeMax() : 20)
-                .lat(request.getLat())
-                .lng(request.getLng())
-                .openTime(parseTime(request.getOpenTime(), LocalTime.of(8, 0)))
-                .closeTime(parseTime(request.getCloseTime(), LocalTime.of(21, 0)))
-                .open24Hours(Boolean.TRUE.equals(request.getOpen24Hours()))
-                .build();
+        merchant.setName(request.getName().trim());
+        merchant.setTagline(request.getTagline());
+        merchant.setBannerImage(request.getBannerImage());
+        merchant.setCategories(new LinkedHashSet<>(categories));
+        merchant.setBarangay(request.getBarangay().trim());
+        merchant.setCity(request.getCity().trim());
+        merchant.setIsOpen(request.getIsOpen() != null ? request.getIsOpen() : true);
+        merchant.setPrepTimeMin(request.getPrepTimeMin() != null ? request.getPrepTimeMin() : 15);
+        merchant.setPrepTimeMax(request.getPrepTimeMax() != null ? request.getPrepTimeMax() : 20);
+        merchant.setLat(request.getLat());
+        merchant.setLng(request.getLng());
+        merchant.setOpenTime(parseTime(request.getOpenTime(), LocalTime.of(8, 0)));
+        merchant.setCloseTime(parseTime(request.getCloseTime(), LocalTime.of(21, 0)));
+        merchant.setOpen24Hours(Boolean.TRUE.equals(request.getOpen24Hours()));
+        if (again) {
+            merchant.setClosedAt(null);
+            merchant.setIsActive(true);
+            merchant.setIsVerified(false); // an admin looks at it again
+            merchant.setUpdatedAt(ManilaTime.now());
+            publisher.publishEvent(new com.wegotcha.backend.service.AdminAlerts.Alert(owner.getId(), "New store to review", "wants to open a store.",
+                "/admin?tab=merchants", "store-new:" + merchant.getId() + ":" + merchant.getUpdatedAt()));
+        }
         merchantRepo.save(merchant);
         return MerchantMapper.toDto(merchant, true, true);
     }
@@ -169,8 +179,20 @@ public class MerchantController {
     @Transactional
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
-        merchantRepo.delete(getOwnedMerchant(id));
+        Merchant merchant = getOwnedMerchant(id);
+        merchantRepo.findByIdForUpdate(id);
+        if (orderRepo.existsByMerchantIdAndStatusIn(id, com.wegotcha.backend.service.AccountDeletionService.ACTIVE_ORDER_STATUSES)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This store still has open orders. Finish or cancel them first");
+        }
         staff.forget(BusinessKind.MERCHANT, id);
+        if (orderRepo.existsByMerchantId(id)) { // the orders would be erased with it
+            merchant.setIsActive(false);
+            merchant.setClosedAt(ManilaTime.now());
+            merchant.setUpdatedAt(ManilaTime.now());
+            merchantRepo.save(merchant);
+        } else {
+            merchantRepo.delete(merchant);
+        }
     }
 
     @PostMapping("/{id}/products")

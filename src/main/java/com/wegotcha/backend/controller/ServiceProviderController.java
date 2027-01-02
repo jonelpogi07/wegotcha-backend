@@ -5,6 +5,8 @@ import com.wegotcha.backend.common.CurrentUser;
 import com.wegotcha.backend.common.GeoUtil;
 import com.wegotcha.backend.common.ManilaTime;
 import com.wegotcha.backend.domain.BusinessKind;
+import com.wegotcha.backend.domain.GigSourceType;
+import com.wegotcha.backend.domain.JobStatus;
 import com.wegotcha.backend.domain.ServicePackage;
 import com.wegotcha.backend.domain.ServiceProvider;
 import com.wegotcha.backend.domain.Role;
@@ -34,6 +36,8 @@ public class ServiceProviderController {
     private final SystemSettingsService systemSettingsService;
     private final com.wegotcha.backend.service.BlockService blockService;
     private final com.wegotcha.backend.service.BusinessStaffService staff;
+    private final com.wegotcha.backend.repository.JobPostRepository jobRepo;
+    private final org.springframework.context.ApplicationEventPublisher publisher;
 
     @GetMapping
     public Page<ServiceProviderDTO> search(
@@ -61,7 +65,7 @@ public class ServiceProviderController {
     @GetMapping("/me")
     public ServiceProviderDTO mine() {
         Long ownerId = currentUser.requireNonAdmin().getId();
-        return providerRepo.findWithPackagesById(providerRepo.findByOwnerId(ownerId)
+        return providerRepo.findWithPackagesById(providerRepo.findByOwnerIdAndClosedAtIsNull(ownerId)
                 .map(ServiceProvider::getId).orElse(-1L))
             .map(ServiceProviderMapper::toOwnerDto)
             .orElse(null);
@@ -84,25 +88,33 @@ public class ServiceProviderController {
     public ServiceProviderDTO create(@Valid @RequestBody CreateServiceProviderRequest request) {
         User owner = currentUser.requireNonAdmin();
         CurrentUser.requireIdVerified(owner);
-        if (providerRepo.findByOwnerId(owner.getId()).isPresent()) {
+        // One service page per owner: one they closed is opened again, so its reviews and bookings stay.
+        ServiceProvider provider = providerRepo.findByOwnerId(owner.getId()).orElseGet(() -> ServiceProvider.builder().owner(owner).build());
+        boolean again = provider.getClosedAt() != null;
+        if (provider.getId() != null && !again) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "You already have a service provider profile");
         }
         GeoUtil.requireValidPin(request.getLat(), request.getLng(), false);
         UploadUrl.requireUploadUrl(request.getThumbnailImage(), false);
-        ServiceProvider provider = ServiceProvider.builder()
-                .owner(owner)
-                .name(request.getName().trim())
-                .bio(request.getBio())
-                .thumbnailImage(request.getThumbnailImage())
-                .category(request.getCategory())
-                .barangay(request.getBarangay().trim())
-                .city(request.getCity().trim())
-                .isAvailable(request.getIsAvailable() != null ? request.getIsAvailable() : true)
-                .responseTimeEstimate(request.getResponseTimeEstimate())
-                .startingRate(request.getStartingRate() != null ? request.getStartingRate() : 350.0)
-                .lat(request.getLat())
-                .lng(request.getLng())
-                .build();
+        provider.setName(request.getName().trim());
+        provider.setBio(request.getBio());
+        provider.setThumbnailImage(request.getThumbnailImage());
+        provider.setCategory(request.getCategory());
+        provider.setBarangay(request.getBarangay().trim());
+        provider.setCity(request.getCity().trim());
+        provider.setIsAvailable(request.getIsAvailable() != null ? request.getIsAvailable() : true);
+        provider.setResponseTimeEstimate(request.getResponseTimeEstimate());
+        provider.setStartingRate(request.getStartingRate() != null ? request.getStartingRate() : 350.0);
+        provider.setLat(request.getLat());
+        provider.setLng(request.getLng());
+        if (again) {
+            provider.setClosedAt(null);
+            provider.setIsActive(true);
+            provider.setIsVerified(false); // an admin looks at it again
+            provider.setUpdatedAt(ManilaTime.now());
+            publisher.publishEvent(new com.wegotcha.backend.service.AdminAlerts.Alert(owner.getId(), "New service to review", "wants to offer a service.",
+                "/admin?tab=services", "service-new:" + provider.getId() + ":" + provider.getUpdatedAt()));
+        }
         providerRepo.save(provider);
         return ServiceProviderMapper.toDto(provider, true);
     }
@@ -134,8 +146,20 @@ public class ServiceProviderController {
     @Transactional
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {
-        providerRepo.delete(getOwnedProvider(id));
+        ServiceProvider provider = getOwnedProvider(id);
+        providerRepo.findByIdForUpdate(id);
+        if (jobRepo.existsByTargetProviderIdAndSourceTypeAndStatusIn(id, GigSourceType.SERVICE, java.util.List.of(JobStatus.OPEN, JobStatus.IN_PROGRESS))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This service still has open bookings. Finish or cancel them first");
+        }
         staff.forget(BusinessKind.SERVICE, id);
+        if (jobRepo.existsByTargetProviderIdAndSourceType(id, GigSourceType.SERVICE)) { // old bookings still point to it
+            provider.setIsActive(false);
+            provider.setClosedAt(ManilaTime.now());
+            provider.setUpdatedAt(ManilaTime.now());
+            providerRepo.save(provider);
+        } else {
+            providerRepo.delete(provider);
+        }
     }
 
     @PostMapping("/{id}/packages")

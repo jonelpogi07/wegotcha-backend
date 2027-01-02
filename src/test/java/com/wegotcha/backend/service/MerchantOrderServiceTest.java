@@ -37,7 +37,7 @@ class MerchantOrderServiceTest {
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final OpenFees openFees = mock(OpenFees.class);
     private final MerchantOrderService service = new MerchantOrderService(orderRepo, merchantRepo, currentUser,
-        settings, calculator, riders, codPolicy, ledger, userRepo, blocks, notifications, lowBalance, dispatch, reviews, com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.repository.MerchantProductRepository.class), openFees);
+        settings, calculator, riders, codPolicy, ledger, userRepo, blocks, notifications, lowBalance, dispatch, reviews, com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.repository.MerchantProductRepository.class), openFees, new com.wegotcha.backend.service.RiderDropRules(org.mockito.Mockito.mock(com.wegotcha.backend.repository.RiderDropRepository.class)));
 
     private final User owner = User.builder().id(5L).role(Role.USER)
         .gcashAccountName("Ana Store").gcashNumber("0918").gcashQrUrl("https://res.cloudinary.com/c/qr.jpg").build();
@@ -556,8 +556,8 @@ class MerchantOrderServiceTest {
     }
 
     private void verifyFeeCharged(int times) {
-        verify(ledger, times(times)).debitUser(eq(owner), eq(46), eq(TransactionType.COMPLETION_DEDUCTION_MERCHANT),
-            anyString(), isNull(), eq("system"), eq("/orders/50"));
+        verify(ledger, times(times)).chargeFee(eq(owner), eq(46), eq(TransactionType.COMPLETION_DEDUCTION_MERCHANT),
+            anyString(), isNull(), eq("/orders/50"));
     }
 
     @Test

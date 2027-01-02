@@ -37,6 +37,9 @@ public class SystemSettingsDTO {
     int gigsterFeePercent;
     int inviteInviterCoins;
     int inviteFriendCoins;
+    int maxWaitingOrders;
+    int maxWaitingStays;
+    int maxWaitingBookings;
     int maxActiveGigs;
     int gigPhotosPerDay;
     int profilePhotosPerDay;

@@ -75,6 +75,7 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
      */
     @Query("SELECT j.id FROM JobPost j, Application a WHERE a.id = j.acceptedApplicationId " +
             "AND j.status = com.wegotcha.backend.domain.JobStatus.IN_PROGRESS AND j.arrivedAt IS NULL " +
+            "AND j.saidHappenedAt IS NULL AND j.flaggedAt IS NULL " +
             "AND (j.scheduledAt <= :before OR (j.scheduledAt IS NULL AND (COALESCE(a.statusChangedAt, j.updatedAt, j.createdAt) <= :anyDayBefore " +
             "  OR (j.timing = com.wegotcha.backend.domain.JobTiming.URGENT AND COALESCE(a.statusChangedAt, j.updatedAt, j.createdAt) <= :before)))) " +
             "AND NOT EXISTS (SELECT r.id FROM Report r WHERE r.job = j AND r.status IN (" +
@@ -116,8 +117,40 @@ public interface JobPostRepository extends JpaRepository<JobPost, Long> {
 
     /** Work that the worker called done before saidDone, or that started and that nobody closed or called unfinished since the cutoff. */
     @Query("SELECT j.id FROM JobPost j WHERE j.status = com.wegotcha.backend.domain.JobStatus.IN_PROGRESS " +
-           "AND (j.workerDoneAt <= :saidDone OR (j.arrivedAt <= :cutoff AND (j.notFinishedAt IS NULL OR j.notFinishedAt <= :cutoff)))")
+           "AND j.flaggedAt IS NULL AND (j.workerDoneAt <= :saidDone " +
+           "OR (j.arrivedAt IS NULL AND j.saidHappenedAt <= :saidDone AND NOT EXISTS (SELECT r.id FROM Report r WHERE r.job = j AND r.status IN (" +
+           "  com.wegotcha.backend.domain.ReportStatus.PENDING, com.wegotcha.backend.domain.ReportStatus.APPEALED))) " +
+           "OR (j.arrivedAt <= :cutoff AND (j.notFinishedAt IS NULL OR j.notFinishedAt <= :cutoff)))")
     List<Long> findDueForAutoCompleteIds(@Param("cutoff") LocalDateTime cutoff, @Param("saidDone") LocalDateTime saidDone);
+
+    @Query("SELECT COUNT(r) > 0 FROM Report r WHERE r.job.id = :jobId AND r.status IN (" +
+           "com.wegotcha.backend.domain.ReportStatus.PENDING, com.wegotcha.backend.domain.ReportStatus.APPEALED)")
+    boolean hasOpenReport(@Param("jobId") Long jobId);
+
+    @Query("SELECT COUNT(j) FROM JobPost j, Application a WHERE a.id = j.acceptedApplicationId AND a.applicant.id = :workerId AND j.codeUnusedAt > :since")
+    long countCodeUnused(@Param("workerId") Long workerId, @Param("since") LocalDateTime since);
+
+    /** Everything open this person posted, is hired for, or still has a request or application on. */
+    @Query("SELECT j.id FROM JobPost j WHERE j.status IN (com.wegotcha.backend.domain.JobStatus.OPEN, com.wegotcha.backend.domain.JobStatus.IN_PROGRESS) " +
+           "AND (j.poster.id = :userId OR EXISTS (SELECT a.id FROM Application a WHERE a.job = j AND a.applicant.id = :userId " +
+           "AND ((j.status = com.wegotcha.backend.domain.JobStatus.IN_PROGRESS AND a.id = j.acceptedApplicationId) " +
+           "OR (j.status = com.wegotcha.backend.domain.JobStatus.OPEN AND a.status NOT IN (com.wegotcha.backend.domain.ApplicationStatus.REJECTED, com.wegotcha.backend.domain.ApplicationStatus.CANCELLED))))) ORDER BY j.id")
+    List<Long> findOpenIdsForUser(@Param("userId") Long userId);
+
+    long countByFlaggedAtIsNotNull();
+    @Query("SELECT COUNT(j) > 0 FROM JobPost j WHERE j.flaggedAt IS NOT NULL AND (j.poster.id = :userId " +
+           "OR EXISTS (SELECT a.id FROM Application a WHERE a.id = j.acceptedApplicationId AND a.applicant.id = :userId))")
+    boolean existsFlaggedForUser(@Param("userId") Long userId);
+    @EntityGraph(attributePaths = {"poster"})
+    Page<JobPost> findByFlaggedAtIsNotNull(Pageable pageable);
+
+    /** Direct bookings of a gigster or a service this client still waits on. */
+    @Query("SELECT COUNT(j) FROM JobPost j WHERE j.poster.id = :posterId AND j.status = com.wegotcha.backend.domain.JobStatus.OPEN " +
+           "AND (j.targetGigsterId IS NOT NULL OR (j.sourceType = com.wegotcha.backend.domain.GigSourceType.SERVICE AND j.targetProviderId IS NOT NULL))")
+    long countWaitingBookings(@Param("posterId") Long posterId);
+
+    boolean existsByTargetProviderIdAndSourceType(Long providerId, GigSourceType sourceType);
+    boolean existsByTargetProviderIdAndSourceTypeAndStatusIn(Long providerId, GigSourceType sourceType, java.util.Collection<JobStatus> statuses);
 
     boolean existsByPosterIdAndStatusIn(Long posterId, java.util.Collection<JobStatus> statuses);
     long countBySourceType(GigSourceType sourceType);

@@ -101,6 +101,7 @@ public class AdminPropertyController {
     @Transactional(readOnly = true)
     public Page<AdminStayDTO> stays(@RequestParam(required = false) StayStatus status,
                                     @RequestParam(required = false) Long propertyId,
+                                    @RequestParam(defaultValue = "false") boolean check,
                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                     @RequestParam(required = false) String q,
@@ -108,8 +109,18 @@ public class AdminPropertyController {
                                     @RequestParam(defaultValue = "20") int size) {
         PageRequest pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 50),
                 Sort.by(Sort.Order.desc("checkIn"), Sort.Order.desc("id")));
+        if (check) return stayRepo.findByFlaggedAtIsNotNull(pageable.withSort(Sort.by("flaggedAt"))).map(AdminPropertyController::toAdminStayDto);
         return stayRepo.adminSearch(status, propertyId, from, to, q == null ? "" : q.trim(), pageable)
                 .map(AdminPropertyController::toAdminStayDto);
+    }
+
+    @PostMapping("/stays/{id}/settle")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public AdminStayDTO settleStay(@PathVariable Long id, @RequestParam StayLifecycleService.Settle answer) {
+        stayLifecycleService.settle(id, answer);
+        adminAuditService.record("SETTLE_STAY", "STAY", id, answer.name());
+        return toAdminStayDto(stayRepo.findById(id).orElseThrow());
     }
 
     private AdminCatalogPartnerDTO toAdminDto(Property p, boolean includeRooms) {
@@ -179,6 +190,8 @@ public class AdminPropertyController {
                 .cancelledBy(com.wegotcha.backend.mapper.StayMapper.cancelledBy(b))
                 .cancelledByOwner(b.getCancelledBy() != null && b.getCancelledBy().getId().equals(p.getOwner().getId()))
                 .createdAt(b.getCreatedAt())
+                .flagReason(b.getFlaggedAt() == null ? null : b.getFlagReason())
+                .flaggedAt(b.getFlaggedAt())
                 .build();
     }
 

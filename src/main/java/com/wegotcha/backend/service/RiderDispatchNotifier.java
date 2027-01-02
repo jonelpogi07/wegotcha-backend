@@ -23,6 +23,7 @@ public class RiderDispatchNotifier {
     private final BusinessStaffService staff;
     private final SystemSettingsService settings;
     private final BlockService blocks;
+    private final RiderDropRules drops;
 
     /** Call whenever an order enters SEARCHING_RIDER (first time or released back). */
     public void dispatch(MerchantOrder o) {
@@ -43,11 +44,13 @@ public class RiderDispatchNotifier {
         String title = "New delivery job nearby";
         String body = (m.getName() == null ? "" : m.getName().trim())
                 + (o.getDeliveryFee() == null ? "" : " · ₱" + o.getDeliveryFee() + " fee");
+        var handedBackBy = drops.handedBackBy(o.getId());
         double maxKm = settings.getOrCreate().riderPickupKm();
         for (PartnerRider r : riders.findByStatusAndIsAvailableTrue(PartnerRiderStatus.APPROVED)) {
             Long uid = r.getUser().getId();
             if (Objects.equals(uid, clientId) || Objects.equals(uid, ownerId) || staffIds.contains(uid) || blocked.contains(uid)) continue;
             if (!GeoUtil.maybeWithin(maxKm, r.getLastLat(), r.getLastLng(), m.getLat(), m.getLng())) continue;
+            if (!drops.mayBeOffered(uid, handedBackBy)) continue;
             // The search start is in the key so a job released back to search notifies again.
             // Both waves share the key, so the second dispatch cannot double-notify.
             notifications.notify(r.getUser(), null, NotificationType.RIDER_JOB, title, body, "/rider?order=" + o.getId(),

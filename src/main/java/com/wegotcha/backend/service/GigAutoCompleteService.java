@@ -24,7 +24,7 @@ public class GigAutoCompleteService {
 
     private final JobPostRepository jobs;
     private final ApplicationRepository applications;
-    private final JobCompletionService completion;
+    private final GigHappenedService happened;
     private final ChatNotificationService notices;
     private final PlatformTransactionManager txManager;
 
@@ -45,8 +45,11 @@ public class GigAutoCompleteService {
         // The client may have said "not finished" since the list was made.
         boolean workerDone = j.getWorkerDoneAt() != null && !j.getWorkerDoneAt().isAfter(saidDone);
         if (!workerDone && j.getNotFinishedAt() != null && j.getNotFinishedAt().isAfter(cutoff)) return;
+        if (j.getFlaggedAt() != null) return;
+        boolean saidHappened = j.getArrivedAt() == null && j.getSaidHappenedAt() != null;
+        if (j.getArrivedAt() == null && !saidHappened) return;
         if (j.getStatus() != com.wegotcha.backend.domain.JobStatus.IN_PROGRESS) return;
-        completion.complete(j, null);
-        if (j.getAcceptedApplicationId() != null) applications.findById(j.getAcceptedApplicationId()).ifPresent(a -> notices.postGigAutoCompletedNotice(a, workerDone));
+        happened.complete(j);
+        if (j.getAcceptedApplicationId() != null) applications.findById(j.getAcceptedApplicationId()).ifPresent(a -> notices.postGigAutoCompletedNotice(a, workerDone, saidHappened));
     }
 }

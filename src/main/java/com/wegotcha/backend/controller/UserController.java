@@ -36,6 +36,7 @@ public class UserController {
     /** Besides the main picture. */
     static final int MAX_WORK_PHOTOS = 5;
 
+    private final com.wegotcha.backend.service.OpenFees openFees;
     private final CurrentUser currentUser;
     private final UserRepository userRepository;
     private final ReviewRepository reviewRepository;
@@ -250,6 +251,7 @@ public class UserController {
     // Home pin and GCash are private: only /me responses go through here.
     private UserDTO toMeDto(User u) {
         UserDTO dto = toDto(u);
+        dto.setOwedGigCoins(openFees.owed(u.getId()));
         dto.setHomeLat(u.getHomeLat());
         dto.setHomeLng(u.getHomeLng());
         dto.setGcashAccountName(u.getGcashAccountName());

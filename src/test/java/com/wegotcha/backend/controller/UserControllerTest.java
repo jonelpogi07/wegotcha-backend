@@ -24,7 +24,7 @@ class UserControllerTest {
     private final com.wegotcha.backend.service.NotificationService notifications = mock(com.wegotcha.backend.service.NotificationService.class);
     private final com.wegotcha.backend.service.EmailSender emails = mock(com.wegotcha.backend.service.EmailSender.class);
     private final UserController controller =
-        new UserController(currentUser, users, mock(ReviewRepository.class), services, org.mockito.Mockito.mock(com.wegotcha.backend.service.AccountExportService.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.AccountDeletionService.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), notifications, emails, org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
+        new UserController(org.mockito.Mockito.mock(com.wegotcha.backend.service.OpenFees.class), currentUser, users, mock(ReviewRepository.class), services, org.mockito.Mockito.mock(com.wegotcha.backend.service.AccountExportService.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.AccountDeletionService.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.BlockService.class), notifications, emails, org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
 
     private UpdateLocationRequest pin(Double lat, Double lng) {
         UpdateLocationRequest r = new UpdateLocationRequest();
@@ -133,7 +133,7 @@ class UserControllerTest {
         when(cu.requireNonAdmin()).thenReturn(owner);
         when(repo.findByOwnerId(2L)).thenReturn(Optional.empty());
         MerchantController mc = new MerchantController(repo, mock(MerchantProductRepository.class), cu,
-            mock(SystemSettingsService.class), mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.PartnerRiderService.class));
+            mock(SystemSettingsService.class), mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.PartnerRiderService.class), org.mockito.Mockito.mock(com.wegotcha.backend.repository.MerchantOrderRepository.class), org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
         CreateMerchantRequest req = new CreateMerchantRequest();
         req.setName("Shop");
         req.setCategories(List.of(MerchantCategory.FOOD));
@@ -161,7 +161,7 @@ class UserControllerTest {
         when(repo.findById(9L)).thenReturn(Optional.of(m));
         when(repo.save(m)).thenReturn(m);
         MerchantController mc = new MerchantController(repo, mock(MerchantProductRepository.class), cu,
-            mock(SystemSettingsService.class), mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.PartnerRiderService.class));
+            mock(SystemSettingsService.class), mock(com.wegotcha.backend.service.BlockService.class), com.wegotcha.backend.support.TestStaff.none(), mock(com.wegotcha.backend.service.PartnerRiderService.class), org.mockito.Mockito.mock(com.wegotcha.backend.repository.MerchantOrderRepository.class), org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
         UpdateMerchantRequest req = new UpdateMerchantRequest();
         req.setName("S");
         req.setCategories(List.of(MerchantCategory.FOOD));

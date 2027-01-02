@@ -40,6 +40,7 @@ public class RiderJobFeedService {
     private final MerchantProductRepository productRepo;
     private final RoadDistanceService roads;
     private final BlockService blocks;
+    private final RiderDropRules drops;
 
     /**
      * Open deliveries to pick up within the delivery limit of the rider, nearest first when the pin is sent (then stored as
@@ -52,6 +53,7 @@ public class RiderJobFeedService {
         if (!Boolean.TRUE.equals(rider.getIsAvailable())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Turn on availability to see jobs");
         }
+        drops.requireNotResting(user.getId());
         boolean located = lat != null && lng != null;
         if (located) {
             GeoUtil.requireValidPin(lat, lng, true);
@@ -62,11 +64,13 @@ public class RiderJobFeedService {
         double maxKm = settings.getOrCreate().riderPickupKm();
         Set<Long> worksAt = staff.workplaces(user, com.wegotcha.backend.domain.BusinessKind.MERCHANT);
         Set<Long> blocked = blocks.blockedEitherWay(user.getId());
+        Set<Long> handedBack = drops.handedBack(user.getId());
         List<MerchantOrder> open = new ArrayList<>();
         List<MerchantOrder> searching = merchantRepo.findSearching();
         Map<Long, String> pictures = productRepo.pictures(searching);
         for (MerchantOrder o : searching) {
             Merchant m = o.getMerchant();
+            if (handedBack.contains(o.getId())) continue;
             if (m.getLat() == null || m.getLng() == null) continue;
             if (!GeoUtil.maybeWithin(maxKm, fromLat, fromLng, m.getLat(), m.getLng())) continue;
             if (isOwn(user, o.getClient()) || isOwn(user, m.getOwner()) || worksAt.contains(m.getId())) continue;

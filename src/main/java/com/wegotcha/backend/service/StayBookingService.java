@@ -32,6 +32,7 @@ public class StayBookingService {
     private final LowBalanceNotifier lowBalance;
     private final BusinessStaffService staff;
     private final OpenFees openFees;
+    private final com.wegotcha.backend.repository.UserRepository userRepo;
 
     @Transactional
     public StayBookingDTO book(User guest, CreateStayRequest req) {
@@ -45,6 +46,8 @@ public class StayBookingService {
         }
         if (req.getQuantity() < 1 || req.getGuests() < 1) throw badRequest("quantity and guests must be at least 1");
 
+        userRepo.findByIdForUpdate(guest.getId());
+        SystemSettingsService.requireFewWaiting(settings.getMaxWaitingStays(), bookingRepo.countByGuestIdAndStatus(guest.getId(), StayStatus.PENDING), "stays");
         // Lock first: the row lock serialises concurrent bookings of this room, and any earlier load
         // would leave Hibernate serving a stale instance instead of the locked one.
         RoomType room = roomTypeRepo.findByIdForUpdate(req.getRoomTypeId())

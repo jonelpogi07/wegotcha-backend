@@ -47,7 +47,7 @@ class AdminTargetReportTest {
             notifications,
             mock(com.wegotcha.backend.repository.PartnerRiderRepository.class),
             mock(com.wegotcha.backend.repository.IdCheckRepository.class), mock(com.wegotcha.backend.repository.PhoneCodeRepository.class), mock(GigcoinTopupRequestRepository.class),
-            mock(com.wegotcha.backend.repository.MerchantOrderRepository.class), mock(com.wegotcha.backend.repository.NotificationRepository.class), mock(com.wegotcha.backend.repository.CrashReportRepository.class), mock(com.wegotcha.backend.repository.ChatPhotoRepository.class));
+            mock(com.wegotcha.backend.repository.MerchantOrderRepository.class), mock(com.wegotcha.backend.repository.NotificationRepository.class), mock(com.wegotcha.backend.repository.CrashReportRepository.class), mock(com.wegotcha.backend.repository.ChatPhotoRepository.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.SuspensionService.class), org.mockito.Mockito.mock(com.wegotcha.backend.service.GigHappenedService.class));
     }
 
     private Report userReport() {

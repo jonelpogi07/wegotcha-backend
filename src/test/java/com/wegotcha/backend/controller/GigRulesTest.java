@@ -278,31 +278,6 @@ class GigRulesTest {
     }
 
     @Test
-    void aHiredGigWhereNobodyArrivedClosesByItself() {
-        LocalDateTime now = ManilaTime.now();
-        job.setScheduledAt(now.minusDays(2));
-        application.setStatusChangedAt(now.minusDays(20));
-        close();
-        assertEquals(JobStatus.IN_PROGRESS, job.getStatus());
-
-        job.setScheduledAt(null); // any day: two weeks from the hiring
-        application.setStatusChangedAt(now.minusDays(13));
-        close();
-        assertEquals(JobStatus.IN_PROGRESS, job.getStatus());
-
-        job.setScheduledAt(now.minusDays(4));
-        Report open = save(Report.builder().reporter(client).targetUser(gigster).job(job).status(ReportStatus.PENDING).reportedAt(now).build());
-        close();
-        assertEquals(JobStatus.IN_PROGRESS, job.getStatus()); // an admin decides first
-
-        em.find(Report.class, open.getId()).setStatus(ReportStatus.REJECTED);
-        close();
-        assertEquals(JobStatus.CANCELLED, job.getStatus());
-        assertTrue(sentTo(client).stream().anyMatch(n -> n.getTitle().equals("Gig closed")));
-        assertTrue(sentTo(gigster).stream().anyMatch(n -> n.getTitle().equals("Gig closed")));
-    }
-
-    @Test
     void oneWalletPaysForEverythingItsOwnerHasOpen() {
         assertEquals(50, fees.of(gigster.getId(), 0L));
         assertEquals(0, fees.of(gigster.getId(), job.getId()));

@@ -33,6 +33,8 @@ public class AdminReminderService {
     private final GigcoinTopupRequestRepository topups;
     private final IdCheckRepository idChecks;
     private final MerchantOrderRepository orders;
+    private final StayBookingRepository stays;
+    private final JobPostRepository gigs;
     private final PhoneCodeRepository phones;
     private final MerchantRepository stores;
     private final ServiceProviderRepository providers;
@@ -74,6 +76,8 @@ public class AdminReminderService {
         List<String> waiting = new ArrayList<>();
         add(waiting, reports.countWaitingDisputes() + reports.countWaitingComplaints(), "report");
         add(waiting, orders.countToCheck(), "order");
+        add(waiting, stays.countByFlaggedAtIsNotNull(), "stay");
+        add(waiting, gigs.countByFlaggedAtIsNotNull(), "gig");
         add(waiting, topups.countByStatus(TopupStatus.PENDING), "top-up");
         add(waiting, idChecks.countByStatus(IdCheckStatus.PENDING), "ID");
         add(waiting, phones.countToSend(), "phone number");

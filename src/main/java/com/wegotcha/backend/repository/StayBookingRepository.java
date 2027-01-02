@@ -19,7 +19,7 @@ public interface StayBookingRepository extends JpaRepository<StayBooking, Long> 
     boolean existsActiveForUser(@Param("userId") Long userId,
                                 @Param("statuses") java.util.Collection<com.wegotcha.backend.domain.StayStatus> statuses);
 
-    @Query("SELECT b.id FROM StayBooking b WHERE b.status IN (com.wegotcha.backend.domain.StayStatus.CONFIRMED, com.wegotcha.backend.domain.StayStatus.CHECKED_IN) " +
+    @Query("SELECT b.id FROM StayBooking b WHERE b.status = com.wegotcha.backend.domain.StayStatus.CHECKED_IN AND b.flaggedAt IS NULL " +
             "AND b.checkOut <= :cutoff")
     List<Long> findDueForAutoCompleteIds(@Param("cutoff") LocalDate cutoff);
 
@@ -54,6 +54,25 @@ public interface StayBookingRepository extends JpaRepository<StayBooking, Long> 
     List<StayBooking> findArriving(@Param("day") LocalDate day);
 
     boolean existsByPropertyId(Long propertyId);
+
+    @Query("SELECT COUNT(b) > 0 FROM StayBooking b WHERE b.flaggedAt IS NOT NULL AND (b.guest.id = :userId OR b.property.owner.id = :userId)")
+    boolean existsFlaggedForUser(@Param("userId") Long userId);
+
+    long countByFlaggedAtIsNotNull();
+    org.springframework.data.domain.Page<StayBooking> findByFlaggedAtIsNotNull(org.springframework.data.domain.Pageable pageable);
+    long countByGuestIdAndStatus(Long guestId, com.wegotcha.backend.domain.StayStatus status);
+
+    @Query("SELECT b.id FROM StayBooking b WHERE (b.guest.id = :userId OR b.property.owner.id = :userId) " +
+            "AND b.status IN (com.wegotcha.backend.domain.StayStatus.PENDING, com.wegotcha.backend.domain.StayStatus.AWAITING_PAYMENT, com.wegotcha.backend.domain.StayStatus.CONFIRMED, com.wegotcha.backend.domain.StayStatus.CHECKED_IN) ORDER BY b.id")
+    List<Long> findOpenIdsForUser(@Param("userId") Long userId);
+
+    /** Check-out passed and the guest's code was never used: the host is asked if they came. */
+    @Query("SELECT b.id FROM StayBooking b WHERE b.status = com.wegotcha.backend.domain.StayStatus.CONFIRMED AND b.flaggedAt IS NULL " +
+            "AND b.checkOut < :today AND (b.checkInAskedAt IS NULL OR b.checkInAskedAt <= :askedBefore)")
+    List<Long> findToAskHostIds(@Param("today") LocalDate today, @Param("askedBefore") java.time.LocalDateTime askedBefore);
+
+    @Query("SELECT COUNT(b) FROM StayBooking b WHERE b.property.owner.id = :ownerId AND b.saidNoGuestAt > :since")
+    long countSaidNoGuest(@Param("ownerId") Long ownerId, @Param("since") java.time.LocalDateTime since);
 
     /** {total price, property fee percent} of the owner's stays that will still be charged on completion. */
     @Query("SELECT b.totalPrice, b.property.completionFeePercent FROM StayBooking b WHERE b.property.owner.id = :ownerId " +

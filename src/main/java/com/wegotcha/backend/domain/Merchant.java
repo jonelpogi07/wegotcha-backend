@@ -60,6 +60,8 @@ public class Merchant {
     @Column(name = "is_active", nullable = false, columnDefinition = "boolean default true")
     @Builder.Default
     private Boolean isActive = true;
+    /** The owner closed it. An admin who hides it only changes isActive, and the owner cannot undo that. */
+    private LocalDateTime closedAt;
     @Builder.Default
     private Double ratingAverage = 0.0;
     @Builder.Default

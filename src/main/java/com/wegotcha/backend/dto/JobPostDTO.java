@@ -61,6 +61,14 @@ public class JobPostDTO {
     /** The worker said it is done; the client has 24 hours from here to object. */
     private LocalDateTime workerDoneAt;
     private Double hoursWorked;
+    /** The worker said "done" at least once, so the client can no longer cancel. */
+    private Boolean saidDoneBefore;
+    /** An admin is deciding about this gig; nobody else can close or leave it. */
+    private Boolean adminChecking;
+    /** The arrival code was never used, so both people are asked if the gig happened. */
+    private Boolean happenedAsked;
+    private Boolean workerSaysHappened;
+    private Boolean clientSaysHappened;
     /** Poster only: STILL_NEEDED (closes 24 hours after we asked) or NO_APPLICANTS. */
     private String ownerPrompt;
     /** Direct bookings in the viewer's own lists; null elsewhere. */

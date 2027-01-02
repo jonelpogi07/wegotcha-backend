@@ -21,6 +21,8 @@ public class UserDTO {
     private Role role;
     private Boolean enabled;
     private Integer gigCoins;
+    /** Only in the user's own record: fees the balance could not cover. New GigCoins pay them first. */
+    private Long owedGigCoins;
     private LocalDateTime createdAt;
     private String viberNumber;
     private String whatsappNumber;

@@ -6,7 +6,6 @@ import com.wegotcha.backend.common.ManilaTime;
 import com.wegotcha.backend.common.UploadUrl;
 import com.wegotcha.backend.domain.*;
 import com.wegotcha.backend.dto.*;
-import com.wegotcha.backend.exception.InsufficientGigCoinsException;
 import com.wegotcha.backend.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -47,6 +46,7 @@ public class MerchantOrderService {
     private final BusinessStaffService staff;
     private final MerchantProductRepository productRepo;
     private final OpenFees openFees;
+    private final RiderDropRules drops;
 
     // ---- client ----
 
@@ -65,6 +65,8 @@ public class MerchantOrderService {
         if (blockService.isBlocked(client.getId(), merchant.getOwner().getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot do this with a user you blocked, or who blocked you");
         }
+        userRepo.findByIdForUpdate(client.getId());
+        SystemSettingsService.requireFewWaiting(settings.getMaxWaitingOrders(), orderRepo.countByClientIdAndStatus(client.getId(), PENDING_MERCHANT), "orders");
         Map<Long, MerchantProduct> productsById = merchant.getProducts().stream()
                 .collect(Collectors.toMap(MerchantProduct::getId, p -> p));
         Set<Long> selectedIds = new HashSet<>();
@@ -126,6 +128,7 @@ public class MerchantOrderService {
         if (o.getPaymentSubmittedAt() != null) throw conflict("You've already paid. Report the order instead of cancelling");
         if (o.getResumeStatus() != null) throw conflict("The store already started your order, so it can't be cancelled");
         move(o, CANCELLED);
+        if (o.paymentRefused()) toAdminAsDispute(o);
         notifyMerchant(o, client, "Order cancelled", "The customer cancelled order #" + o.getId() + ".", "order-cancelled:" + o.getId());
         if (o.getRider() != null) {
             notifyRider(o, client, "Order cancelled", "Order #" + o.getId() + " was cancelled by the customer.", "order-cancelled:" + o.getId());
@@ -166,6 +169,7 @@ public class MerchantOrderService {
         if (o.getMerchantDeadline() != null && !ManilaTime.now().isBefore(o.getMerchantDeadline())) {
             throw conflict("This order has expired");
         }
+        openFees.requireNothingOwed(owner(o).getId());
         move(o, SEARCHING_RIDER);
         o.setSearchStartedAt(o.getStatusChangedAt());
         o.setRingWidenedAt(null);
@@ -212,6 +216,7 @@ public class MerchantOrderService {
         if (blockService.isBlocked(user.getId(), o.getClient().getId()) || blockService.isBlocked(user.getId(), o.getMerchant().getOwner().getId())) {
             throw conflict("Another rider took this");
         }
+        drops.requireMayTake(user.getId(), id);
         SystemSettings s = settings.getOrCreate();
         // shortcut: count-then-claim can let one rider's two simultaneous accepts both pass; a per-rider lock if that matters.
         if (orderRepo.countActiveForRider(rider.getId()) >= s.getRiderMaxActiveOrders()) {
@@ -234,6 +239,8 @@ public class MerchantOrderService {
         }
         notifyClient(claimed, user, "Rider found", cod
                 ? "A rider accepted your order. Pay in cash on delivery."
+                : claimed.paymentRefused() // may have paid already: never tell them to pay again
+                ? "A new rider took your order. Check the GCash reference and send the proof again within " + s.getPaymentWindowMinutes() + " minutes."
                 : "A rider accepted your order. Send your payment within " + s.getPaymentWindowMinutes() + " minutes.",
                 (cod ? "order-rider-ok:" : "order-rider:") + id + ":" + now);
         if (cod) {
@@ -255,6 +262,7 @@ public class MerchantOrderService {
         }
         if (o.getStatus() == PICKED_UP) throw conflict("You already have this order, so you can't hand it back");
         if (o.getRiderFeePaidAt() != null) throw conflict("The store already gave you the delivery fee, so you can't hand the order back");
+        drops.record(user.getId(), o);
         o.setRiderFeeReportedAt(null);
         o.setRiderFeeUnpaidFlaggedAt(null);
         clearFeeFlag(o);
@@ -294,6 +302,8 @@ public class MerchantOrderService {
         if (count == 1) {
             // The rider stays on the order; the client gets one more try with a fresh window.
             o.setPaymentSubmittedAt(null);
+            o.setFirstReferenceNumber(o.getReferenceNumber());
+            o.setFirstProofUrl(o.getProofUrl());
             o.setReferenceNumber(null);
             o.setProofUrl(null);
             o.setPaymentDeadline(ManilaTime.now().plusMinutes(settings.getOrCreate().getPaymentWindowMinutes()));
@@ -301,18 +311,27 @@ public class MerchantOrderService {
                     "The store didn't receive your payment. Check your reference and resubmit.", "order-notreceived:" + id);
         } else {
             move(o, CANCELLED);
-            o.setFlaggedAt(o.getStatusChangedAt());
-            o.setFlagReason("PAYMENT_DISPUTE");
+            toAdminAsDispute(o);
             notifyClient(o, user, "Order cancelled", "Payment couldn't be verified, so the order was cancelled. Admin was notified.",
                     "order-cancelled:" + id);
             notifyMerchant(o, user, "Order cancelled", "Order #" + id + " was cancelled: the payment couldn't be verified.",
                     "order-cancelled:" + id);
-            notifyAdmins(NotificationType.ORDER, "Payment problem",
-                    "Order #" + id + " was cancelled. The client says they paid, but " + merchantName(o) + " did not receive it.",
-                    "order-payment-dispute:" + id);
         }
         return toDto(orderRepo.save(o), owner(o));
     }
+
+    /** An order with a refused payment ended: it stays in the admin list until someone settles who is right. */
+    void toAdminAsDispute(MerchantOrder o) {
+        o.setFlaggedAt(o.getStatusChangedAt());
+        o.setFlagReason("PAYMENT_DISPUTE");
+        for (User admin : userRepo.findByRole(Role.ADMIN)) {
+            notifications.notify(admin, null, NotificationType.ORDER, "Payment problem",
+                    "Order #" + o.getId() + " was cancelled. The client says they paid, but " + merchantName(o) + " did not receive it.",
+                    "/admin?tab=orders&show=check", "order-payment-dispute:" + o.getId() + ":" + admin.getId());
+        }
+    }
+
+    static final String DISPUTE_NOTE = " Admin was told about your payment. Keep your GCash receipt.";
 
     /** Only while the order is still at the store, so nobody can swap the photo after a complaint. */
     @Transactional
@@ -546,11 +565,14 @@ public class MerchantOrderService {
     private void cancelOpen(MerchantOrder o, User actor, String what, String reason) {
         boolean out = o.getStatus() == PICKED_UP;
         boolean paid = o.getPaymentMethod() != RiderPaymentMethod.COD && o.getPaymentSubmittedAt() != null;
+        boolean refused = o.paymentRefused();
         close(o, reason);
         String key = "order-cancelled:" + o.getId();
         if (paid) { // stays in the admin list until someone checks that the client got the money back
             o.setFlaggedAt(o.getStatusChangedAt());
             o.setFlagReason(PAID_CANCELLED);
+        } else if (refused) {
+            toAdminAsDispute(o);
         }
         if (out) {
             // Who has the food and who pays is the admin's call, so these alerts name no amount.
@@ -563,11 +585,27 @@ public class MerchantOrderService {
         double fee = o.getDeliveryFee() == null ? 0 : o.getDeliveryFee();
         String refund = peso(paidToStore(o) + fee);
         boolean riderHasFee = o.getRiderFeePaidAt() != null;
-        notifyClient(o, actor, "Order cancelled", what + (paid ? " The store will return your " + refund + "." : " You don't need to pay."), key);
+        notifyClient(o, actor, "Order cancelled", what + (paid ? " The store will return your " + refund + "." : refused ? DISPUTE_NOTE : " You don't need to pay."), key);
         // The owner must return money even when a staff member tapped the button, so nobody is left out as the actor.
         notifyMerchant(o, null, "Order cancelled", what + (paid ? " Return " + refund + " to the client." : "")
                 + (riderHasFee ? " The rider must give back the " + peso(fee) + " delivery fee." : ""), key);
         notifyRider(o, actor, "Order cancelled", what + (riderHasFee ? " Give the " + peso(fee) + " delivery fee back to the store." : ""), key);
+    }
+
+    /** An admin suspended the client or the store. True when it was cancelled, false when it already started and waits for an admin. */
+    @Transactional
+    boolean stopForSuspension(MerchantOrder o) {
+        boolean started = o.getResumeStatus() != null || (o.getStatus() != PENDING_MERCHANT && o.getStatus() != SEARCHING_RIDER && o.getStatus() != PENDING_PAYMENT);
+        if (!started) cancelOpen(o, null, "Admin cancelled order #" + o.getId() + ": " + SuspensionService.WHY, SuspensionService.WHY);
+        else markSuspended(o);
+        orderRepo.save(o);
+        return !started;
+    }
+
+    void markSuspended(MerchantOrder o) {
+        if (o.getFlaggedAt() != null) return;
+        o.setFlaggedAt(ManilaTime.now());
+        o.setFlagReason("SUSPENDED");
     }
 
     private static void close(MerchantOrder o, String reason) {
@@ -635,17 +673,7 @@ public class MerchantOrderService {
         if (fee <= 0) return;
         User owner = userRepo.findByIdForUpdate(owner(o).getId()).orElse(owner(o));
         String why = "Service fee for order #" + o.getId() + " (" + merchantName(o) + ")";
-        String orderLink = "/orders/" + o.getId();
-        try {
-            ledger.debitUser(owner, fee, TransactionType.COMPLETION_DEDUCTION_MERCHANT, why, null, "system", orderLink);
-        } catch (InsufficientGigCoinsException e) {
-            // The order is already delivered: take what's left rather than blocking the rider.
-            int available = owner.getGigCoins() == null ? 0 : owner.getGigCoins();
-            if (available > 0) {
-                ledger.debitUser(owner, available, TransactionType.COMPLETION_DEDUCTION_MERCHANT,
-                        why + " (partial - insufficient balance)", null, "system", orderLink);
-            }
-        }
+        ledger.chargeFee(owner, fee, TransactionType.COMPLETION_DEDUCTION_MERCHANT, why, null, "/orders/" + o.getId());
     }
 
     // ---- the store pays the rider at pickup ----
@@ -800,6 +828,8 @@ public class MerchantOrderService {
                 .dropoffLat(o.getDropoffLat()).dropoffLng(o.getDropoffLng())
                 .dropoffLabel(o.getDropoffLabel()).barangay(o.getBarangay()).city(o.getCity()).landmark(o.getLandmark())
                 .referenceNumber(o.getReferenceNumber()).proofUrl(o.getProofUrl())
+                .firstReferenceNumber(viewer != null && viewer.getRole() == Role.ADMIN ? o.getFirstReferenceNumber() : null)
+                .firstProofUrl(viewer != null && viewer.getRole() == Role.ADMIN ? o.getFirstProofUrl() : null)
                 .status(o.getStatus()).declineReason(o.getDeclineReason())
                 .merchantDeadline(o.getMerchantDeadline()).searchStartedAt(o.getSearchStartedAt())
                 .riderAcceptedAt(o.getRiderAcceptedAt()).paymentDeadline(o.getPaymentDeadline())
@@ -963,7 +993,7 @@ public class MerchantOrderService {
         if (!merchant.acceptsOrdersAt(ManilaTime.now().toLocalTime())) {
             throw conflict("This store is closed. It opens at " + openLabel(merchant));
         }
-        if (!merchant.hasPaymentDetails()) throw conflict("This store can't take orders right now");
+        if (!merchant.hasPaymentDetails() || CurrentUser.paused(merchant.getOwner())) throw conflict("This store can't take orders right now");
         if (merchant.getLat() == null || merchant.getLng() == null) {
             throw conflict("This store hasn't set its location yet");
         }

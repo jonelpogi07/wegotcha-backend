@@ -15,6 +15,8 @@ import java.util.Optional;
 
 public interface ServiceProviderRepository extends JpaRepository<ServiceProvider, Long> {
     Optional<ServiceProvider> findByOwnerId(Long ownerId);
+    /** Without a service its owner closed. */
+    Optional<ServiceProvider> findByOwnerIdAndClosedAtIsNull(Long ownerId);
     boolean existsByIdAndOwnerId(Long id, Long ownerId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

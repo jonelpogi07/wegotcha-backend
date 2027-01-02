@@ -73,6 +73,8 @@ public class AdminController {
     private final com.wegotcha.backend.repository.NotificationRepository notificationRepo;
     private final com.wegotcha.backend.repository.CrashReportRepository crashReportRepo;
     private final com.wegotcha.backend.repository.ChatPhotoRepository chatPhotoRepo;
+    private final com.wegotcha.backend.service.SuspensionService suspensions;
+    private final com.wegotcha.backend.service.GigHappenedService happenedService;
 
     @GetMapping("/settings")
     @PreAuthorize("hasRole('ADMIN')")
@@ -117,6 +119,9 @@ public class AdminController {
             if (request.getGigsterFeePercent() != null) settings.setGigsterFeePercent(request.getGigsterFeePercent());
             if (request.getInviteInviterCoins() != null) settings.setInviteInviterCoins(request.getInviteInviterCoins());
             if (request.getInviteFriendCoins() != null) settings.setInviteFriendCoins(request.getInviteFriendCoins());
+            if (request.getMaxWaitingOrders() != null) settings.setMaxWaitingOrders(request.getMaxWaitingOrders());
+            if (request.getMaxWaitingStays() != null) settings.setMaxWaitingStays(request.getMaxWaitingStays());
+            if (request.getMaxWaitingBookings() != null) settings.setMaxWaitingBookings(request.getMaxWaitingBookings());
             if (request.getMaxActiveGigs() != null) settings.setMaxActiveGigs(request.getMaxActiveGigs());
             if (request.getGigPhotosPerDay() != null) settings.setGigPhotosPerDay(request.getGigPhotosPerDay());
             if (request.getProfilePhotosPerDay() != null) settings.setProfilePhotosPerDay(request.getProfilePhotosPerDay());
@@ -253,6 +258,8 @@ public class AdminController {
             .pendingDisputes(reportRepo.countWaitingDisputes())
             .pendingComplaints(reportRepo.countWaitingComplaints())
             .ordersToCheck(orderRepo.countToCheck())
+            .staysToCheck(stayBookingRepo.countByFlaggedAtIsNotNull())
+            .gigsToCheck(jobRepo.countByFlaggedAtIsNotNull())
             .pendingPhoneChecks(phoneCodeRepo.countToSend())
             .crashReports(crashReportRepo.count())
             .openHelpRequests(notificationRepo.countOpenHelpRequests())
@@ -294,6 +301,7 @@ public class AdminController {
                 "Store verified", "Your store \"" + merchant.getName() + "\" was verified by an admin.",
                 "/merchant-dashboard", "verified-merchant:" + id);
         }
+        if (merchant.getClosedAt() != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "The owner closed this store");
         merchant.setIsVerified(request.getIsVerified());
         merchant.setIsActive(request.getIsActive());
         merchant.setUpdatedAt(ManilaTime.now());
@@ -333,6 +341,7 @@ public class AdminController {
                 "Service verified", "Your service profile \"" + provider.getName() + "\" was verified by an admin.",
                 "/service-dashboard", "verified-service-provider:" + id);
         }
+        if (provider.getClosedAt() != null) throw new ResponseStatusException(HttpStatus.CONFLICT, "The owner closed this service");
         provider.setIsVerified(request.getIsVerified());
         provider.setIsActive(request.getIsActive());
         provider.setUpdatedAt(ManilaTime.now());
@@ -370,6 +379,9 @@ public class AdminController {
             .gigsterFeePercent(com.wegotcha.backend.service.ServiceFee.percent(settings.getGigsterFeePercent()))
             .inviteInviterCoins(settings.getInviteInviterCoins())
             .inviteFriendCoins(settings.getInviteFriendCoins())
+            .maxWaitingOrders(settings.getMaxWaitingOrders())
+            .maxWaitingStays(settings.getMaxWaitingStays())
+            .maxWaitingBookings(settings.getMaxWaitingBookings())
             .maxActiveGigs(settings.getMaxActiveGigs())
             .gigPhotosPerDay(settings.getGigPhotosPerDay())
             .profilePhotosPerDay(settings.getProfilePhotosPerDay())
@@ -577,6 +589,7 @@ public class AdminController {
                                   @RequestParam(required = false) String q,
                                   @RequestParam(required = false) String barangay,
                                   @RequestParam(required = false) String city,
+                                  @RequestParam(defaultValue = "false") boolean check,
                                   @RequestParam(defaultValue = "false") boolean urgentToday,
                                   @RequestParam(defaultValue = "false") boolean scheduled,
                                   @RequestParam(defaultValue = "false") boolean flexible,
@@ -592,6 +605,7 @@ public class AdminController {
         validateDateRange(start, end);
         validateTimeRange(timeStartSeconds, timeEndSeconds);
         PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Order.desc("createdAt")));
+        if (check) return jobRepo.findByFlaggedAtIsNotNull(PageRequest.of(page, size, Sort.by("flaggedAt"))).map(this::toAdminGigDto);
         return jobRepo.searchAllForAdmin(
                 status != null,
                 status != null ? status : JobStatus.OPEN,
@@ -624,6 +638,19 @@ public class AdminController {
         return toAdminGigDetailDto(job);
     }
 
+    /** The admin's answer on a marked gig: COMPLETE takes the fee, CONTINUE takes the mark away. Cancelling has its own endpoint. */
+    @PostMapping("/gigs/{id}/settle")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    public AdminGigDTO settleGig(@PathVariable Long id, @RequestParam GigAnswer answer) {
+        JobPost j = jobRepo.findByIdForUpdate(id).orElseThrow();
+        happenedService.settle(j, answer == GigAnswer.COMPLETE);
+        adminAuditService.record("SETTLE_GIG", "GIG", id, answer.name());
+        return toAdminGigDetailDto(j);
+    }
+
+    public enum GigAnswer { COMPLETE, CONTINUE }
+
     @PatchMapping("/gigs/{id}/cancel")
     @PreAuthorize("hasRole('ADMIN')")
     @Transactional
@@ -637,11 +664,14 @@ public class AdminController {
             gigCoinLedgerService.creditUser(j.getPoster(), refund, TransactionType.GIG_CANCEL_REFUND,
                 "Gig cancellation refund for gig #" + id, j, currentUser.get().getEmail());
         }
+        boolean marked = j.getFlaggedAt() != null;
+        j.setFlaggedAt(null);
         j.setStatus(JobStatus.CANCELLED);
         j.setUpdatedAt(ManilaTime.now());
         jobRepo.save(j);
         adminAuditService.record("CANCEL_GIG", "GIG", id, j.getTitle());
         applicationRepo.findByJobId(id).forEach(a -> chatNotificationService.postGigCancelledNotice(a, ""));
+        if (marked) chatNotificationService.postAdminCancelledGig(j, "Admin checked it.");
         return toAdminGigDetailDto(j);
     }
 
@@ -706,7 +736,8 @@ public class AdminController {
     public AdminUserDTO setUserStatus(@PathVariable Long id, @RequestBody UpdateUserStatusRequest req) {
         User u = userRepo.findById(id).orElseThrow();
         boolean enabled = req.getEnabled() != null ? req.getEnabled() : Boolean.TRUE;
-        if (!enabled && Boolean.TRUE.equals(u.getEnabled())) {
+        boolean suspend = !enabled && !Boolean.FALSE.equals(u.getEnabled());
+        if (suspend) {
             // Invalidate every token already issued before the suspension.
             u.setTokenVersion((u.getTokenVersion() == null ? 0 : u.getTokenVersion()) + 1);
         }
@@ -714,8 +745,14 @@ public class AdminController {
         adminAuditService.record(enabled ? "ACTIVATE_USER" : "SUSPEND_USER", "USER", id, null);
         u.setUpdatedAt(ManilaTime.now());
         userRepo.save(u);
+        if (suspend) suspensions.stopWork(u);
         return toAdminUserDto(u);
     }
+
+    /** What suspending this person would cancel, and what would stay open for an admin. */
+    @GetMapping("/users/{id}/open-work")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<OpenWorkDTO> openWork(@PathVariable Long id) { return suspensions.openWork(id); }
 
     @PostMapping("/users/{id}/gigcoins")
     @PreAuthorize("hasRole('ADMIN')")
@@ -960,12 +997,14 @@ public class AdminController {
                     ? ReportStatus.REJECTED : ReportStatus.RESOLVED);
                 if (Boolean.TRUE.equals(req.getDisableTarget()) && r.getTargetUser() != null) {
                     User target = r.getTargetUser();
+                    boolean suspend = !Boolean.FALSE.equals(target.getEnabled());
                     target.setEnabled(false);
                     target.setTokenVersion((target.getTokenVersion() == null ? 0 : target.getTokenVersion()) + 1);
                     target.setUpdatedAt(ManilaTime.now());
                     userRepo.save(target);
                     adminAuditService.record("SUSPEND_USER_FROM_REPORT", "USER", target.getId(),
                         "report #" + reportId);
+                    if (suspend) suspensions.stopWork(target);
                 }
             } else if (targetReport) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "action must be RESOLVE or DISMISS");
@@ -1032,8 +1071,8 @@ public class AdminController {
             .completedGigs(u.getCompletedGigs() != null ? u.getCompletedGigs() : 0)
             .ratingAverage(u.getRatingAverage() != null ? u.getRatingAverage() : 0.0)
             .enabled(u.getEnabled() != null ? u.getEnabled() : Boolean.TRUE)
-            .isMerchant(merchantRepo.findByOwnerId(u.getId()).isPresent())
-            .isServiceProvider(serviceProviderRepo.findByOwnerId(u.getId()).isPresent())
+            .isMerchant(merchantRepo.findByOwnerIdAndClosedAtIsNull(u.getId()).isPresent())
+            .isServiceProvider(serviceProviderRepo.findByOwnerIdAndClosedAtIsNull(u.getId()).isPresent())
             .createdAt(u.getCreatedAt())
             .build();
     }
@@ -1099,6 +1138,9 @@ public class AdminController {
         d.setServiceFee(j.getServiceFee());
         d.setPosterName(posterSummary != null ? posterSummary.getFullName() : null);
         d.setPosterEmail(poster != null ? poster.getEmail() : null);
+        d.setArrivedAt(j.getArrivedAt());
+        d.setFlagReason(j.getFlaggedAt() == null ? null : j.getFlagReason());
+        d.setFlaggedAt(j.getFlaggedAt());
         return d;
     }
 
